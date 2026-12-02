@@ -158,12 +158,20 @@ jobs:
           node scripts/test-installer-overwrite.mjs "$env:CARGO_TARGET_DIR/i686-pc-windows-msvc/release/nsis/x86/installer.nsi" "$env:CARGO_TARGET_DIR/.tauri/NSIS/makensis.exe"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - run: node .github/scripts/rust-cache.mjs save
-      - name: 检查真实 PE 架构并归档
+      - name: 验证并归档真实 Windows 安装包
         if: ${{ !inputs.check_only }}
         shell: pwsh
         run: |
           $release = Join-Path $env:CARGO_TARGET_DIR "i686-pc-windows-msvc/$env:BUILD_PROFILE"
-          $bytes = [System.IO.File]::ReadAllBytes((Join-Path $release 'pi-desk-desktop.exe'))
+          $installers = @(Get-ChildItem (Join-Path $release 'bundle/nsis') -Filter '*.exe' -File)
+          if ($installers.Count -ne 1 -or $installers[0].Length -eq 0) {
+            throw '必须生成一个非空 NSIS 安装包'
+          }
+          $unpacked = Join-Path $env:CARGO_TARGET_DIR 'nsis-verification'
+          & (Join-Path $env:ProgramFiles '7-Zip/7z.exe') x $installers[0].FullName "-o$unpacked" -y
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $executable = Join-Path $unpacked 'pi-desk-desktop.exe'
+          $bytes = [System.IO.File]::ReadAllBytes($executable)
           if ($bytes.Length -lt 64 -or [BitConverter]::ToUInt16($bytes, 0) -ne 0x5a4d) {
             throw '桌面程序不是有效 PE 文件'
           }
@@ -173,13 +181,9 @@ jobs:
               [BitConverter]::ToUInt16($bytes, $offset + 4) -ne 0x14c) {
             throw '桌面程序不是 Windows x86 PE（machine=0x14c）'
           }
-          $installers = @(Get-ChildItem (Join-Path $release 'bundle/nsis') -Filter '*.exe' -File)
-          if ($installers.Count -ne 1 -or $installers[0].Length -eq 0) {
-            throw '必须生成一个非空 NSIS 安装包'
-          }
-          node .github/scripts/check-desktop-tunnel.mjs (Join-Path $release 'pi-desk-desktop.exe')
+          node .github/scripts/check-desktop-tunnel.mjs $executable
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $env:PI_DESK_TUNNEL_TEST_DESKTOP_EXECUTABLE = Join-Path $release 'pi-desk-desktop.exe'
+          $env:PI_DESK_TUNNEL_TEST_DESKTOP_EXECUTABLE = $executable
           cargo test --manifest-path apps/tunnel/Cargo.toml -p pi-desk-tunnel-client --target i686-pc-windows-msvc --locked --test cli -- --test-threads=1
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Remove-Item Env:PI_DESK_TUNNEL_TEST_DESKTOP_EXECUTABLE
