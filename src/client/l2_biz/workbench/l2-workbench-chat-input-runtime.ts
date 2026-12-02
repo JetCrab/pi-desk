@@ -1,7 +1,11 @@
 'use client'
 
 import { isL2ChatSendResultUnknown } from '@common/l2_biz/chat/l2-chat-send-error'
-import type { L2ChatSource, L2ChatSourceState } from '@common/l2_biz/chat/l2-chat-contract'
+import type {
+  L2ChatInputImage,
+  L2ChatSource,
+  L2ChatSourceState
+} from '@common/l2_biz/chat/l2-chat-contract'
 import type { L2ChatSourceEventPush } from '@common/l2_biz/chat/l2-chat-websocket-contract'
 import type { L3PiNativeToolsListResponse } from '@common/l3_modules/plugin-host/l3-plugin-native-pi-contract'
 import type { L2PiModelOption, L2PiModelPreset } from '@common/l2_biz/pi-model/l2-pi-model-contract'
@@ -51,6 +55,8 @@ export interface L2WorkbenchChatInputState {
   text: string
   images: L2WorkbenchImageAttachment[]
   outbox: L2WorkbenchOutboxState | null
+  // 仅本页发送到运行接管期间保留；确认后的 Pi tempId 用于匹配输入撤回。
+  pendingStart: { tempId: string | null } | null
   followRequested: boolean
   notice: string | null
   error: string | null
@@ -68,10 +74,15 @@ export interface L2WorkbenchChatInputRuntime {
   loadSource: (source: L2ChatSource) => Promise<void>
   setText: (source: L2ChatSource, text: string) => void
   preserveDraftOnBranch: (source: L2ChatSource) => () => void
+  appendResendDraft: (
+    source: L2ChatSource,
+    text: string,
+    images: readonly L2ChatInputImage[]
+  ) => void
   dismissFeedback: (source: L2ChatSource) => void
   addFiles: (source: L2ChatSource, files: readonly File[]) => Promise<void>
   removeImage: (source: L2ChatSource, localId: string) => void
-  send: (source: L2ChatSource, mode: 'auto' | 'follow_up') => Promise<void>
+  send: (source: L2ChatSource, mode: 'auto' | 'follow_up', running?: boolean) => Promise<void>
   clearFollowRequest: (source: L2ChatSource) => void
   restoreOutbox: (source: L2ChatSource) => Promise<void>
   deleteOutbox: (source: L2ChatSource) => Promise<void>
@@ -100,8 +111,8 @@ export interface L2WorkbenchChatInputRuntime {
 
 interface ActiveSend {
   stopRequested: boolean
-  accepted: Promise<boolean>
-  settleAccepted: (accepted: boolean) => void
+  accepted: Promise<string | null>
+  settleAccepted: (tempId: string | null) => void
 }
 
 interface CachedMessageImage {
@@ -121,6 +132,7 @@ function emptyState(): L2WorkbenchChatInputState {
     text: '',
     images: [],
     outbox: null,
+    pendingStart: null,
     followRequested: false,
     notice: null,
     error: null,
@@ -158,6 +170,22 @@ function tempImageKey(source: L2ChatSource, tempId: string, imageIndex: number):
 
 function durableImageKey(source: L2ChatSource, entryId: string, imageIndex: number): string {
   return `${sourceKey(source)}\u0000entry\u0000${entryId}\u0000${imageIndex}`
+}
+
+function restoreImageAttachment(
+  image: L2ChatInputImage,
+  index: number
+): L2WorkbenchImageAttachment {
+  return createL2WorkbenchImageAttachment(
+    {
+      blob: fromL2ChatImageResponse(image),
+      mimeType: image.mimeType,
+      width: image.width,
+      height: image.height,
+      optimized: true
+    },
+    workbenchText('restoredImage', { count: index + 1 })
+  )
 }
 
 function releaseAttachments(images: readonly L2WorkbenchImageAttachment[]): void {
@@ -338,7 +366,7 @@ export function createL2WorkbenchChatInputRuntime(
     const activeSend = activeSends.get(key)
     if (activeSend) {
       activeSend.stopRequested = false
-      activeSend.settleAccepted(false)
+      activeSend.settleAccepted(null)
       activeSends.delete(key)
     }
     const state = statesBySource.get(key)
@@ -375,6 +403,19 @@ export function createL2WorkbenchChatInputRuntime(
       return
     }
     if (event.type === 'message_discard') {
+      const key = sourceKey(source)
+      // 撤回可能先于发送确认到达，只清理同一个 Pi 输入的等待状态。
+      const accepted =
+        activeSends.get(key)?.accepted ??
+        Promise.resolve(statesBySource.get(key)?.pendingStart?.tempId ?? null)
+      void accepted.then((tempId) => {
+        if (
+          tempId === event.location.tempId &&
+          statesBySource.get(key)?.pendingStart?.tempId === tempId
+        ) {
+          replaceState(source, (current) => ({ ...current, pendingStart: null }))
+        }
+      })
       const prefix = `${sourceKey(source)}\u0000temp\u0000${event.location.tempId}\u0000`
       for (const [key, image] of [...messageImages]) {
         if (!key.startsWith(prefix)) continue
@@ -386,6 +427,12 @@ export function createL2WorkbenchChatInputRuntime(
     }
 
     if (event.type === 'session_sync' || event.type === 'runtime_update') {
+      if (
+        event.type === 'session_sync' &&
+        statesBySource.get(sourceKey(source))?.pendingStart?.tempId
+      ) {
+        replaceState(source, (current) => ({ ...current, pendingStart: null }))
+      }
       const validTempIds = new Set([
         ...state.temporaryMessages.map((message) => message.location.tempId),
         ...state.runtime.queues.steering.map((input) => input.tempId),
@@ -468,6 +515,18 @@ export function createL2WorkbenchChatInputRuntime(
       return () => preservedDraftSources.delete(key)
     },
 
+    appendResendDraft(source, text, images): void {
+      const restored = images.map(restoreImageAttachment)
+      const next = replaceState(source, (state) => ({
+        ...state,
+        text: [state.text, text].filter(Boolean).join('\n'),
+        images: [...state.images, ...restored],
+        notice: null,
+        error: null
+      }))
+      enqueueDraftWrite(source, storedInput(next))
+    },
+
     async addFiles(source, files): Promise<void> {
       const current = ensureState(source)
       const available = MAX_IMAGE_COUNT - current.images.length
@@ -518,21 +577,16 @@ export function createL2WorkbenchChatInputRuntime(
       enqueueDraftWrite(source, storedInput(next))
     },
 
-    async send(source, mode): Promise<void> {
-      requireSynchronizedSource(source)
+    async send(source, mode, running = false): Promise<void> {
+      if (chatRuntime.getSourceState(source).syncStatus !== 'ready') return
       const key = sourceKey(source)
       const current = ensureState(source)
-      if (current.outbox || activeSends.has(key)) {
-        throw new Error(workbenchText('resolveOutboxFirst'))
-      }
-      if (!current.text.trim() && current.images.length === 0)
-        throw new Error(workbenchText('emptyInput'))
+      if (current.outbox || activeSends.has(key)) return
+      if (!current.text.trim() && current.images.length === 0) return
       if (current.images.length > MAX_IMAGE_COUNT) {
         throw new Error(workbenchText('imageSendLimit'))
       }
-      if (current.images.some((image) => image.status === 'optimizing')) {
-        throw new Error(workbenchText('imagesPending'))
-      }
+      if (current.images.some((image) => image.status === 'optimizing')) return
       const failedImage = current.images.find((image) => image.status === 'error')
       if (failedImage) throw new Error(failedImage.error ?? workbenchText('imageProcessingFailed'))
       if (
@@ -541,20 +595,27 @@ export function createL2WorkbenchChatInputRuntime(
         throw new Error(workbenchText('imageBytesLimit'))
       }
 
-      let settleAccepted!: (accepted: boolean) => void
-      const accepted = new Promise<boolean>((resolve) => {
+      let settleAccepted!: (tempId: string | null) => void
+      const accepted = new Promise<string | null>((resolve) => {
         settleAccepted = resolve
       })
       const activeSend: ActiveSend = { stopRequested: false, accepted, settleAccepted }
       activeSends.set(key, activeSend)
-      replaceState(source, (state) => ({ ...state, error: null }))
+      replaceState(source, (state) => ({
+        ...state,
+        pendingStart: running ? null : { tempId: null },
+        error: null
+      }))
       const isActive = (): boolean => !disposed && activeSends.get(key) === activeSend
 
       try {
         await (persistenceTails.get(key) ?? Promise.resolve())
-        if (!isActive() || activeSend.stopRequested) return
+        if (!isActive()) return
         // 等待草稿落盘期间也可能断线，已知未同步时不把草稿移入 Outbox。
-        requireSynchronizedSource(source)
+        if (activeSend.stopRequested || chatRuntime.getSourceState(source).syncStatus !== 'ready') {
+          replaceState(source, (state) => ({ ...state, pendingStart: null }))
+          return
+        }
         const input = storedInput(current)
         await repository.moveDraftToOutbox(source, input)
         if (!isActive()) return
@@ -569,6 +630,7 @@ export function createL2WorkbenchChatInputRuntime(
             error: null
           },
           notice: null,
+          pendingStart: statesBySource.get(key)!.pendingStart,
           error: statesBySource.get(key)?.error ?? null
         })
         notify()
@@ -591,6 +653,7 @@ export function createL2WorkbenchChatInputRuntime(
             text: inputText(current.text, latest.text),
             images: [...current.images, ...latest.images],
             outbox: null,
+            pendingStart: null,
             notice: null
           })
           notify()
@@ -613,7 +676,11 @@ export function createL2WorkbenchChatInputRuntime(
         }
         const response = await biz.sendChat(request)
         if (!isActive() || statesBySource.get(key)?.outbox?.images !== current.images) return
-        activeSend.settleAccepted(true)
+        replaceState(source, (state) => ({
+          ...state,
+          pendingStart: state.pendingStart ? { tempId: response.tempId } : null
+        }))
+        activeSend.settleAccepted(response.tempId)
         // 后续消息推送可紧随发送确认到达，必须在等待本地存储前接好图片缓存。
         // 消息与 Outbox 分别持有地址，清理或丢弃任一方都不撤销另一方的图片。
         current.images.forEach((image, imageIndex) => {
@@ -640,6 +707,7 @@ export function createL2WorkbenchChatInputRuntime(
           workId: source.workId,
           errorName: cause instanceof Error ? cause.name : 'UnknownError'
         })
+        replaceState(source, (state) => ({ ...state, pendingStart: null }))
         const latest = statesBySource.get(key)
         if (latest?.outbox?.images === current.images) {
           statesBySource.set(key, {
@@ -654,7 +722,7 @@ export function createL2WorkbenchChatInputRuntime(
         notify()
         throw cause
       } finally {
-        activeSend.settleAccepted(false)
+        activeSend.settleAccepted(null)
         if (activeSends.get(key) === activeSend) activeSends.delete(key)
       }
     },
@@ -719,7 +787,7 @@ export function createL2WorkbenchChatInputRuntime(
       try {
         await biz.interruptChat({ source })
         if (!disposed && sourcesByKey.has(key)) {
-          replaceState(source, (state) => ({ ...state, error: null }))
+          replaceState(source, (state) => ({ ...state, pendingStart: null, error: null }))
         }
       } catch (cause) {
         console.error('[Pi Desk][WorkbenchChatInput] 停止聊天失败', {
@@ -740,18 +808,7 @@ export function createL2WorkbenchChatInputRuntime(
       requireSynchronizedSource(source)
       try {
         const restored = await biz.restoreChatQueue({ source })
-        const restoredImages = restored.images.map((image, index) =>
-          createL2WorkbenchImageAttachment(
-            {
-              blob: fromL2ChatImageResponse(image),
-              mimeType: image.mimeType,
-              width: image.width,
-              height: image.height,
-              optimized: true
-            },
-            workbenchText('restoredImage', { count: index + 1 })
-          )
-        )
+        const restoredImages = restored.images.map(restoreImageAttachment)
         const next = replaceState(source, (state) => ({
           ...state,
           text: inputText(restored.text, state.text),
@@ -893,6 +950,12 @@ export function createL2WorkbenchChatInputRuntime(
     },
 
     reconcileWorkSessions(workSessions): void {
+      for (const workSession of workSessions) {
+        if (workSession.status !== 'main_running') continue
+        const key = sourceKey(workSession)
+        const state = statesBySource.get(key)
+        if (state?.pendingStart) statesBySource.set(key, { ...state, pendingStart: null })
+      }
       const valid = new Set(
         workSessions.map((workSession) =>
           sourceKey({

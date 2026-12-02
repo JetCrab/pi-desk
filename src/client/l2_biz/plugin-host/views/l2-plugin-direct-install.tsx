@@ -13,6 +13,8 @@ import type {
 } from '@common/l2_biz/plugin/l2-plugin-catalog-contract'
 import { Button } from '@client/l4_foundation/ui/shadcn/button'
 import { Textarea } from '@client/l4_foundation/ui/shadcn/textarea'
+import { L4LoadingSpinner } from '@client/l4_foundation/ui/loading/l4-loading-spinner'
+import { L4LoadingState } from '@client/l4_foundation/ui/loading/l4-loading-state'
 import {
   Select,
   SelectContent,
@@ -20,10 +22,12 @@ import {
   SelectTrigger,
   SelectValue
 } from '@client/l4_foundation/ui/shadcn/select'
+import type { L2PluginDevAvailability } from '../hooks/l2-use-plugin-dev-availability'
 import { L2PluginManagementChannel } from './l2-plugin-management-channel'
 import { L2PluginDownloadSourceSelector } from './l2-plugin-download-source'
 
 interface DirectInstallProps {
+  dev: L2PluginDevAvailability
   source: string
   isNpm: boolean
   multiple: boolean
@@ -83,6 +87,7 @@ export function L2PluginDirectInstall(props: DirectInstallProps): React.JSX.Elem
                 <span>{t('installChannel')}</span>
                 <L2PluginManagementChannel
                   value={props.tag}
+                  dev={props.dev}
                   label={t('installChannel')}
                   placeholder={t('defaultChannel')}
                   disabled={props.pending}
@@ -91,6 +96,7 @@ export function L2PluginDirectInstall(props: DirectInstallProps): React.JSX.Elem
               </div>
               {props.isNpm ? (
                 <Button size="sm" variant="outline" disabled={props.loading} onClick={props.onRead}>
+                  {props.loading ? <L4LoadingSpinner aria-hidden="true" /> : null}
                   {t(props.loading ? 'loadingPackage' : 'readPackage')}
                 </Button>
               ) : null}
@@ -166,15 +172,22 @@ export function L2PluginDirectInstall(props: DirectInstallProps): React.JSX.Elem
         </p>
       ) : null}
       {props.operationMessage ? (
-        <p role="status" className="text-sm text-muted-foreground [overflow-wrap:anywhere]">
+        <L4LoadingState compact className="justify-start [overflow-wrap:anywhere]">
           {props.operationMessage}
-        </p>
+        </L4LoadingState>
       ) : null}
       <Button
         size="sm"
-        disabled={props.disabled || props.loading || props.pending || !props.source.trim()}
+        disabled={
+          props.disabled ||
+          props.loading ||
+          props.pending ||
+          !props.source.trim() ||
+          (props.tag === 'dev' && !props.dev.version)
+        }
         onClick={props.onInstall}
       >
+        {props.pending ? <L4LoadingSpinner aria-hidden="true" /> : null}
         {t(props.pending ? 'installing' : props.multiple ? 'batchInstall' : 'install')}
       </Button>
     </section>

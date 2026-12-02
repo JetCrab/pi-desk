@@ -2,16 +2,11 @@
 
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  ArrowUpRightIcon,
-  CheckIcon,
-  CircleStopIcon,
-  LoaderCircleIcon,
-  OctagonAlertIcon
-} from 'lucide-react'
+import { L4LoadingSpinner } from '@client/l4_foundation/ui/loading/l4-loading-spinner'
+import { CheckIcon, CircleStopIcon, OctagonAlertIcon } from 'lucide-react'
 import { PluginStatusCapsule } from '@jetcrab/pi-desk-sdk/react/base'
 import type { L2TaskSummary } from '@common/l2_biz/task-center/l2-task-center-contract'
-import { Button } from '@client/l4_foundation/ui/shadcn/button'
+import styles from './l2-task-center-summary.module.css'
 
 const STATUS_LABELS = {
   running: 'statusRunning',
@@ -30,8 +25,7 @@ const STATUS_COLORS = {
 } as const
 
 function StatusIcon({ task }: { task: L2TaskSummary }): React.JSX.Element {
-  if (task.status === 'running')
-    return <LoaderCircleIcon className="size-4 animate-spin motion-reduce:animate-none" />
+  if (task.status === 'running') return <L4LoadingSpinner className="size-4" />
   if (task.status === 'completed') return <CheckIcon className="size-4 text-status-success" />
   if (task.status === 'stopped') return <CircleStopIcon className="size-4 text-muted-foreground" />
   return <OctagonAlertIcon className={`size-4 ${STATUS_COLORS[task.status]}`} />
@@ -46,6 +40,7 @@ export function L2TaskCenterSummary({
 }): React.JSX.Element {
   const { t } = useTranslation('taskCenter')
   const [open, setOpen] = useState(false)
+  const [openingDetail, setOpeningDetail] = useState(false)
   const running = tasks.filter((task) => task.status === 'running')
   const highlighted = running[0] ?? null
   const [recent, setRecent] = useState<L2TaskSummary | null>(highlighted)
@@ -73,6 +68,7 @@ export function L2TaskCenterSummary({
       : t('title')
   const preview = running.length > 0 ? running.slice(0, 3) : displayTask ? [displayTask] : []
   const showTask = (taskId?: string): void => {
+    setOpeningDetail(true)
     setOpen(false)
     onOpen(taskId)
   }
@@ -82,6 +78,7 @@ export function L2TaskCenterSummary({
       visible={visible}
       open={open}
       onOpenChange={(nextOpen) => {
+        if (nextOpen) setOpeningDetail(false)
         if (nextOpen && running.length === 1 && highlighted) {
           showTask(highlighted.taskId)
           return
@@ -92,19 +89,11 @@ export function L2TaskCenterSummary({
       icon={displayTask ? <StatusIcon task={displayTask} /> : null}
       meta={highlighted && running.length === 1 ? t('statusRunning') : undefined}
     >
-      <div className="p-4" data-testid="task-capsule-preview">
-        <div className="mb-3 flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <h3 className="text-sm font-semibold">{t('title')}</h3>
-            <span className="text-xs text-muted-foreground">
-              {t('recordCount', { count: tasks.length })}
-            </span>
-          </div>
-          <Button type="button" variant="ghost" size="sm" onClick={() => showTask()}>
-            {t('open')}
-            <ArrowUpRightIcon />
-          </Button>
-        </div>
+      <div
+        className={`px-1.5 py-4 ${styles.preview}`}
+        data-opening-detail={openingDetail || undefined}
+        data-testid="task-capsule-preview"
+      >
         <div className="space-y-1">
           {preview.map((task) => (
             <button
@@ -122,7 +111,7 @@ export function L2TaskCenterSummary({
                   <span className="mt-1 block break-words text-xs opacity-70">{task.activity}</span>
                 ) : null}
               </span>
-              <span className={`shrink-0 text-xs ${STATUS_COLORS[task.status]}`}>
+              <span className={`mt-0.5 shrink-0 text-xs ${STATUS_COLORS[task.status]}`}>
                 {t(STATUS_LABELS[task.status])}
               </span>
             </button>

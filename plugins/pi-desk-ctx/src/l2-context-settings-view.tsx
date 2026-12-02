@@ -10,6 +10,7 @@ import {
   PluginLoadingState,
   PluginPanelHeader,
   PluginScroll,
+  PluginSpinner,
   PluginSurface,
   PluginTab,
   PluginTabList
@@ -483,7 +484,6 @@ export function ContextIgnoreSettingsPage({
       <PluginPanelHeader
         className="pi-desk-ctx-header"
         title="上下文忽略"
-        description="减少历史过程占用，为当前任务留出空间。"
         actions={
           <a
             href="https://pidesk.dev/docs/context/"
@@ -673,6 +673,7 @@ export function ContextIgnoreSettingsPage({
               form={`${tabId}-form`}
               disabled={!settings.dirty || settings.saving}
             >
+              {settings.saving ? <PluginSpinner /> : null}
               {settings.saving ? '保存中…' : '保存设置'}
             </PluginButton>
           </PluginActionRow>
