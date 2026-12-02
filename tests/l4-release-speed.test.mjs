@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { access, cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { access, cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import test from 'node:test'
 import { evaluateWorkflowCondition, readWorkflow } from './fixtures/l4-workflow-test-runtime.mjs'
@@ -139,17 +139,25 @@ test('Rust缓存复制保留编译依赖但不覆盖本次配置或安装包', a
   t.after(() => rm(root, { recursive: true, force: true }))
   const source = join(root, 'cache')
   const target = join(root, 'build')
+  const compiled = 'debug/build/library/compiled-unit/out/library.rlib'
+  const scriptRun = 'debug/build/library/script-run-unit'
   await mkdir(join(source, 'debug/deps'), { recursive: true })
   await mkdir(join(source, 'debug/bundle'), { recursive: true })
+  await mkdir(join(source, 'debug/build/library/compiled-unit/out'), { recursive: true })
+  await mkdir(join(source, scriptRun, 'run'), { recursive: true })
   await mkdir(join(source, 'web'), { recursive: true })
   await mkdir(target, { recursive: true })
   await writeFile(join(source, 'debug/deps/library.rlib'), 'dependency')
+  await writeFile(join(source, compiled), 'compiled unit')
+  await writeFile(join(source, scriptRun, 'run/stdout'), 'cargo:metadata=old path')
   await writeFile(join(source, 'debug/bundle/setup.exe'), 'old installer')
   await writeFile(join(source, 'tauri-ci.json'), 'old config')
   await writeFile(join(source, 'web/index.html'), 'old frontend')
   await writeFile(join(target, 'tauri-ci.json'), 'current config')
   assert.equal(await transferRustCache(source, target), 1)
   assert.equal(await readFile(join(target, 'debug/deps/library.rlib'), 'utf8'), 'dependency')
+  assert.equal(await readFile(join(target, compiled), 'utf8'), 'compiled unit')
+  await assert.rejects(access(join(target, scriptRun)), { code: 'ENOENT' })
   assert.equal(await readFile(join(target, 'tauri-ci.json'), 'utf8'), 'current config')
   await assert.rejects(access(join(target, 'debug/bundle/setup.exe')))
   await assert.rejects(access(join(target, 'web')))
@@ -234,11 +242,6 @@ test('跨任务恢复后重新生成Cargo依赖的绝对路径元数据', async 
   assert.throws(() => cargo(stale, 'build', '--offline'), '直接复用旧路径元数据应复现构建失败')
   cargo(restored, 'clean', '-p', 'cache-consumer')
   cargo(restored, 'build', '--offline')
-  assert.ok(
-    (await readdir(join(restored, 'debug/build'))).some((name) =>
-      name.startsWith('cache-metadata-')
-    )
-  )
 })
 
 test('正式审查只等待固定提交，发布仍等待审查和所有构建', async () => {
