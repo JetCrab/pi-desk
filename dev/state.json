@@ -1,5 +1,5 @@
 {
-  "checks": "74135ad30b344931306b62351d22dcfb85e40208",
+  "checks": "b2a9de7317e6bdbda4f565f4cbe05c8f57ff4d0b",
   "units": {
     "windows": {
       "version": "1.1.40",
@@ -87,9 +87,9 @@
       "runId": "43867250499"
     },
     "pi-desk-workspace": {
-      "version": "1.1.21",
-      "source": "c2cd5fa01ffd0c03680f26475f554e5e63d59ed9",
-      "runId": "44053024761"
+      "version": "1.1.22",
+      "source": "b2a9de7317e6bdbda4f565f4cbe05c8f57ff4d0b",
+      "runId": "47017156279"
     },
     "pi-desk-todo": {
       "version": "1.0.21",
