@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import {
   commandImpact,
   operationName,
+  recordGroups,
   workspaceDuration,
   workspaceGroups,
   workspaceOperations,
@@ -74,6 +75,31 @@ test('迟到的外部记录按操作开始时间展示，不修改原始记录�
   )
   assert.deepEqual(operations, original)
   assert.equal(workspaceOperations(operations)[2]?.summary, original[1]?.summary)
+})
+
+test('50 条记录按本地日期倒序分组，名称与 ID 搜索可组合精确失败筛选', () => {
+  const date = new Intl.DateTimeFormat('zh-CN', {
+    timeZone: 'America/Los_Angeles',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  })
+  const all = workspaceOperations(
+    Array.from({ length: 50 }, (_, i) => ({
+      command: i % 2 === 0 ? 'build' : 'test',
+      startedAt: Date.UTC(2025, 10, 21 + Math.floor(i / 10), 8, i % 10),
+      endedAt: 0,
+      result: i % 5 === 0 ? 'failed' : i % 3 === 0 ? 'unknown' : 'success',
+      logPath: `/${i}.log`
+    }))
+  )
+  assert.equal(recordGroups(all, '', false, date, []).size, 5)
+  for (const q of ['构建', 'BUILD'])
+    assert.deepEqual(
+      [...recordGroups(all, q, true, date, []).values()].flat().map((op) => op.logPath),
+      ['/40.log', '/30.log', '/20.log', '/10.log', '/0.log']
+    )
+  assert.equal(recordGroups(all, '找不到', false, date, []).size, 0)
 })
 
 test('外部操作保留命令名，不推断额外动作', () => {

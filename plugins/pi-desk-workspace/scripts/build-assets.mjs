@@ -11,7 +11,9 @@ async function copyDirectory(source, target) {
   }
 }
 
-await copyFile(join('src', 'command-runner.mjs'), join('dist', 'command-runner.mjs'))
+for (const runner of ['command-runner.mjs', 'inspect-runner.mjs']) {
+  await copyFile(join('src', runner), join('dist', runner))
+}
 await rm(join('dist', 'browser'), { recursive: true, force: true })
 for (const directory of ['skills', 'prompts']) {
   await rm(join('dist', directory), { recursive: true, force: true })

@@ -147,7 +147,7 @@ definitions:
     } as unknown as ExtensionAPI
     workspaceExtension(pi)
     assert.equal(tools.length, 0)
-    assert.deepEqual(registeredMethods, ['snapshot', 'use', 'run'])
+    assert.deepEqual(registeredMethods, ['snapshot', 'inspect', 'use', 'run'])
 
     const signal = new AbortController().signal
     context = {
@@ -244,6 +244,13 @@ definitions:
       source: { workId: 'work-fixture', sessionId: 'session-tool', branchId: 'branch-fixture' },
       extensionContext: context
     }
+    await assert.rejects(
+      methods.get('inspect')!(
+        { workspace: acquired.details.workspaceRef as string },
+        methodContext
+      ),
+      /未配置服务状态查询/
+    )
     const runMethod = methods.get('run')!
     const accepted = await Promise.race([
       runMethod(

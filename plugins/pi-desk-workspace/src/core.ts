@@ -61,6 +61,7 @@ export type Definition = {
   id: string
   description: string
   provision: NodeHandler
+  inspect?: string
   commands: Record<string, WorkspaceCommand>
 }
 
@@ -397,7 +398,13 @@ function parseCommand(id: string, value: unknown, path: string): WorkspaceComman
 
 function parseDefinition(id: string, value: unknown, path: string): Definition {
   const object = requireObject(value, path)
-  onlyKeys(object, ['description', 'provision', 'commands'], path)
+  onlyKeys(object, ['description', 'provision', 'commands', 'runtime'], path)
+  let inspect: string | undefined
+  if (object.runtime !== undefined) {
+    const runtime = requireObject(object.runtime, `${path}.runtime`)
+    onlyKeys(runtime, ['inspect'], `${path}.runtime`)
+    inspect = requireHandlerPath(runtime.inspect, `${path}.runtime.inspect`)
+  }
 
   const commandsInput = requireObject(object.commands, `${path}.commands`)
   if (Object.keys(commandsInput).length === 0) {
@@ -413,6 +420,7 @@ function parseDefinition(id: string, value: unknown, path: string): Definition {
   return {
     id,
     description: requireString(object.description, `${path}.description`),
+    ...(inspect ? { inspect } : {}),
     provision: parseNodeHandler(object.provision, `${path}.provision`, [
       'description',
       'parameters',

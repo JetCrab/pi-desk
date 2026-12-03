@@ -1,142 +1,228 @@
-import { useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
-  PluginAlert,
-  PluginBadge,
   PluginButton,
   PluginEmptyState,
+  PluginInput,
   PluginLogViewer
 } from '@jetcrab/pi-desk-sdk/react/base'
-import type { WorkspaceOccupation } from '../contract.js'
+import type { WorkspaceCommandSummary, WorkspaceOperation } from '../contract.js'
 import {
   operationLabel,
   operationName,
-  workspaceDuration,
-  workspaceOperations,
-  workspaceTime
+  recordGroups,
+  workspaceTime,
+  workspaceDuration
 } from '../l2-workspace-browser-model.js'
 
-export function WorkspaceRecords({
-  occupation,
-  timeFormatter,
-  active
-}: {
-  occupation: WorkspaceOccupation | null
-  timeFormatter: Intl.DateTimeFormat
+type RowProps = {
+  operation: WorkspaceOperation
+  time: Intl.DateTimeFormat
+  stamp: Intl.DateTimeFormat
+  expanded: boolean
   active: boolean
-}): React.JSX.Element {
-  const [showOlder, setShowOlder] = useState(false)
-  const [expandedLog, setExpandedLog] = useState<string | null>(null)
-  const operations = workspaceOperations(occupation?.operations ?? [])
-  const latest = operations[0]
+  onToggle: () => void
+}
+function RecordRow({
+  operation: op,
+  time,
+  stamp,
+  expanded,
+  active,
+  onToggle
+}: RowProps): React.JSX.Element {
+  const label = operationLabel(op)
   return (
-    <div className="workspace-records">
-      {latest &&
-      (latest.result === 'failed' || latest.result === 'unknown' || latest.result === null) ? (
-        <PluginAlert tone={latest.result === 'failed' ? 'error' : 'warning'} density="compact">
-          最近操作：{operationName(latest)} · {operationLabel(latest).label}
-          {latest.result === 'unknown' ? '。请先查看日志并核对实际状态，不要直接重复执行。' : null}
-        </PluginAlert>
+    <div
+      className="workspace-operation"
+      data-workspace-operation={op.command}
+      data-result={op.result ?? 'running'}
+    >
+      <button
+        type="button"
+        aria-expanded={expanded}
+        className="workspace-record-row"
+        onClick={onToggle}
+      >
+        <time title={workspaceTime(op.startedAt, stamp)}>{time.format(op.startedAt)}</time>
+        <span>{operationName(op)}</span>
+        <small data-tone={label.tone}>{label.label}</small>
+        <span aria-hidden="true">{expanded ? '⌄' : '›'}</span>
+      </button>
+      {expanded ? (
+        <div className="workspace-record-content">
+          <span className="workspace-caption">
+            {op.command} · {workspaceTime(op.startedAt, stamp)}
+            {op.endedAt !== null ? ` · 耗时 ${workspaceDuration(op.endedAt - op.startedAt)}` : ''}
+          </span>
+          {op.summary ? <p className="workspace-preserve-text">{op.summary}</p> : null}
+          {active ? <PluginLogViewer path={op.logPath} /> : null}
+        </div>
       ) : null}
-      {!operations.length ? (
-        <PluginEmptyState density="compact">
-          {occupation ? '本次占用暂无操作记录' : '工作区可供下次复用，当前没有占用记录'}
-        </PluginEmptyState>
-      ) : (
-        <>
+    </div>
+  )
+}
+export function WorkspaceRecords({
+  operations,
+  formatter,
+  commands,
+  history,
+  onHistory
+}: {
+  operations: WorkspaceOperation[]
+  formatter: Intl.DateTimeFormat
+  commands: WorkspaceCommandSummary[]
+  history: boolean
+  onHistory: (value: boolean) => void
+}): React.JSX.Element {
+  const [query, setQuery] = useState(''),
+    [failed, setFailed] = useState(false),
+    [opened, setOpened] = useState<string | null>(null)
+  const [visited, setVisited] = useState(false)
+  const viewport = useRef<HTMLDivElement>(null),
+    savedTop = useRef(0),
+    enter = useRef<HTMLButtonElement>(null),
+    back = useRef<HTMLButtonElement>(null)
+  const dates = useMemo(() => {
+    const { locale, timeZone } = formatter.resolvedOptions()
+    return {
+      day: new Intl.DateTimeFormat(locale, {
+        timeZone,
+        year: 'numeric',
+        month: 'long',
+        day: 'numeric'
+      }),
+      time: new Intl.DateTimeFormat(locale, {
+        timeZone,
+        hour: '2-digit',
+        minute: '2-digit',
+        hourCycle: 'h23'
+      })
+    }
+  }, [formatter])
+  const groups = useMemo(
+    () => recordGroups(operations, query, failed, dates.day, commands),
+    [operations, query, failed, dates, commands]
+  )
+  const count = Array.from(groups.values()).reduce((n, items) => n + items.length, 0)
+  useLayoutEffect(() => {
+    if (!visited) return
+    if (history) {
+      if (viewport.current) viewport.current.scrollTop = savedTop.current
+      back.current?.focus({ preventScroll: true })
+    } else enter.current?.focus({ preventScroll: true })
+  }, [history, visited])
+  function row(op: WorkspaceOperation, isHistory: boolean): React.JSX.Element {
+    return (
+      <RecordRow
+        key={op.logPath}
+        operation={op}
+        stamp={formatter}
+        time={dates.time}
+        expanded={opened === op.logPath}
+        active={history === isHistory}
+        onToggle={() => setOpened((v) => (v === op.logPath ? null : op.logPath))}
+      />
+    )
+  }
+  function resetPosition(): void {
+    if (viewport.current) viewport.current.scrollTop = 0
+  }
+  return (
+    <>
+      <section hidden={history} aria-label="近期活动">
+        <div className="workspace-records-heading">
+          <strong>近期活动</strong>
+          {operations.length > 3 ? (
+            <button
+              ref={enter}
+              className="workspace-text-action"
+              onClick={() => {
+                setVisited(true)
+                onHistory(true)
+              }}
+            >
+              查看全部 {operations.length} 条 ›
+            </button>
+          ) : null}
+        </div>
+        {operations.slice(0, 3).map((op) => row(op, false))}
+        {!operations.length ? (
+          <PluginEmptyState density="compact">本次占用暂无活动</PluginEmptyState>
+        ) : null}
+      </section>
+      {visited ? (
+        <section hidden={!history} className="workspace-history" aria-label="活动记录">
           <div className="workspace-records-heading">
-            <span className="workspace-command-name">本次占用</span>
-            <span className="workspace-caption">{operations.length} 条记录 · 最多保留 50 条</span>
+            <button
+              ref={back}
+              className="workspace-text-action"
+              onClick={() => {
+                savedTop.current = viewport.current?.scrollTop ?? 0
+                onHistory(false)
+              }}
+            >
+              ‹ 返回详情
+            </button>
+            <span className="workspace-caption" role="status">
+              {count} / {operations.length} 条
+            </span>
           </div>
-          <div className="workspace-operations">
-            {operations.map((operation, index) => {
-              const presentation = operationLabel(operation)
-              return (
-                <details
-                  className="workspace-operation"
-                  key={operation.logPath}
-                  hidden={!showOlder && index >= 5}
-                  data-workspace-operation={operation.command}
-                  data-result={operation.result ?? 'running'}
-                  onToggle={(event) => {
-                    if (!event.currentTarget.open) {
-                      setExpandedLog((current) => (current === operation.logPath ? null : current))
-                    }
-                  }}
-                >
-                  <summary className="workspace-operation-head">
-                    <span className="workspace-command-name">{operationName(operation)}</span>
-                    <span className="workspace-operation-state">
-                      <PluginBadge
-                        tone={operation.result === 'success' ? 'neutral' : presentation.tone}
-                      >
-                        {presentation.label}
-                      </PluginBadge>
-                      <time
-                        className="workspace-caption"
-                        dateTime={new Date(operation.startedAt).toISOString()}
-                      >
-                        {workspaceTime(operation.startedAt, timeFormatter)}
-                      </time>
-                    </span>
-                    <span className="workspace-operation-arrow" aria-hidden="true">
-                      ›
-                    </span>
-                  </summary>
-                  <div className="workspace-operation-body">
-                    <div className="workspace-operation-times workspace-caption">
-                      <span>命令：{operation.command}</span>
-                      <span>开始：{workspaceTime(operation.startedAt, timeFormatter)}</span>
-                      <span>
-                        {operation.result === 'unknown'
-                          ? '结束时间无法确定'
-                          : operation.endedAt === null
-                            ? '正在执行'
-                            : `结束：${workspaceTime(operation.endedAt, timeFormatter)} · 耗时 ${workspaceDuration(operation.endedAt - operation.startedAt)}`}
-                      </span>
-                    </div>
-                    {operation.summary ? (
-                      <div className="workspace-operation-summary">
-                        <p className="workspace-description workspace-preserve-text">
-                          {operation.summary}
-                        </p>
-                      </div>
-                    ) : null}
-                    <div>
-                      <PluginButton
-                        size="sm"
-                        variant="ghost"
-                        aria-expanded={expandedLog === operation.logPath}
-                        onClick={() =>
-                          setExpandedLog((current) =>
-                            current === operation.logPath ? null : operation.logPath
-                          )
-                        }
-                      >
-                        {expandedLog === operation.logPath ? '收起日志' : '查看日志'}
-                      </PluginButton>
-                    </div>
-                    {active && (showOlder || index < 5) && expandedLog === operation.logPath ? (
-                      <div className="workspace-log">
-                        <PluginLogViewer path={operation.logPath} />
-                      </div>
-                    ) : null}
-                  </div>
-                </details>
-              )
-            })}
-          </div>
-          {operations.length > 5 ? (
+          <div className="workspace-history-tools">
+            <PluginInput
+              type="search"
+              controlSize="sm"
+              placeholder="查找命令"
+              aria-label="查找命令"
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value)
+                resetPosition()
+              }}
+            />
             <PluginButton
               size="sm"
-              variant="ghost"
-              aria-expanded={showOlder}
-              onClick={() => setShowOlder((value) => !value)}
+              variant={failed ? 'secondary' : 'ghost'}
+              aria-pressed={failed}
+              onClick={() => {
+                setFailed((v) => !v)
+                resetPosition()
+              }}
             >
-              {showOlder ? '收起较早记录' : `展开较早的 ${operations.length - 5} 条记录`}
+              只看失败
             </PluginButton>
-          ) : null}
-        </>
-      )}
-    </div>
+          </div>
+          <div
+            className="workspace-history-scroll"
+            ref={viewport}
+            tabIndex={0}
+            role="region"
+            aria-label="活动记录列表"
+          >
+            {Array.from(groups, ([day, items]) => (
+              <section key={day}>
+                <h3>{day}</h3>
+                {items.map((op) => row(op, true))}
+              </section>
+            ))}
+            {count === 0 ? (
+              <PluginEmptyState density="compact">
+                没有匹配的活动记录{' '}
+                <PluginButton
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => {
+                    setQuery('')
+                    setFailed(false)
+                    resetPosition()
+                  }}
+                >
+                  清除筛选
+                </PluginButton>
+              </PluginEmptyState>
+            ) : null}
+          </div>
+        </section>
+      ) : null}
+    </>
   )
 }

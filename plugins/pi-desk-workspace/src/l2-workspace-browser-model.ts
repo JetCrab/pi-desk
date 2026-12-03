@@ -7,7 +7,7 @@ import type {
 } from './contract.js'
 import { shortWorkspaceTitle } from './l4-workspace-title.js'
 
-export type WorkspaceDetailTab = 'actions' | 'records' | 'info'
+export type WorkspaceDetailTab = 'overview' | 'records'
 export type WorkspaceFormValue = string | boolean
 export type WorkspaceForm = Record<string, WorkspaceFormValue>
 export type WorkspaceCommandDraft = {
@@ -119,9 +119,49 @@ export function workspaceOperations(operations: WorkspaceOperation[]): Workspace
   return [...operations].reverse().sort((left, right) => right.startedAt - left.startedAt)
 }
 
+const commandNames = new Map(
+  Object.entries({
+    provision: '初始化工作区',
+    start: '启动服务',
+    stop: '停止服务',
+    status: '查询服务状态',
+    build: '构建项目',
+    test: '运行测试',
+    reset: '重置工作区',
+    remove: '删除工作区',
+    'prepare-runtime': '准备运行环境',
+    'prepare-branch': '准备需求分支'
+  })
+)
+
+export function commandName(id: string): string {
+  return commandNames.get(id) ?? id
+}
+
 export function operationName(operation: WorkspaceOperation): string {
-  if (operation.command === 'provision') return '初始化工作区'
-  return operation.command
+  return commandName(operation.command)
+}
+
+export function recordGroups(
+  operations: WorkspaceOperation[],
+  query: string,
+  failed: boolean,
+  date: Intl.DateTimeFormat,
+  commands: readonly WorkspaceCommandSummary[]
+): Map<string, WorkspaceOperation[]> {
+  const groups = new Map<string, WorkspaceOperation[]>()
+  const needle = query.trim().toLowerCase()
+  for (const op of operations) {
+    if (failed && op.result !== 'failed') continue
+    const description = commands.find((c) => c.id === op.command)?.description ?? ''
+    if (!`${op.command} ${operationName(op)} ${description}`.toLowerCase().includes(needle))
+      continue
+    const key = date.format(op.startedAt)
+    const group = groups.get(key)
+    if (group) group.push(op)
+    else groups.set(key, [op])
+  }
+  return groups
 }
 
 export function workspaceTimeFormatter(locale: 'zh-CN' | 'en'): Intl.DateTimeFormat {
@@ -149,16 +189,6 @@ export function workspaceTimeFormatter(locale: 'zh-CN' | 'en'): Intl.DateTimeFor
 export function workspaceTime(value: number | null, formatter: Intl.DateTimeFormat): string {
   if (value === null) return '运行中'
   return formatter.format(value)
-}
-
-export function workspaceUsage(workspace: WorkspaceSnapshotItem): string | null {
-  if (workspace.issue) return '工作区异常'
-  const latest = workspaceOperations(workspace.occupation?.operations ?? [])[0]
-  if (!latest) return null
-  if (latest.result === null) return `${shortWorkspaceTitle(latest.command)} 运行中`
-  if (latest.result === 'failed') return '最近操作失败'
-  if (latest.result === 'unknown') return '结果未知'
-  return null
 }
 
 export function operationLabel(operation: WorkspaceOperation): {

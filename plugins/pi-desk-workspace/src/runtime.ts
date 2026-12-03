@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs'
 import { appendFile, mkdir, realpath, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { getProjectConfigPath, type PluginConfig } from '@jetcrab/pi-desk-sdk/config'
 import {
@@ -53,6 +53,7 @@ import type {
   WorkspaceDefinitionSummary,
   WorkspaceSnapshot,
   WorkspaceSnapshotItem,
+  WorkspaceService,
   WorkspaceStatus
 } from './contract.js'
 import type { WorkspaceExternalOperation } from './workspace-operation-event.js'
@@ -156,6 +157,7 @@ function definitionSummary(definition: Definition): WorkspaceDefinitionSummary {
   return {
     id: definition.id,
     description: definition.description,
+    ...(definition.inspect ? { inspectable: true as const } : {}),
     provision: {
       description: definition.provision.description,
       parameters: parametersOrEmpty(definition.provision.parameters)
@@ -271,6 +273,52 @@ export class WorkspaceRuntime {
       workspaces,
       active: this.activeRef
     }
+  }
+
+  async inspect(context: WorkspaceRuntimeContext, ref: string): Promise<WorkspaceService> {
+    requireTrusted(context)
+    const { workspaceId, assignmentId } = parseWorkspaceRef(ref)
+    const config = await this.requireConfig(context.cwd)
+    const base = this.baseRoot(context.cwd)
+    const record = await getWorkspace(context.cwd, workspaceId, base)
+    if (record.marker.status !== 'occupied' || record.marker.occupation.id !== assignmentId) {
+      throw new WorkspaceError('工作区占用已失效')
+    }
+    const definition = config.definitions[record.marker.definition]
+    if (!definition?.inspect) throw new WorkspaceError('未配置服务状态查询')
+    await verifyWorkspace(record, definition, base)
+    const handler = await resolveHandlerPath(context.cwd, definition.inspect)
+    const input = commandInput({
+      command: 'inspect',
+      projectRoot: context.cwd,
+      record,
+      parameters: {}
+    })
+    const result = await this.dependencies.exec(
+      process.execPath,
+      [
+        join(dirname(this.dependencies.runnerPath), 'inspect-runner.mjs'),
+        handler,
+        JSON.stringify(input)
+      ],
+      { cwd: record.root, timeout: 5000, signal: this.shutdownController.signal }
+    )
+    if (result.code !== 0 || result.killed)
+      throw new WorkspaceError(
+        `服务状态查询失败：${result.stderr.trim().slice(-300) || '超时或执行中断'}`
+      )
+    const value = JSON.parse(result.stdout)
+    if (value?.state !== 'running' && value?.state !== 'stopped' && value?.state !== 'unknown')
+      throw new WorkspaceError('服务状态结果无效')
+    if (value.state === 'running' && value.url !== undefined) {
+      if (typeof value.url !== 'string' || !URL.canParse(value.url))
+        throw new WorkspaceError('服务地址无效')
+      const url = new URL(value.url)
+      if (!['https:', 'http:'].includes(url.protocol))
+        throw new WorkspaceError('服务地址只支持 HTTP(S)')
+      return { state: 'running', url: url.href }
+    }
+    return { state: value.state }
   }
 
   async acquire(

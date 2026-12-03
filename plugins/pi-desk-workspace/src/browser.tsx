@@ -31,8 +31,8 @@ import {
 import { WORKSPACE_STYLES } from './l2-workspace-styles.js'
 import { shortWorkspaceTitle } from './l4-workspace-title.js'
 import { WorkspaceCommand } from './views/l2-workspace-command.js'
-import { WorkspaceDetail, WorkspaceOccupationTime } from './views/l2-workspace-detail.js'
-import { WorkspaceList, WorkspaceStatus } from './views/l2-workspace-list.js'
+import { WorkspaceDetail } from './views/l2-workspace-detail.js'
+import { WorkspaceList } from './views/l2-workspace-list.js'
 
 function WorkspaceView({
   target,
@@ -53,10 +53,10 @@ function WorkspaceView({
   const commandMode = Boolean(dialog?.command)
   const confirmation =
     dialog?.command?.confirmation !== null && dialog?.command?.confirmation !== undefined
-  const commands =
-    snapshot?.definitions
-      .find((item) => item.id === workspace?.definition)
-      ?.commands.filter((item) => workspace && item.from.includes(workspace.status)) ?? []
+  const definition = snapshot?.definitions.find((d) => d.id === workspace?.definition)
+  const commands = definition?.commands ?? []
+  const hasService =
+    definition?.inspectable || ['start', 'stop'].every((id) => commands.some((c) => c.id === id))
   const error = biz.error ?? (!biz.connectionReady ? '连接已断开，正在等待重新连接。' : null)
   const errorRef = useRef<HTMLDivElement | null>(null)
   const titleRef = useRef<HTMLSpanElement | null>(null)
@@ -159,8 +159,11 @@ function WorkspaceView({
                 <WorkspaceList
                   workspaces={snapshot.workspaces}
                   timeFormatter={timeFormatter}
-                  selectedId={dialog?.workspaceId ?? null}
-                  disabled={busy}
+                  definitions={snapshot.definitions}
+                  services={biz.services}
+                  disabled={busy || !biz.connectionReady}
+                  onCommand={biz.openCommand}
+                  onUse={(item) => void biz.switchActive(item)}
                   submissions={biz.submissions}
                   onSelect={biz.openDetail}
                 />
@@ -172,7 +175,7 @@ function WorkspaceView({
 
       <PluginDialog
         open={workspace !== null && !confirmation}
-        size="lg"
+        size="md"
         title={
           <span
             ref={titleRef}
@@ -182,24 +185,21 @@ function WorkspaceView({
           >
             {commandMode
               ? shortWorkspaceTitle(command ? `执行 ${command.id}` : '执行命令')
-              : workspace
-                ? workspaceDisplayName(workspace)
-                : '工作区详情'}
+              : dialog?.tab === 'records'
+                ? '活动记录'
+                : workspace
+                  ? (workspace.occupation?.requirement ?? workspaceDisplayName(workspace))
+                  : '工作区详情'}
           </span>
         }
         description={
           workspace ? (
-            <span className="workspace-dialog-description">
-              <span className="workspace-dialog-meta">
-                <WorkspaceStatus workspace={workspace} />
-                <span className="workspace-list-subtitle">{workspace.definition}</span>
-              </span>
-              {workspace.occupation ? (
-                <WorkspaceOccupationTime
-                  occupiedAt={workspace.occupation.occupiedAt}
-                  timeFormatter={timeFormatter}
-                />
-              ) : null}
+            <span className="workspace-caption">
+              {dialog?.tab === 'records'
+                ? workspaceDisplayName(workspace)
+                : workspace.occupation
+                  ? `${timeFormatter.format(workspace.occupation.occupiedAt)} 开始占用${workspace.active ? ' · 当前会话使用中' : ''}`
+                  : '可用工作区'}
             </span>
           ) : undefined
         }
@@ -290,20 +290,21 @@ function WorkspaceView({
               <WorkspaceDetail
                 key={workspace.workspaceRef ?? workspace.id}
                 workspace={workspace}
-                timeFormatter={timeFormatter}
+                formatter={timeFormatter}
+                service={
+                  biz.services[workspace.workspaceRef ?? ''] ??
+                  (hasService && workspace.occupation ? { state: 'unknown' } : undefined)
+                }
                 commands={commands}
                 tab={dialog.tab}
                 disabled={busy || !biz.connectionReady}
-                commandRunning={biz.commandRunning}
-                commandSubmitting={biz.commandSubmitting}
                 currentSessionId={target.source.sessionId}
                 canPreview={!busy && Boolean(host.projects?.preview)}
                 onTab={biz.selectTab}
-                onCommand={biz.openCommand}
                 onCopy={() => void biz.copyWorkspace()}
                 onSourceSession={() => void biz.goToSourceSession()}
                 onPreview={biz.previewProject}
-                onSwitchActive={() => void biz.switchActive()}
+                onUse={() => void biz.switchActive(workspace)}
               />
             )}
           </>
