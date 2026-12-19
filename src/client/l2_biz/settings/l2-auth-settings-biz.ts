@@ -6,6 +6,7 @@ import {
   L2AuthSettingsReplaceRequestSchema,
   L2AuthSettingsReplaceResponseSchema,
   type L2AuthSettings,
+  type L2LoginSource,
   type L2AuthSettingsReplaceRequest
 } from '@common/l2_biz/auth/l2-auth-contract'
 import { l4LocalizedErrorMessage } from '@client/l4_foundation/locale/l4-localized-error'
@@ -39,7 +40,25 @@ async function request<T>(
 }
 
 export function getL2AuthSettings(clientId: string, signal: AbortSignal): Promise<L2AuthSettings> {
-  return request(clientId, '/api/auth-settings/get', {}, L2AuthSettingsGetResponseSchema, signal)
+  return request(
+    clientId,
+    '/api/auth-settings/get',
+    { includeActivity: true },
+    L2AuthSettingsGetResponseSchema,
+    signal
+  )
+}
+
+export async function saveL2LoginSource(
+  clientId: string,
+  loginSource: L2LoginSource
+): Promise<void> {
+  await request(
+    clientId,
+    '/api/auth-settings/replace',
+    { loginSource },
+    L2AuthSettingsReplaceResponseSchema
+  )
 }
 
 export async function logoutL2Auth(clientId: string): Promise<void> {

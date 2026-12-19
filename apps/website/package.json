@@ -1,6 +1,6 @@
 {
   "name": "@jetcrab/pi-desk-website",
-  "version": "1.1.5",
+  "version": "1.1.6",
   "private": true,
   "scripts": {
     "dev": "next dev --webpack -p 6240",
@@ -21,7 +21,7 @@
     "lucide-react": "^1.31.0",
     "marked": "^18.0.5",
     "motion": "^13.1.0",
-    "next": "16.3.1",
+    "next": "16.4.5",
     "qrcode": "^1.5.4",
     "react": "19.2.8",
     "react-dom": "19.2.8",
@@ -36,7 +36,7 @@
     "@types/react-dom": "^19",
     "dependency-cruiser": "^18.2.0",
     "eslint": "^9",
-    "eslint-config-next": "16.3.1",
+    "eslint-config-next": "16.4.5",
     "tailwindcss": "^4",
     "typescript": "^5"
   }

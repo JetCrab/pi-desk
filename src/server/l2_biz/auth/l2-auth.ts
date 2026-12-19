@@ -3,7 +3,8 @@ import 'server-only'
 import type {
   L2AuthLoginRequest,
   L2AuthSettings,
-  L2AuthSettingsReplaceRequest
+  L2AuthSettingsReplaceRequest,
+  L2LoginSource
 } from '@common/l2_biz/auth/l2-auth-contract'
 import {
   createL4WebAuthSessionToken,
@@ -18,7 +19,12 @@ import {
   writeL4AuthConfig,
   type L4AuthCredentials
 } from '@server/l4_foundation/auth/l4-auth-config'
-import { appendL4LoginRecord } from '@server/l4_foundation/auth/l4-login-record-store'
+import {
+  appendL4LoginRecord,
+  readL4LoginRecords,
+  readL4LoginSource,
+  writeL4LoginSource
+} from '@server/l4_foundation/auth/l4-login-record-store'
 import {
   getL3AppNotificationRuntime,
   type L3AppNotificationPublisher,
@@ -108,13 +114,20 @@ export async function authenticateL2WebLogin(
   const passwordMatches = await verifyL4AuthPassword(input.password, credentials.passwordHash)
   // scrypt 计算期间凭据可能已被修改或删除，不为旧配置签发会话或累计失败次数。
   if (readL4AuthCredentials()?.sessionSecret !== credentials.sessionSecret) return null
+  const loggedInAt = Date.now()
+  try {
+    await appendL4LoginRecord(passwordMatches ? 'success' : 'wrong-password', loggedInAt)
+  } catch (error) {
+    console.error('[Pi Desk][Auth] 登录记录写入失败', {
+      errorName: error instanceof Error ? error.name : 'UnknownError'
+    })
+  }
+  if (readL4AuthCredentials()?.sessionSecret !== credentials.sessionSecret) return null
   if (!passwordMatches) {
     recordLoginResult(false)
     return null
   }
 
-  const loggedInAt = Date.now()
-  appendL4LoginRecord({ loggedInAt })
   recordLoginResult(true)
   return {
     cookieName: L2_WEB_SESSION_COOKIE_NAME,
@@ -131,10 +144,32 @@ export function isL2WebSessionAuthenticated(cookieHeader: string | undefined): b
   return isAuthenticated(readL4AuthCredentials(), cookieHeader)
 }
 
-export function getL2AuthSettings(cookieHeader: string | undefined): L2AuthSettings {
+export function getL2AuthSettings(
+  cookieHeader: string | undefined,
+  includeActivity = false
+): L2AuthSettings {
   const credentials = readL4AuthCredentials()
   if (!isAuthenticated(credentials, cookieHeader)) throw new L2AuthRequiredError()
-  return { enabled: credentials !== null, configPath: getL4AuthConfigPath() }
+  return {
+    enabled: credentials !== null,
+    configPath: getL4AuthConfigPath(),
+    ...(credentials && includeActivity
+      ? { activity: { source: readL4LoginSource(), records: readL4LoginRecords() } }
+      : {})
+  }
+}
+
+export function replaceL2LoginSource(
+  source: L2LoginSource,
+  cookieHeader: string | undefined
+): Promise<void> {
+  const operation = (globalThis.__piDeskAuthMutation ?? Promise.resolve()).then(async () => {
+    const credentials = readL4AuthCredentials()
+    if (!credentials || !isAuthenticated(credentials, cookieHeader)) throw new L2AuthRequiredError()
+    await writeL4LoginSource(source)
+  })
+  globalThis.__piDeskAuthMutation = operation.catch(() => undefined)
+  return operation
 }
 
 export function replaceL2AuthSettings(

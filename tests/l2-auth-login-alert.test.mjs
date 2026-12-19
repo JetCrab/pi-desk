@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import Module from 'node:module'
-import { mkdir, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { after, before, beforeEach, test } from 'node:test'
 
@@ -12,6 +12,7 @@ let login
 let app
 let notifications
 let passwordHash
+let records
 let events
 
 before(async () => {
@@ -33,6 +34,8 @@ before(async () => {
     const appModule = await import('../src/server/l3_modules/app-runtime/l3-app-runtime.ts')
     const notificationsModule =
       await import('../src/server/l3_modules/app-runtime/l3-app-notification-runtime.ts')
+    const recordModule = await import('../src/server/l4_foundation/auth/l4-login-record-store.ts')
+    records = recordModule.default ?? recordModule
     auth = authModule.default ?? authModule
     login = loginModule.default ?? loginModule
     app = appModule.default ?? appModule
@@ -43,10 +46,10 @@ before(async () => {
   passwordHash = await auth.hashL4AuthPassword(password)
 })
 
-beforeEach(() => {
+beforeEach(async () => {
   notifications.disposeL3AppNotificationRuntime()
   app.disposeL3AppRuntime()
-  auth.writeL4AuthConfig({ passwordHash })
+  await auth.writeL4AuthConfig({ passwordHash })
   events = []
   app.getL3AppRuntime().subscribe((event) => {
     if (event.key === 'notifications') events.push(event.update)
@@ -123,10 +126,13 @@ test('修改或关闭登录保护重置计数，异常配置不算密码失败',
   await fail(5)
   assert.deepEqual(readNotices(), [])
 
-  await writeFile(auth.getL4AuthConfigPath(), '{broken')
-  await assert.rejects(login.authenticateL2WebLogin({ password }), auth.L4AuthConfigError)
-  auth.writeL4AuthConfig(null)
-  auth.writeL4AuthConfig({ passwordHash })
+  const savedConfig = await readFile(auth.getL4AuthConfigPath())
+  try {
+    await writeFile(auth.getL4AuthConfigPath(), '{broken')
+    await assert.rejects(login.authenticateL2WebLogin({ password }), auth.L4AuthConfigError)
+  } finally {
+    await writeFile(auth.getL4AuthConfigPath(), savedConfig)
+  }
   assert.deepEqual(readNotices(), [])
   await fail(1)
   assert.equal(readNotices().length, 1)
@@ -138,7 +144,7 @@ test('修改或关闭登录保护重置计数，异常配置不算密码失败',
     `${nextSession.cookieName}=${nextSession.token}`
   )
   assert.ok(await login.authenticateL2WebLogin({ password: 'anything' }))
-  auth.writeL4AuthConfig({ passwordHash })
+  await auth.writeL4AuthConfig({ passwordHash })
   const [notice] = readNotices()
   app.getL3AppRuntime().applyClient({
     key: 'notifications',
@@ -146,6 +152,44 @@ test('修改或关闭登录保护重置计数，异常配置不算密码失败',
   })
   await fail(5)
   assert.deepEqual(readNotices(), [])
+})
+
+test('成功与失败独立保留、迁移旧成功时间，只有开启保护且已登录才能看历史', async () => {
+  const path = join(agentDir, 'pi-desk/login-records.json')
+  await writeFile(path, JSON.stringify([{ loggedInAt: 7, username: 'legacy-name' }]))
+  await fail(1)
+  const { token, cookieName } = await login.authenticateL2WebLogin({ password })
+  const cookie = `${cookieName}=${token}`
+  const start = Date.now() + 1
+  for (let i = 0; i < 101; i += 2) {
+    await Promise.all([
+      records.appendL4LoginRecord('wrong-password', start + i),
+      records.appendL4LoginRecord('wrong-password', start + i + 1)
+    ])
+  }
+  let history = login.getL2AuthSettings(cookie, true).activity.records
+  assert.equal(history.filter((r) => r.result === 'wrong-password').length, 100)
+  assert.equal(history.filter((r) => r.result === 'success').length, 2)
+  assert.deepEqual(history.at(-1), { loggedInAt: 7, result: 'success', ip: null })
+  for (let i = 0; i < 101; i++) await records.appendL4LoginRecord('success', start + 200 + i)
+  history = login.getL2AuthSettings(cookie, true).activity.records
+  assert.equal(history.length, 200)
+  assert.equal(history[0].loggedInAt, start + 300)
+  assert.equal(history.at(-1).loggedInAt, start + 2)
+  assert.equal(login.getL2AuthSettings(cookie).activity, undefined)
+  assert.throws(() => login.getL2AuthSettings(undefined, true), login.L2AuthRequiredError)
+  await login.replaceL2LoginSource({ mode: 'all', header: 'x-real-ip' }, cookie)
+  assert.equal(login.getL2AuthSettings(cookie, true).activity.source.mode, 'all')
+  const raw = await readFile(path, 'utf8')
+  for (const value of [password, token, 'legacy-name']) assert.equal(raw.includes(value), false)
+  await auth.writeL4AuthConfig(null)
+  assert.equal(login.getL2AuthSettings(cookie, true).activity, undefined)
+  await assert.rejects(
+    login.replaceL2LoginSource({ mode: 'connection' }, cookie),
+    login.L2AuthRequiredError
+  )
+  await login.authenticateL2WebLogin({ password })
+  assert.equal(await readFile(path, 'utf8'), raw)
 })
 
 test('通知运行态重建后失败计数与告警重新开始', async () => {

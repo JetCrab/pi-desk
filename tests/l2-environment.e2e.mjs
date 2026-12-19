@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { randomBytes, randomUUID } from 'node:crypto'
+import { once } from 'node:events'
 import { existsSync } from 'node:fs'
 import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
@@ -274,12 +275,85 @@ async function capturePreview() {
     () => output.slice(-12000),
     60000
   )
+  const envButton = (label) =>
+    `[...document.querySelectorAll('button')].find(e => e.textContent.trim() === ${JSON.stringify(label)})`
+  assert.equal(
+    await evaluate(
+      client,
+      `document.querySelector('#environment-export-password, #environment-import-password') === null`
+    ),
+    true
+  )
+  await put(join(evidence, 'backup-home.png'), await screenshot(client))
+  await evaluate(client, `${envButton('导出备份')}.click()`)
+  await waitFor(
+    client,
+    `document.querySelector('#environment-export-password') !== null`,
+    '按需打开导出表单'
+  )
+  await evaluate(client, `document.querySelector('#environment-export-password').focus()`)
+  await client.send('Input.insertText', { text: 'discard-this-draft' })
+  await evaluate(
+    client,
+    `[...document.querySelector('#environment-transfer-form').closest('[role=dialog]').querySelectorAll('button')].find(e => e.textContent.trim() === '取消').click()`
+  )
+  await waitFor(
+    client,
+    `document.querySelector('#environment-export-password') === null`,
+    '取消导出'
+  )
+  await evaluate(client, `${envButton('导出备份')}.click()`)
+  await waitFor(
+    client,
+    `document.querySelector('#environment-export-password')?.value === ''`,
+    '重新打开不保留密码'
+  )
+  await put(join(evidence, 'backup-export.png'), await screenshot(client))
+  await client.send('Input.dispatchKeyEvent', {
+    type: 'keyDown',
+    key: 'Escape',
+    code: 'Escape',
+    windowsVirtualKeyCode: 27
+  })
+  await client.send('Input.dispatchKeyEvent', {
+    type: 'keyUp',
+    key: 'Escape',
+    code: 'Escape',
+    windowsVirtualKeyCode: 27
+  })
+  await waitFor(
+    client,
+    `document.querySelector('#environment-export-password') === null`,
+    '关闭导出弹窗'
+  )
+  await client.send('Page.setInterceptFileChooserDialog', { enabled: true })
+  const picker = client.once('Page.fileChooserOpened')
+  await client.send('Runtime.evaluate', {
+    expression: `${envButton('导入备份')}.click()`,
+    userGesture: true
+  })
+  await Promise.race([
+    picker,
+    once(AbortSignal.timeout(10000), 'abort').then(() => {
+      throw new Error('未打开文件选择器')
+    })
+  ])
+  assert.equal(
+    await evaluate(client, `document.querySelector('#environment-import-password') === null`),
+    true
+  )
   const dom = await client.send('DOM.getDocument')
   const node = await client.send('DOM.querySelector', {
     nodeId: dom.root.nodeId,
     selector: '#environment-package'
   })
   await client.send('DOM.setFileInputFiles', { nodeId: node.nodeId, files: [archivePath] })
+  await waitFor(
+    client,
+    `document.querySelector('#environment-import-password')?.closest('[role=dialog]')?.textContent.includes('fixture.pdesk')`,
+    '选包后显示文件名和密码'
+  )
+  await put(join(evidence, 'backup-decrypt.png'), await screenshot(client))
   await evaluate(client, `document.querySelector('#environment-import-password').focus()`)
   await client.send('Input.insertText', { text: password })
   await waitFor(

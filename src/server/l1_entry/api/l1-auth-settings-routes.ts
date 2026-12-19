@@ -2,6 +2,7 @@ import 'server-only'
 
 import {
   L2AuthSettingsGetRequestSchema,
+  L2LoginSourceReplaceSchema,
   L2AuthSettingsGetResponseSchema,
   L2AuthSettingsReplaceRequestSchema,
   L2AuthSettingsReplaceResponseSchema
@@ -9,6 +10,7 @@ import {
 import { L4_APP_SOCKET_AUTH_CHANGED_CLOSE_CODE } from '@common/l4_foundation/realtime/l4-app-websocket-contract'
 import {
   getL2AuthSettings,
+  replaceL2LoginSource,
   L2AuthRequiredError,
   L2_WEB_SESSION_COOKIE_NAME,
   replaceL2AuthSettings
@@ -53,16 +55,26 @@ async function handle(request: Request, action: 'get' | 'replace'): Promise<Resp
   const cookie = request.headers.get('cookie') ?? undefined
   try {
     if (action === 'get') {
-      if (!L2AuthSettingsGetRequestSchema.safeParse(payload).success) {
+      const query = L2AuthSettingsGetRequestSchema.safeParse(payload)
+      if (!query.success) {
         return createL4ApiErrorResponse(400, '登录保护参数无效', { key: 'auth:settingsInvalid' })
       }
       const response = createL4ApiSuccessResponse(
-        L2AuthSettingsGetResponseSchema.parse(getL2AuthSettings(cookie))
+        L2AuthSettingsGetResponseSchema.parse(getL2AuthSettings(cookie, query.data.includeActivity))
       )
       response.headers.set('Cache-Control', 'no-store')
       return response
     }
 
+    if (payload && typeof payload === 'object' && 'loginSource' in payload) {
+      const source = L2LoginSourceReplaceSchema.safeParse(payload)
+      if (!source.success)
+        return createL4ApiErrorResponse(400, '来源 IP 设置无效', { key: 'auth:sourceInvalid' })
+      await replaceL2LoginSource(source.data.loginSource, cookie)
+      const response = createL4ApiSuccessResponse({})
+      response.headers.set('Cache-Control', 'no-store')
+      return response
+    }
     const input = L2AuthSettingsReplaceRequestSchema.safeParse(payload)
     if (!input.success) {
       return createL4ApiErrorResponse(400, '密码不符合要求，请按输入框下方的规则调整。', {
