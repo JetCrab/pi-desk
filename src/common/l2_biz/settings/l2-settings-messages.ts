@@ -30,7 +30,7 @@ export const L2_SETTINGS_MESSAGES = {
       unsupported:
         'Preview is available, but export and apply require managed restart. Start Pi Desk with its managed launcher (pi-desk or the desktop app), not a development or standalone Node process.',
       capabilitiesFailed: 'Could not check restart support.',
-      exportTitle: 'Create a backup',
+      exportTitle: 'Export backup',
       exportHint:
         'The managed service briefly pauses/restarts to prepare a consistent snapshot. Keep the password: it is required to open the package.',
       password: 'Package password',
@@ -40,7 +40,7 @@ export const L2_SETTINGS_MESSAGES = {
       includePluginData: 'Include plugin data',
       startExport: 'Create encrypted backup',
       download: 'Download encrypted package',
-      importTitle: 'Restore from a backup',
+      importTitle: 'Import backup',
       importHint:
         'Upload a package and decrypt its preview before choosing what to apply. Unselected content stays unchanged.',
       file: 'Encrypted package',
@@ -115,7 +115,7 @@ export const L2_SETTINGS_MESSAGES = {
       cancelling: 'Discarding temporary preview…',
       downloading: 'Downloading…',
       unknownOutcome:
-        'The request failed or its result is unknown. Your input is preserved. The action was not replayed automatically; check the service before submitting again.',
+        'The request failed or its result is unknown. It was not retried automatically. Check the service before submitting again.',
       pollStopped:
         'Status checks stopped. This does not cancel the operation. Resume checks after the service is reachable; do not submit the operation again.',
       resume: 'Resume status checks',
@@ -490,7 +490,7 @@ export const L2_SETTINGS_MESSAGES = {
       unsupported:
         '当前可以解密预览，但导出和应用需要受管重启。请使用 Pi Desk 受管启动入口（pi-desk 或桌面应用），不要使用开发服务或独立 Node 进程。',
       capabilitiesFailed: '未能确认受管重启能力。',
-      exportTitle: '创建备份',
+      exportTitle: '导出备份',
       exportHint:
         '受管服务会短暂暂停／重启，以准备一致的快照。请妥善保存密码，打开备份包时必须使用。',
       password: '备份包密码',
@@ -500,7 +500,7 @@ export const L2_SETTINGS_MESSAGES = {
       includePluginData: '包含插件数据',
       startExport: '创建加密备份',
       download: '下载加密包',
-      importTitle: '从备份恢复',
+      importTitle: '导入备份',
       importHint: '上传备份包并解密预览后，再选择要应用的内容。未选中的内容保持不变。',
       file: '加密备份包',
       preview: '解密并预览',
@@ -570,7 +570,7 @@ export const L2_SETTINGS_MESSAGES = {
       previewing: '正在准备或更新解密预览…',
       cancelling: '正在清理临时预览…',
       downloading: '正在下载…',
-      unknownOutcome: '请求失败或结果未知，输入已保留，未自动重发。再次提交前，请先确认服务状态。',
+      unknownOutcome: '请求失败或结果未知，未自动重发。再次提交前，请先确认服务状态。',
       pollStopped: '已停止查询状态，这不表示任务已取消。服务可用后可继续查询，请勿重复提交任务。',
       resume: '继续查询状态',
       operationHint:

@@ -170,6 +170,20 @@ export default function workspaceExtension(pi: ExtensionAPI): void {
     }
   })
 
+  sessionPlugin.registerMethod('inspect', async (input, context) => {
+    try {
+      unknownFields(input, ['workspace'])
+      return jsonObject(
+        await runtime.inspect(
+          runtimeContext(context.extensionContext),
+          requiredString(input, 'workspace')
+        )
+      )
+    } catch (error) {
+      methodError(error)
+    }
+  })
+
   sessionPlugin.registerMethod('use', async (input, context) => {
     try {
       unknownFields(input, ['workspace'])

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { existsSync } from 'node:fs'
 import { cp, mkdir, readdir, rm } from 'node:fs/promises'
 import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -29,11 +30,11 @@ export async function transferRustCache(source, destination) {
         // build-script 元数据包含旧任务的绝对 OUT_DIR，必须在新目录重新生成。
         if (parts.includes('.fingerprint') && name.startsWith('run-build-script-')) return false
         const build = parts.indexOf('build')
-        return !(
-          build >= 0 &&
-          parts.length === build + 3 &&
-          ['out', 'output', 'stderr', 'root-output', 'invoked.timestamp'].includes(name)
-        )
+        if (build < 0 || parts.length !== build + 3) return true
+        if (['out', 'output', 'stderr', 'root-output', 'invoked.timestamp'].includes(name))
+          return false
+        // Cargo 1.100+ 的构建单元只有在执行 build script 时才会生成 run/。
+        return !existsSync(join(path, 'run'))
       }
     })
     copied++

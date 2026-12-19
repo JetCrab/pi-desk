@@ -48,7 +48,10 @@ export type WorkspaceCommandSummary = {
   parameters: ParametersSchema
 }
 
+export type WorkspaceService = { state: 'running' | 'stopped' | 'unknown'; url?: string }
+
 export type WorkspaceDefinitionSummary = {
+  inspectable?: true
   id: string
   description: string
   provision: {

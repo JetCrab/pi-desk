@@ -152,6 +152,53 @@ function runtimeOptions(
   return { runtime, selections, changes, previewDirectories }
 }
 
+test('只读服务查询不写记录或选择，拒绝不受信任项目、失效占用和非网页地址', async () => {
+  const project = await createProject()
+  const conf = parse(configSource)
+  conf.definitions.demo.runtime = { inspect: '.pi/workspace/inspect.mjs' }
+  await bindConfigStore('plugins', 'workspace', { agentDir: join(tempRoot, 'agent') }).set(conf, {
+    cwd: project
+  })
+  await writeFile(
+    join(project, '.pi/workspace/inspect.mjs'),
+    'export default async()=>({state:"stopped"})'
+  )
+  const command = fakeExecutor()
+  let response = { state: 'running', url: 'https://example.invalid/service' }
+  let probes = 0
+  const { runtime, selections, changes } = runtimeOptions(
+    project,
+    async (program, args, options) => {
+      if (!args[0]?.endsWith('inspect-runner.mjs')) return command(program, args, options)
+      probes++
+      assert.equal(options.timeout, 5000)
+      assert.equal(JSON.parse(args[2]!).workspace.root, options.cwd)
+      return { code: 0, stdout: JSON.stringify(response), stderr: '' }
+    }
+  )
+  const ctx = { cwd: project, trusted: true, sessionId: 'readonly' }
+  try {
+    const a = await runtime.acquire(ctx, { definition: 'demo', requirement: '只读查询' })
+    const snapshot = await runtime.snapshot(ctx)
+    assert.equal(probes, 0)
+    assert.ok(snapshot.definitions[0]?.inspectable)
+    const before = [selections.length, changes.length]
+    assert.deepEqual(await runtime.inspect(ctx, a.workspaceRef), response)
+    assert.deepEqual(await runtime.snapshot(ctx), snapshot)
+    assert.deepEqual([selections.length, changes.length], before)
+    response = { state: 'stopped', url: 'https://example.invalid/old' }
+    assert.deepEqual(await runtime.inspect(ctx, a.workspaceRef), { state: 'stopped' })
+    response = { state: 'running', url: 'javascript:void(0)' }
+    await assert.rejects(runtime.inspect(ctx, a.workspaceRef), /HTTP/)
+    await assert.rejects(runtime.inspect({ ...ctx, trusted: false }, a.workspaceRef), /信任/)
+    await runtime.run(ctx, { workspace: a.workspaceRef, command: 'reset' })
+    await assert.rejects(runtime.inspect(ctx, a.workspaceRef), /占用已失效/)
+    assert.equal(probes, 3)
+  } finally {
+    runtime.shutdown()
+  }
+})
+
 function deferred<T>(): { promise: Promise<T>; resolve(value: T): void } {
   let resolve!: (value: T) => void
   const promise = new Promise<T>((complete) => {

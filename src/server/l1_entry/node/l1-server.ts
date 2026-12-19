@@ -1,6 +1,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import type { Duplex } from 'node:stream'
 import { URL } from 'node:url'
+import { withL4LoginSource } from '@server/l4_foundation/auth/l4-login-source'
 import { L2BuildLoginHref, L2ResolveAuthReturnTo } from '@common/l2_biz/auth/l2-auth-return-to'
 import {
   L4_APP_WEBSOCKET_ENDPOINT,
@@ -211,7 +212,12 @@ async function startServer(): Promise<void> {
     }
     if (!allowHttpRequest(request, response, hostname)) return
 
-    void requestHandler(request, response).catch((error: unknown) => {
+    const handle = (): Promise<void> => requestHandler(request, response)
+    const handled =
+      request.method === 'POST' && request.url?.split('?', 1)[0] === LOGIN_API_PATH
+        ? withL4LoginSource(request, handle)
+        : handle()
+    void handled.catch((error: unknown) => {
       console.error('[Pi Desk][NodeServer] HTTP 请求处理失败', {
         errorName: error instanceof Error ? error.name : 'UnknownError'
       })

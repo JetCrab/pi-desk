@@ -2,14 +2,15 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { L2AuthSettings } from '@common/l2_biz/auth/l2-auth-contract'
+import type { L2AuthSettings, L2LoginSource } from '@common/l2_biz/auth/l2-auth-contract'
 import { useL4AppSocket } from '@client/l4_foundation/realtime/app-socket/l4-app-socket'
 import { useL4ConfirmDialog } from '@client/l4_foundation/ui/l4-confirm-dialog'
 import {
   generateL2AuthPassword,
   getL2AuthSettings,
   logoutL2Auth,
-  replaceL2AuthSettings
+  replaceL2AuthSettings,
+  saveL2LoginSource
 } from '../l2-auth-settings-biz'
 
 interface AuthSettingsState {
@@ -22,6 +23,7 @@ interface AuthSettingsState {
   setPassword: (value: string) => void
   retry: () => void
   save: () => Promise<void>
+  saveSource: (value: L2LoginSource) => Promise<boolean>
   generatePassword: () => void
   disable: () => Promise<void>
   logout: () => Promise<void>
@@ -104,6 +106,30 @@ export function useL2AuthSettings(): AuthSettingsState {
     }
   }
 
+  const saveSource = async (value: L2LoginSource): Promise<boolean> => {
+    if (pending.current || !settings?.activity) return false
+    pending.current = true
+    setSaving(true)
+    try {
+      if (
+        value.mode === 'all' &&
+        settings.activity.source.mode !== 'all' &&
+        !(await confirm({
+          title: t('sourceAll'),
+          description: t('sourceRisk'),
+          confirmLabel: t('sourceSave')
+        }))
+      )
+        return false
+      await saveL2LoginSource(clientId, value)
+      setSettings({ ...settings, activity: { ...settings.activity, source: value } })
+      return true
+    } finally {
+      pending.current = false
+      setSaving(false)
+    }
+  }
+
   const logout = async (): Promise<void> => {
     if (pending.current || !settings?.enabled) return
     pending.current = true
@@ -128,6 +154,7 @@ export function useL2AuthSettings(): AuthSettingsState {
     setPassword,
     save,
     generatePassword,
+    saveSource,
     disable,
     logout,
     dialog,

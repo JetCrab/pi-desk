@@ -16,7 +16,42 @@ import {
   shouldUseL4SecureWebCookie
 } from '../src/server/l4_foundation/auth/l4-web-auth'
 
+import { resolveL4LoginIp } from '../src/server/l4_foundation/auth/l4-login-source'
+
 const PASSWORD = 'Test-only password 42!'
+
+test('来源 IP 使用直接地址或指定策略，不信任未选择入口，缺失值不猜测', () => {
+  const input = {
+    peer: '::ffff:127.0.0.1',
+    real: '192.0.2.3',
+    forwarded: '192.0.2.8, 2001:db8::3, 10.3.2.1'
+  }
+  assert.equal(resolveL4LoginIp({ mode: 'connection' }, input), '127.0.0.1')
+  assert.equal(
+    resolveL4LoginIp({ mode: 'selected', header: 'x-real-ip', peers: ['10.0.0.0/8'] }, input),
+    '127.0.0.1'
+  )
+  assert.equal(
+    resolveL4LoginIp(
+      { mode: 'selected', header: 'x-forwarded-for', peers: ['127.0.0.1', '10.0.0.0/8'] },
+      input
+    ),
+    '2001:db8::3'
+  )
+  assert.equal(resolveL4LoginIp({ mode: 'all', header: 'x-forwarded-for' }, input), '192.0.2.8')
+  assert.equal(resolveL4LoginIp({ mode: 'all', header: 'x-real-ip' }, input), '192.0.2.3')
+  assert.equal(
+    resolveL4LoginIp({ mode: 'all', header: 'x-real-ip' }, { ...input, real: 'not-an-ip' }),
+    null
+  )
+  assert.equal(
+    resolveL4LoginIp(
+      { mode: 'all', header: 'x-forwarded-for' },
+      { ...input, forwarded: undefined }
+    ),
+    null
+  )
+})
 
 test('登录与设置仅接收密码并拒绝用户名及额外字段', () => {
   assert.equal(L2AuthLoginRequestSchema.safeParse({ password: PASSWORD }).success, true)

@@ -12,13 +12,14 @@ import { Button } from '@client/l4_foundation/ui/shadcn/button'
 import { L4PasswordInput } from '@client/l4_foundation/ui/l4-password-input'
 import { L4LoadingSpinner } from '@client/l4_foundation/ui/loading/l4-loading-spinner'
 import { L4LoadingState } from '@client/l4_foundation/ui/loading/l4-loading-state'
+import { L2LoginActivity } from './views/l2-login-activity'
 import { useL2AuthSettings } from './hooks/l2-use-auth-settings'
 
 export function L2AuthSettings(): React.JSX.Element {
   const { t } = useTranslation('auth')
   const state = useL2AuthSettings()
   const enabled = state.settings?.enabled ?? false
-  const busy = state.saving || state.signingOut
+  const busy = state.saving || state.signingOut || state.loading
   const StatusIcon = enabled ? ShieldCheckIcon : ShieldOffIcon
 
   return (
@@ -26,7 +27,7 @@ export function L2AuthSettings(): React.JSX.Element {
       <h2 id="auth-settings-title" className="text-xl font-semibold sm:sr-only">
         {t('settings:loginProtection')}
       </h2>
-      {state.loading ? (
+      {state.loading && !state.settings ? (
         <L4LoadingState>{t('common:loading')}</L4LoadingState>
       ) : state.settings ? (
         <>
@@ -58,6 +59,14 @@ export function L2AuthSettings(): React.JSX.Element {
               </Button>
             ) : null}
           </div>
+          {enabled && state.settings.activity ? (
+            <L2LoginActivity
+              activity={state.settings.activity}
+              disabled={busy}
+              onSave={state.saveSource}
+              onRefresh={state.retry}
+            />
+          ) : null}
           <form
             className="grid gap-4 @min-[36rem]:grid-cols-[10rem_minmax(0,1fr)] @min-[36rem]:gap-6"
             aria-busy={busy}

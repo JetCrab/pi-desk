@@ -208,13 +208,24 @@ export class L2EnvironmentRuntime {
   editExport = (patch: Partial<L2EnvironmentState['exportDraft']>): void => {
     this.update({ exportDraft: { ...this.state.exportDraft, ...patch } })
   }
+  resetExportDraft = (): void => {
+    this.update({
+      exportDraft: {
+        password: '',
+        confirmation: '',
+        includeSessions: false,
+        includePluginData: false
+      },
+      error: null
+    })
+  }
   editPassword = (password: string): void => {
-    if (this.state.preview || this.stagedId) this.discardPreview()
-    this.update({ password })
+    if (this.state.preview) this.discardPreview()
+    this.update({ password, error: null })
   }
   setFile = (file: File | null): void => {
     this.discardPreview()
-    this.update({ file })
+    this.update({ file, password: '', error: null })
   }
   select = (ids: readonly string[], checked: boolean): void => {
     if (!this.state.preview) return
@@ -271,7 +282,7 @@ export class L2EnvironmentRuntime {
       this.clearHandle(id)
       if (signal.aborted) return
       this.stagedId = null
-      this.discardPreview()
+      this.setFile(null)
     } catch (error) {
       if (!signal.aborted) this.update({ error: message(error) })
     } finally {
@@ -340,7 +351,7 @@ export class L2EnvironmentRuntime {
     }
   }
 
-  export = async (): Promise<void> => {
+  export = async (): Promise<boolean> => {
     const { password, confirmation, includeSessions, includePluginData } = this.state.exportDraft
     if (
       !password ||
@@ -349,8 +360,8 @@ export class L2EnvironmentRuntime {
       activeL2EnvironmentOperation(this.state) ||
       !this.state.capabilities?.canRestart
     )
-      return
-    await this.begin('export', () =>
+      return false
+    return this.begin('export', () =>
       this.biz.export({ password, includeSessions, includePluginData }, this.controller.signal)
     )
   }
@@ -378,28 +389,32 @@ export class L2EnvironmentRuntime {
   private async begin(
     kind: 'export' | 'import',
     request: () => Promise<{ id: string }>
-  ): Promise<void> {
+  ): Promise<boolean> {
     const { signal } = this.controller
     this.update({ pending: kind, error: null, notice: null, operation: null, operationId: null })
     try {
       const { id } = await request()
       this.saveHandle(id)
-      if (signal.aborted) return
+      if (signal.aborted) return false
       if (kind === 'import') {
         this.stagedId = null
         this.update({
+          file: null,
+          password: '',
           preview: null,
           previewFresh: false,
           selectedIds: [],
           targets: {},
           overwrite: false
         })
-      }
+      } else this.resetExportDraft()
       this.update({ operationId: { id, kind } })
       this.pollCount = 0
       await this.poll()
+      return true
     } catch (error) {
       if (!signal.aborted) this.update({ error: message(error), notice: 'unknown-outcome' })
+      return false
     } finally {
       if (!signal.aborted) this.update({ pending: null })
     }

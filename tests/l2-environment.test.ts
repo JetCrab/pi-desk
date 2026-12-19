@@ -177,6 +177,8 @@ test('默认仅选择配置，关闭一个类别不移除已选根会话，未�
     await runtime.apply()
     assert.equal(imports, 1)
     assert.equal(runtime.getSnapshot().preview, null)
+    assert.equal(runtime.getSnapshot().file, null)
+    assert.equal(runtime.getSnapshot().password, '')
   } finally {
     runtime.dispose()
   }
@@ -277,6 +279,8 @@ test('源文件变化清理旧预览、勾选、映射和覆盖许可，卸载�
   assert.deepEqual(runtime.getSnapshot().selectedIds, [])
   assert.deepEqual(runtime.getSnapshot().targets, {})
   assert.equal(runtime.getSnapshot().overwrite, false)
+  assert.equal(runtime.getSnapshot().password, '')
+  runtime.editPassword('next-password')
   await runtime.preview()
   runtime.dispose()
   await settle()
@@ -626,6 +630,8 @@ test('下载失败保留句柄，下载请求成功结束后才清理；取消�
     storage.setItem(L2_ENVIRONMENT_OPERATION_STORAGE_KEY, otherId)
     await prepare(runtime)
     await runtime.cancelPreview()
+    assert.equal(runtime.getSnapshot().file, null)
+    assert.equal(runtime.getSnapshot().password, '')
     assert.equal(storage.getItem(L2_ENVIRONMENT_OPERATION_STORAGE_KEY), otherId)
   } finally {
     runtime.dispose()
@@ -833,6 +839,7 @@ test('初始及更新预览失败保留文件密码选择映射，重试复用�
     assert.equal(runtime.getSnapshot().error, 'preview disconnected')
     assert.equal(runtime.getSnapshot().preview, null)
     fail = false
+    runtime.editPassword('corrected-password')
     await runtime.preview()
     const oldPreview = runtime.getSnapshot().preview
     runtime.select(['root-a'], true)
@@ -843,7 +850,7 @@ test('初始及更新预览失败保留文件密码选择映射，重试复用�
     await runtime.apply()
     await settle()
     assert.equal(runtime.getSnapshot().file, file)
-    assert.equal(runtime.getSnapshot().password, 'test-password')
+    assert.equal(runtime.getSnapshot().password, 'corrected-password')
     assert.equal(runtime.getSnapshot().preview, oldPreview)
     assert.deepEqual(runtime.getSnapshot().selectedIds, ['config', 'root-a'])
     assert.deepEqual(runtime.getSnapshot().targets, {

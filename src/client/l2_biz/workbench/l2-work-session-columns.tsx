@@ -366,7 +366,7 @@ const WorkSessionColumn = memo(function WorkSessionColumn({
               onResend={onResendMessage}
               resendDisabled={replacementDisabled || branchPending || branchPicker !== null}
             />
-            <footer className="bg-background pt-3" data-carousel-swipe-lock>
+            <footer className="bg-background" data-carousel-swipe-lock>
               <L2WorkbenchChatComposer
                 workSession={workSession}
                 chatRuntime={chatRuntime}

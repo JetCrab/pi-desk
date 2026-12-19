@@ -18,12 +18,15 @@ import {
 import type {
   JsonValue,
   WorkspaceCommandSummary,
+  WorkspaceService,
   WorkspaceSnapshot,
   WorkspaceSnapshotItem
 } from './contract.js'
+import { useServiceInspections } from './l2-workspace-inspections.js'
 import {
   initialWorkspaceForm,
   parseWorkspaceForm,
+  type WorkspaceCommandDraft,
   type WorkspaceDetailTab,
   type WorkspaceDialogState,
   type WorkspaceFormValue
@@ -42,6 +45,7 @@ function messageOf(error: unknown): string {
 
 export type WorkspaceBrowserController = {
   snapshot: WorkspaceSnapshot | null
+  services: Record<string, WorkspaceService>
   refreshing: boolean
   error: string | null
   pending: string | null
@@ -57,13 +61,13 @@ export type WorkspaceBrowserController = {
   openDetail(workspaceId: string): void
   closeDetail(): void
   selectTab(tab: WorkspaceDetailTab): void
-  openCommand(commandId: string): void
+  openCommand(item: WorkspaceSnapshotItem, commandId: string): void
   backToDetail(): void
   setValue(name: string, value: WorkspaceFormValue): void
   executeCommand(): void
   confirmCommand(): Promise<void>
   cancelConfirm(): void
-  switchActive(): Promise<void>
+  switchActive(item: WorkspaceSnapshotItem): Promise<void>
   goToSourceSession(): Promise<void>
   previewProject(): void
   copyWorkspace(): Promise<void>
@@ -82,6 +86,12 @@ export function useWorkspaceBrowserBiz(
   const [pending, setPending] = useState<string | null>(null)
   const pendingRef = useRef<string | null>(null)
   const refreshEpoch = useRef(0)
+  const invokeService = useCallback(
+    (ref: string): Promise<PluginJsonObject> =>
+      host.piDesk.invokeSession(target.source, 'inspect', { workspace: ref }),
+    [host, target.source]
+  )
+  const { services, inspect, clearInspections } = useServiceInspections(invokeService, signal)
   const allSubmissions = useSyncExternalStore(
     subscribeWorkspaceSubmissions,
     getWorkspaceSubmissions,
@@ -119,7 +129,7 @@ export function useWorkspaceBrowserBiz(
             current.command.workspaceRef !== (item.workspaceRef ?? item.id) ||
             !selected?.from.includes(item.status)
           ) {
-            return { ...current, tab: 'actions', command: null }
+            return { ...current, tab: 'overview', command: null }
           }
         }
         return current
@@ -128,29 +138,34 @@ export function useWorkspaceBrowserBiz(
     [target.source]
   )
 
-  const refresh = useCallback(async (): Promise<WorkspaceSnapshot | null> => {
-    if (signal.aborted) return null
-    const epoch = ++refreshEpoch.current
-    setRefreshing(true)
-    try {
-      const next = snapshotFrom(await withWorkspaceSnapshotTimeout(invoke('snapshot')))
-      if (signal.aborted || epoch !== refreshEpoch.current) return null
-      setRefreshError(null)
-      applySnapshot(next)
-      return next
-    } catch (cause) {
-      if (!signal.aborted && epoch === refreshEpoch.current) {
-        console.warn('[workspace] 读取工作区失败', {
-          workId: target.source.workId,
-          error: messageOf(cause)
-        })
-        setRefreshError(messageOf(cause))
+  const refresh = useCallback(
+    async (affected?: string | null): Promise<WorkspaceSnapshot | null> => {
+      if (signal.aborted) return null
+      const epoch = ++refreshEpoch.current
+      setRefreshing(true)
+      try {
+        const next = snapshotFrom(await withWorkspaceSnapshotTimeout(invoke('snapshot')))
+        if (signal.aborted || epoch !== refreshEpoch.current) return null
+        setRefreshError(null)
+        applySnapshot(next)
+        void inspect(next, affected)
+        return next
+      } catch (cause) {
+        if (!signal.aborted && epoch === refreshEpoch.current) {
+          console.warn('[workspace] 读取工作区失败', {
+            workId: target.source.workId,
+            error: messageOf(cause)
+          })
+          clearInspections()
+          setRefreshError(messageOf(cause))
+        }
+        return null
+      } finally {
+        if (!signal.aborted && epoch === refreshEpoch.current) setRefreshing(false)
       }
-      return null
-    } finally {
-      if (!signal.aborted && epoch === refreshEpoch.current) setRefreshing(false)
-    }
-  }, [applySnapshot, invoke, signal, target.source.workId])
+    },
+    [applySnapshot, invoke, inspect, clearInspections, signal, target.source.workId]
+  )
 
   useEffect(() => {
     let active = true
@@ -159,6 +174,7 @@ export function useWorkspaceBrowserBiz(
       if (connectionReady) {
         void refresh()
       } else {
+        clearInspections()
         setDialog((current) =>
           current?.command?.confirmation
             ? { ...current, command: { ...current.command, confirmation: null } }
@@ -174,7 +190,7 @@ export function useWorkspaceBrowserBiz(
         event.source.sessionId === source.sessionId &&
         event.source.branchId === source.branchId
       ) {
-        void refresh()
+        void refresh(event.workspaceId)
       }
     })
     return () => {
@@ -182,7 +198,7 @@ export function useWorkspaceBrowserBiz(
       refreshEpoch.current += 1
       unsubscribe()
     }
-  }, [connectionReady, refresh, target.source])
+  }, [connectionReady, refresh, clearInspections, target.source])
 
   const workspace = snapshot?.workspaces.find((item) => item.id === dialog?.workspaceId) ?? null
   const definition = snapshot?.definitions.find((item) => item.id === workspace?.definition)
@@ -231,42 +247,45 @@ export function useWorkspaceBrowserBiz(
   function openDetail(workspaceId: string): void {
     if (pendingRef.current) return
     setActionError(null)
-    const failed = submissions.find((item) => item.workspaceId === workspaceId && item.error)
-    setDialog({ workspaceId, tab: 'records', command: failed?.draft ?? null })
+    setDialog({ workspaceId, tab: 'overview', command: null })
   }
 
   function selectTab(tab: WorkspaceDetailTab): void {
     setDialog((current) => (current ? { ...current, tab } : null))
   }
 
-  function openCommand(commandId: string): void {
+  function openCommand(item: WorkspaceSnapshotItem, commandId: string): void {
     if (
-      !workspace ||
-      !dialog ||
+      !connectionReady ||
       pendingRef.current ||
-      commandSubmitting ||
-      commandRunning ||
-      workspace.issue
+      item.issue ||
+      item.occupation?.operations.some((op) => op.result === null)
     )
       return
-    const selected = definition?.commands.find(
-      (item) => item.id === commandId && item.from.includes(workspace.status)
-    )
+    const submission = submissions.find((s) => s.workspaceId === item.id)
+    if (submission && !submission.error) return
+    const selected = snapshot?.definitions
+      .find((def) => def.id === item.definition)
+      ?.commands.find((c) => c.id === commandId && c.from.includes(item.status))
     if (!selected) return
+    const ref = item.workspaceRef ?? item.id
+    const retry =
+      submission?.draft.workspaceRef === ref && submission.draft.commandId === commandId
+        ? submission.draft
+        : null
+    const noParams = Object.keys(selected.parameters.properties).length === 0
+    const draft: WorkspaceCommandDraft = {
+      commandId,
+      workspaceRef: ref,
+      values: retry?.values ?? initialWorkspaceForm(selected.parameters),
+      confirmation: noParams && selected.onSuccess !== 'occupied' ? {} : null
+    }
     setActionError(null)
-    setDialog({
-      ...dialog,
-      command: {
-        commandId,
-        workspaceRef: workspace.workspaceRef ?? workspace.id,
-        values: initialWorkspaceForm(selected.parameters),
-        confirmation:
-          selected.onSuccess !== 'occupied' &&
-          Object.keys(selected.parameters.properties).length === 0
-            ? {}
-            : null
-      }
-    })
+    if (noParams && selected.onSuccess === 'occupied' && !retry) {
+      void submit(item.id, draft, {})
+      return
+    }
+    setDialog({ workspaceId: item.id, tab: 'overview', command: draft })
   }
 
   function backToDetail(): void {
@@ -289,15 +308,11 @@ export function useWorkspaceBrowserBiz(
   function cancelConfirm(): void {
     if (pendingRef.current) return
     setDialog((current) =>
-      current?.command
-        ? {
-            ...current,
-            command:
-              command && Object.keys(command.parameters.properties).length === 0
-                ? null
-                : { ...current.command, confirmation: null }
-          }
-        : current
+      current?.command && command && Object.keys(command.parameters.properties).length === 0
+        ? null
+        : current?.command
+          ? { ...current, command: { ...current.command, confirmation: null } }
+          : current
     )
   }
 
@@ -316,16 +331,22 @@ export function useWorkspaceBrowserBiz(
       signal.aborted
     )
       return
+    await submit(workspace.id, draft, parameters)
+  }
+
+  async function submit(
+    workspaceId: string,
+    draft: WorkspaceCommandDraft,
+    parameters: Record<string, JsonValue>
+  ): Promise<void> {
     setActionError(null)
     setDialog(null)
-    const value = await submitWorkspaceCommand(
-      { source: target.source, workspaceId: workspace.id, draft },
-      () =>
-        invoke('run', {
-          workspace: draft.workspaceRef,
-          command: command.id,
-          parameters
-        })
+    const value = await submitWorkspaceCommand({ source: target.source, workspaceId, draft }, () =>
+      invoke('run', {
+        workspace: draft.workspaceRef,
+        command: draft.commandId,
+        parameters
+      })
     )
     if (signal.aborted) return
     // 受理响应建立基线；关闭弹窗和其他工作区操作不等待响应或刷新。
@@ -338,7 +359,7 @@ export function useWorkspaceBrowserBiz(
         console.warn('[workspace] 命令受理快照无效，将重新读取', { error: messageOf(cause) })
       }
     }
-    void refresh()
+    void refresh(workspaceId)
   }
 
   function executeCommand(): void {
@@ -369,12 +390,12 @@ export function useWorkspaceBrowserBiz(
     if (dialog?.command?.confirmation) await runCommand(dialog.command.confirmation)
   }
 
-  async function switchActive(): Promise<void> {
+  async function switchActive(workspace: WorkspaceSnapshotItem): Promise<void> {
     if (
-      !workspace?.workspaceRef ||
+      !workspace.workspaceRef ||
       workspace.issue ||
-      commandSubmitting ||
-      commandRunning ||
+      workspace.occupation?.operations.some((op) => op.result === null) ||
+      submissions.some((s) => s.workspaceId === workspace.id && !s.error) ||
       !beginAction(`use:${workspace.id}`)
     )
       return
@@ -420,27 +441,17 @@ export function useWorkspaceBrowserBiz(
 
   async function copyWorkspace(): Promise<void> {
     if (!workspace) return
-    const separator = workspace.root.includes('\\') ? '\\' : '/'
-    const metadata = `${workspace.root.replace(/[\\/]$/u, '')}${separator}.pi-workspace`
-    const content = [
-      '隔离工作区信息：',
-      `工作区引用：${workspace.workspaceRef ?? workspace.id}`,
-      `需求：${workspace.occupation?.requirement ?? '未占用'}`,
-      `状态：${workspace.status}`,
-      `Definition：${workspace.definition}`,
-      `Root：${workspace.root}`,
-      `插件元数据：${metadata}`
-    ].join('\n')
-    const copied = await copyBrowserText(content)
+    const copied = await copyBrowserText(workspace.root)
     if (!signal.aborted)
       host.notify({
         level: copied ? 'success' : 'error',
-        title: copied ? '工作区信息已复制' : '复制失败'
+        title: copied ? '工作目录已复制' : '复制失败'
       })
   }
 
   return {
     snapshot,
+    services: connectionReady ? services : {},
     refreshing,
     error: actionError ?? submission?.error ?? refreshError,
     pending,
