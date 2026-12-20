@@ -1,15 +1,15 @@
 {
-  "pi-desk": "50619121286",
+  "pi-desk": "50637049244",
   "pi-desk-usage": "50619121286",
   "pi-desk-bg-run": "43779870630",
   "pi-desk-ctx": "50619121286",
-  "pi-desk-deliverables": "50592403671",
+  "pi-desk-deliverables": "50637049244",
   "pi-desk-quota-viewer": "50619121286",
   "pi-desk-remote-debug": "50592403671",
-  "pi-desk-sdk": "44053024761",
+  "pi-desk-sdk": "50637049244",
   "pi-desk-subagent": "50592403671",
   "pi-desk-tibo-monitor": "50592403671",
   "pi-desk-tool-reason": "43779870630",
-  "pi-desk-workspace": "50592403671",
+  "pi-desk-workspace": "50637049244",
   "pi-desk-todo": "43779870630"
 }
