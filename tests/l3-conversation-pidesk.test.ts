@@ -143,7 +143,10 @@ test('只解包当前返回结构，未来字段、普通文本和截断 JSON �
 })
 
 test('已知结果兼容旧空字段，保留未知版本、零插件及异常；未知字段回退原文', () => {
-  const input = JSON.stringify({ plugins: [plugin], restartRequired: false })
+  const input = JSON.stringify({
+    plugins: [plugin, { ...plugin, status: 'enabled' }, { ...plugin, status: 'available' }],
+    restartRequired: false
+  })
   const parsed = readL3ConversationPiDeskOutput('pideskListPlugins', input)
   assert.equal(parsed?.kind, 'plugins')
   if (parsed?.kind === 'plugins') assert.equal(parsed.data.plugins[0]?.version, null)

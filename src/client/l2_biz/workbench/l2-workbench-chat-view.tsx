@@ -26,7 +26,8 @@ import {
   type L3ConversationLoadDetail
 } from '@client/l3_modules/conversation/l3-conversation-messages'
 import type { L2WorkbenchChatRuntime, L2WorkbenchChatViewportSnapshot } from './l2-workbench-chat'
-import { L2WorkbenchChatWelcome } from './l2-workbench-chat-welcome'
+import { L4BrandIcon } from '@client/l4_foundation/ui/l4-brand-icon'
+import { L2WorkbenchEmptyState } from './l2-workbench-empty-state'
 import type { L2WorkbenchChatInputRuntime } from './l2-workbench-chat-input-runtime'
 import { L2WorkbenchChatNavigation } from './hooks/l2-workbench-chat-navigation'
 import { L2WorkbenchChatFind } from './l2-workbench-chat-find-panel'
@@ -102,9 +103,6 @@ function L2WorkbenchChatViewComponent({
     [running, state.messages, state.temporaryMessages]
   )
   const hasMessages = state.messages.length > 0 || state.temporaryMessages.length > 0
-  const hasUserMessage =
-    state.messages.some((message) => message.fixed.type === 'user') ||
-    state.temporaryMessages.some((message) => message.fixed.type === 'user')
   // 首条临时消息先于 WorkSession running 推送，视口需在消息出现时立即进入吸底。
   const viewportRunning = running || state.temporaryMessages.length > 0
   const latestUserTurn = turns.findLast((turn) => turn.user !== null) ?? null
@@ -245,12 +243,17 @@ function L2WorkbenchChatViewComponent({
             </>
           )}
         </L3ConversationProgressiveWindow>
-        <L2WorkbenchChatWelcome
-          active={visible}
-          ready={state.syncStatus === 'ready'}
-          empty={!hasMessages}
-          hasUserMessage={hasUserMessage}
-        />
+        {visible && !hasMessages && (
+          <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+            {state.syncStatus === 'ready' ? (
+              <div data-testid="workbench-empty-session">
+                <L4BrandIcon size={128} imprint />
+              </div>
+            ) : (
+              <L2WorkbenchEmptyState variant="loading" />
+            )}
+          </div>
+        )}
       </Conversation>
     </L3ConversationPresentationProvider>
   )

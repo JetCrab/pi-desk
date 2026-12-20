@@ -3,7 +3,6 @@
 import { useSortable } from '@dnd-kit/sortable'
 import {
   CopyIcon,
-  EllipsisIcon,
   GripVerticalIcon,
   PencilIcon,
   PinIcon,
@@ -126,6 +125,15 @@ export const L2WorkSessionRow = memo(function L2WorkSessionRow({
   })
   const surface = getL3WorkSessionSurfacePresentation(workSession.cwd)
   const running = status === 'main_running' || status === 'background_running'
+  const statusIcon = running ? (
+    <span aria-hidden className={styles.running}>
+      <i />
+      <i />
+      <i />
+    </span>
+  ) : status === 'completed' ? (
+    <span aria-hidden className={styles.unread} />
+  ) : null
   const select = (): void => onSelect(workId)
   const copyPath = (): void => {
     void copyL4BrowserText(workSession.cwd).then((copied) => {
@@ -158,9 +166,14 @@ export const L2WorkSessionRow = memo(function L2WorkSessionRow({
         }
       }}
     >
-      <span className={styles.rowTitle} title={compact ? `${title} · ${projectName}` : title}>
+      <span
+        className={styles.rowTitle}
+        title={`${title}\n${projectName} · ${statusLabel}\n${messageInfo}`}
+      >
         {highlightL2WorkbenchSessionSearchText(title, searchQuery)}
       </span>
+      <span className="sr-only">{statusLabel}</span>
+      {!compact && statusIcon}
       <div className={styles.project}>
         <button
           ref={setActivatorNodeRef}
@@ -190,33 +203,43 @@ export const L2WorkSessionRow = memo(function L2WorkSessionRow({
           </span>
         )}
       </div>
-      <button
-        data-testid={`work-session-more-${workId}`}
-        className={styles.rowMore}
-        type="button"
-        aria-haspopup="menu"
-        aria-label={t('sessionActions', { name: title })}
-        title={`${statusLabel} · ${messageInfo}`}
-        onClick={(event) => {
-          event.stopPropagation()
-          openMenuAt(event.currentTarget)
-        }}
-      >
-        <span className="sr-only">{statusLabel}</span>
-        {running ? (
-          <span aria-hidden className={styles.running}>
-            <i />
-            <i />
-            <i />
+      <div className={styles.rowEnd}>
+        {compact && statusIcon}
+        {(!compact || !statusIcon) && (
+          <span className={styles.time} title={messageInfo}>
+            {updatedAt.compact}
           </span>
-        ) : status === 'completed' ? (
-          <span aria-hidden className={styles.unread} />
-        ) : null}
-        {(!compact || status === 'idle') && (
-          <span className={styles.time}>{updatedAt.compact}</span>
         )}
-        <EllipsisIcon className={styles.rowDots} />
-      </button>
+        <div className={styles.rowActions}>
+          <button
+            type="button"
+            data-testid={`work-session-pin-${workId}`}
+            disabled={disabled || deleting}
+            aria-label={t(pinned ? 'unpinSession' : 'pinSession', { name: title })}
+            title={t(pinned ? 'unpin' : 'pin')}
+            onClick={(event) => {
+              event.stopPropagation()
+              onTogglePin(workId)
+            }}
+          >
+            {pinned ? <PinOffIcon /> : <PinIcon />}
+          </button>
+          <button
+            type="button"
+            data-testid={`work-session-delete-${workId}`}
+            disabled={disabled || deleting}
+            className={styles.deleteAction}
+            aria-label={t('deleteSession', { name: title })}
+            title={t('deleteSessionTitle')}
+            onClick={(event) => {
+              event.stopPropagation()
+              onDelete(workId)
+            }}
+          >
+            <Trash2Icon />
+          </button>
+        </div>
+      </div>
       {searchMatches
         ?.filter((match) => match.scope !== 'title')
         .slice(0, 2)
@@ -262,17 +285,7 @@ export const L2WorkSessionRow = memo(function L2WorkSessionRow({
           suppressTouchClick.current = false
         }}
       />
-      <ContextMenuContent className="w-64 max-w-[calc(100vw-1rem)]">
-        <div className="px-2 py-1.5 text-xs text-muted-foreground">
-          <p className="mb-1 max-h-24 overflow-auto text-sm font-medium wrap-anywhere text-foreground">
-            {title}
-          </p>
-          <p className="wrap-anywhere">
-            {projectName} · {statusLabel}
-          </p>
-          <p>{messageInfo}</p>
-        </div>
-        <ContextMenuSeparator />
+      <ContextMenuContent className="min-w-44 [&_[role=menuitem]]:min-h-8">
         <ContextMenuItem
           data-testid={`work-session-rename-${workId}`}
           disabled={disabled || deleting}
@@ -280,15 +293,6 @@ export const L2WorkSessionRow = memo(function L2WorkSessionRow({
         >
           <PencilIcon />
           {t('renameSessionTitle')}
-        </ContextMenuItem>
-        <ContextMenuItem
-          data-testid={`work-session-pin-${workId}`}
-          disabled={disabled}
-          aria-label={t(pinned ? 'unpinSession' : 'pinSession', { name: title })}
-          onClick={() => onTogglePin(workId)}
-        >
-          {pinned ? <PinOffIcon /> : <PinIcon />}
-          {t(pinned ? 'unpin' : 'pin')}
         </ContextMenuItem>
         <ContextMenuItem disabled={disabled || deleting} onClick={() => onReplace(workId)}>
           <Repeat2Icon />
@@ -302,23 +306,13 @@ export const L2WorkSessionRow = memo(function L2WorkSessionRow({
           {syncing ? <L4LoadingSpinner /> : <RefreshCwIcon />}
           {t('reloadChatData')}
         </ContextMenuItem>
+        <ContextMenuSeparator />
         <ContextMenuItem
           data-testid={`work-session-copy-project-path-${workId}`}
           onClick={copyPath}
         >
           <CopyIcon />
           {t('copyProjectPath')}
-        </ContextMenuItem>
-        <ContextMenuSeparator />
-        <ContextMenuItem
-          data-testid={`work-session-delete-${workId}`}
-          disabled={disabled || deleting}
-          variant="destructive"
-          aria-label={t('deleteSession', { name: title })}
-          onClick={() => onDelete(workId)}
-        >
-          <Trash2Icon />
-          {t('deleteSessionTitle')}
         </ContextMenuItem>
       </ContextMenuContent>
     </ContextMenu>

@@ -213,6 +213,14 @@ plugin.addPreviewDirectory(directory, { default: true })
 
 调用不等待回执；非法路径或超限由宿主拒绝并记日志，实际目录内容按需读取。旧宿主或独立 Pi 不处理该登记；兼容旧 SDK 时使用 `plugin.addPreviewDirectory?.(...)`。`files.preview/reveal` 支持会话 CWD 下规范相对路径或服务端绝对文件路径（包括项目外文件）；`preview` 的 `imagePaths` 使用相同路径规则。宿主仍校验当前 Source，目录浏览边界不变。依赖项目外文件的插件需要同步更新宿主，旧宿主只接受项目内相对路径。`readImage` 仍只接受会话 CWD 下规范相对路径。`.md`、`.markdown` 在宿主文件查看器中默认以 Markdown 排版预览，可点击“源码”切换；会话文件视图与 `mode: 'standalone'` 独立查看器均支持，插件无需增加参数或自行渲染。
 
+### 内嵌图片与缩略图
+
+```ts
+const thumbnail = await host.workSessionFiles.readImageThumbnail?.(target.source, path, signal)
+```
+
+`readImage(source, path, signal?)` 读取压缩预览，`readImageThumbnail` 只读取最长边不超过 128px 的静态 WebP（动图首帧），不会回退到原图。两者只接受当前会话 CWD 下的规范相对路径。成功返回 `Blob`，文件缺失返回 `null`，其他失败拒绝 Promise。旧宿主没有缩略图方法，可显示文件图标。传入视图的 `signal`，忽略卸载后的结果，路径变化或卸载时撤销自建的 Object URL。点击放大仍调用 `preview`。
+
 ## Browser Entry 与懒界面
 
 Entry 默认导出普通同步函数即可；在函数返回前完成全部注册。`registerContribution(kind, name, definition)` 支持 `application`、`composer-panel`、`settings-page`、`session-sidebar-tab`、`message-view`；输入区挂件与会话标题项分别使用 `registerWidget()`、`registerSessionHeaderItem()`，不能通过 `registerContribution` 注册。Entry 只放元数据、loader、轻量页面状态和事件订阅；返回 disposer 清理自有订阅与资源。

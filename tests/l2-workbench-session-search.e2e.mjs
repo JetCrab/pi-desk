@@ -290,6 +290,29 @@ async function verifyApi() {
   checks.push('真实HTTP：工作会话范围、标题/正文/ID、当前内存分支、参数错误、历史接口兼容')
 }
 
+async function verifyInlineActions(workId, hover) {
+  const row = `[data-testid="work-session-row-${workId}"]`
+  const center = await evaluate(
+    client,
+    `(() => {
+    const rect = document.querySelector('${row}').getBoundingClientRect();
+    return {x:rect.x + rect.width/2, y:rect.y + rect.height/2};
+  })()`
+  )
+  if (hover) await client.send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...center })
+  await waitFor(
+    client,
+    `['pin','delete'].every(action=>{
+    const button=document.querySelector('${row} [data-testid="work-session-'+action+'-${workId}"]');
+    if(!button || button.disabled || !button.checkVisibility({opacityProperty:true}))return false;
+    const rect=button.getBoundingClientRect();
+    return button.contains(document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2));
+  })`,
+    '固定和删除可在会话行直接点击'
+  )
+  return center
+}
+
 async function verifyUi() {
   await evaluate(
     client,
@@ -327,15 +350,31 @@ async function verifyUi() {
     ),
     true
   )
-  await click(`[data-testid="work-session-more-${sourceId}"]`)
+  const center = await verifyInlineActions(sourceId, true)
+  await saveImage('session-actions.png')
+  for (const type of ['mousePressed', 'mouseReleased']) {
+    await client.send('Input.dispatchMouseEvent', {
+      type,
+      ...center,
+      button: 'right',
+      clickCount: 1
+    })
+  }
+  const menu = '[data-slot="context-menu-content"]'
   await waitFor(
     client,
-    `(() => {
-    const pin = document.querySelector('[data-testid="work-session-pin-${sourceId}"]');
-    return pin && !pin.hasAttribute('data-disabled') && pin.getAttribute('aria-disabled') !== 'true';
-  })()`,
-    '搜索结果仍可固定'
+    `document.querySelector('${menu} [data-testid="work-session-rename-${sourceId}"]') !== null`,
+    '右键打开会话操作'
   )
+  assert.deepEqual(
+    await evaluate(
+      client,
+      `[...document.querySelectorAll('${menu} [role="menuitem"]')].map(item=>item.innerText.trim())`
+    ),
+    ['修改标题', '替换工作会话', '重新加载聊天数据', '复制项目路径']
+  )
+  await saveImage('session-context.png')
+  checks.push('会话行直接固定和删除，右键菜单仅保留标题、替换、重载和复制路径')
   await client.send('Input.dispatchKeyEvent', {
     type: 'keyDown',
     key: 'Escape',
@@ -348,11 +387,7 @@ async function verifyUi() {
     code: 'Escape',
     windowsVirtualKeyCode: 27
   })
-  await waitFor(
-    client,
-    `!document.querySelector('[data-testid="work-session-pin-${sourceId}"]')`,
-    '关闭会话菜单'
-  )
+  await waitFor(client, `!document.querySelector('${menu}')`, '关闭会话菜单')
   await client.send('Emulation.setEmulatedMedia', {
     features: [{ name: 'prefers-reduced-motion', value: 'reduce' }]
   })
@@ -534,12 +569,16 @@ async function verifyUi() {
 
   await click('[data-testid="work-session-search-clear"]')
   await setViewport(client, 390, 844, true)
+  await client.send('Emulation.setTouchEmulationEnabled', { enabled: true })
   await waitFor(
     client,
     `document.querySelector('[aria-label="显示工作会话菜单"]') !== null`,
     '移动布局'
   )
   await click('[aria-label="显示工作会话菜单"]')
+  await verifyInlineActions(fixedId, false)
+  await verifyInlineActions(sourceId, false)
+  await saveImage('mobile-actions.png')
   await input(searchInput, '登录')
   await expectRows([fixedId])
   await saveImage('mobile-dark.png')
@@ -554,7 +593,8 @@ async function verifyUi() {
     `document.querySelector('[aria-label="关闭工作会话菜单"]')?.getAttribute('aria-hidden') === 'true'`,
     '点击结果关闭移动抽屉'
   )
-  checks.push('手机：窄屏搜索、无横向溢出、点击结果切换并关闭抽屉')
+  await client.send('Emulation.setTouchEmulationEnabled', { enabled: false })
+  checks.push('手机：普通和固定行按钮直接可用，窄屏搜索、无横向溢出、点击结果切换并关闭抽屉')
 }
 
 async function dragAcrossBoundary(workId, expectedCount) {
@@ -677,6 +717,8 @@ async function verifyPinnedOverflow() {
   assert.equal(initial.dockHeight, initial.row * 4)
   await setTheme('dark')
   await saveImage('pinned-desktop.png')
+  await verifyInlineActions(fixedId, true)
+  await saveImage('pinned-actions.png')
   for (const selector of [main, dock]) {
     const rect = await evaluate(
       client,

@@ -241,7 +241,7 @@ async function verifyRuntime(version) {
       (item) => resolve(agentDir, item.source) === '/workspace/plugin'
     )
     assert.ok(!plugin?.error && plugin?.operation?.phase !== 'failed', JSON.stringify(plugin))
-    return ['ready', 'available'].includes(plugin?.status) && !plugin.operation
+    return plugin?.status === 'enabled' && !plugin.operation
   }, '插件安装与隔离检查')
   const { workSession } = await api('/api/work-sessions/add', { cwd })
   const { workId, sessionId, branchId } = workSession

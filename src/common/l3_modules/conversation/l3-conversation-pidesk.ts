@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { L4LocalizedTextSchema } from '@common/l4_foundation/locale/l4-localized-text'
+import { L4PluginManagementStatusSchema } from '@common/l4_foundation/plugin/l4-plugin-package'
 
 export const L3ConversationPiDeskSummarySchema = z
   .object({ input: z.record(z.string(), z.json()) })
@@ -143,7 +144,7 @@ const pluginSchema = z
     source: z.string(),
     kind: z.enum(['package', 'extension']),
     version: z.string().nullable(),
-    status: z.enum(['ready', 'available', 'disabled', 'failed']),
+    status: L4PluginManagementStatusSchema,
     updateTag: z.string().nullish(),
     availableVersion: z.string().nullish(),
     updateError: z.string().nullish(),

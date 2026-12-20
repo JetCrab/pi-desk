@@ -43,11 +43,11 @@ export interface L2WorkSessionFilesBiz {
 
 export async function readL2WorkSessionImage(
   biz: L2WorkSessionFilesBiz,
-  input: Pick<L2WorkSessionFileGetRequest, 'workId' | 'cwd' | 'path'>,
+  input: L2WorkSessionFileGetRequest,
   signal: AbortSignal
 ): Promise<Blob | null> {
   try {
-    const content = await biz.get({ ...input, imagePreviewMode: 'compressed' }, signal)
+    const content = await biz.get(input, signal)
     if (content.kind !== 'image') throw new Error('该文件不是可展示的图片')
     return createL4Base64ImageBlob(content)
   } catch (error) {

@@ -3,7 +3,7 @@ import {
   L4ProjectDirectoryPathSchema,
   L4ProjectFilePathSchema,
   L4ProjectFilePreviewPathSchema,
-  L4ProjectFileImagePreviewModeSchema,
+  L4ProjectFileImageReadModeSchema,
   L4ProjectFileListSchema,
   L4ProjectFileSearchSchema,
   L4ProjectSearchInputSchema,
@@ -36,7 +36,7 @@ const repository = L3ProjectReadContextSchema.extend({
 })
 const fileGet = L3ProjectReadContextSchema.extend({
   path: L4ProjectFilePreviewPathSchema,
-  imagePreviewMode: L4ProjectFileImagePreviewModeSchema
+  imagePreviewMode: L4ProjectFileImageReadModeSchema
 }).superRefine((input, context) => {
   if (!input.workId && !L4ProjectFilePathSchema.safeParse(input.path).success) {
     context.addIssue({ code: 'custom', path: ['path'], message: '独立项目预览只接受根内相对路径' })

@@ -19,6 +19,7 @@ import type {
 } from '@common/l2_biz/plugin/l2-plugin-management-contract'
 import type { L4PluginBrowserDescriptor } from '@client/l4_foundation/plugin-host/l4-plugin-host-runtime'
 import { selectL4LocalizedText } from '@common/l4_foundation/locale/l4-localized-text'
+import { L4PluginManagementStatusSchema } from '@common/l4_foundation/plugin/l4-plugin-package'
 import { useL4Region } from '@client/l4_foundation/locale/l4-region-provider'
 import { Button } from '@client/l4_foundation/ui/shadcn/button'
 import { Checkbox } from '@client/l4_foundation/ui/shadcn/checkbox'
@@ -129,7 +130,7 @@ export function L2PluginInstalledList(props: InstalledListProps): React.JSX.Elem
       return true
     return pluginRuntimeStatus(plugin, browserError(plugin)) === status
   }
-  const options = (['all', 'ready', 'available', 'disabled', 'failed'] as const).map((value) => ({
+  const options = (['all', ...L4PluginManagementStatusSchema.options] as const).map((value) => ({
     value,
     label: t(`statusFilter_${value}`)
   }))

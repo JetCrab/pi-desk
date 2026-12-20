@@ -74,6 +74,7 @@ import {
   remindL2CompletedWorkSessions,
   startL2CompletionReminders
 } from './l2-workbench-completion-reminders'
+import { L2FileSidebarActions } from './file-workspace/l2-file-sidebar-actions'
 import { L2FileWorkspaceRuntime } from './file-workspace/l2-file-workspace-runtime'
 import { L2ProjectFileBrowser } from './file-workspace/l2-project-file-browser'
 import {
@@ -527,7 +528,8 @@ export function L2Workbench({
     },
     [pluginSidebarTargetKey]
   )
-  const activeFileWorkspace = fileRuntime.getWorkspace(activeWorkId)
+  const fileRefreshLoading =
+    fileRuntime.getWorkspace(activeWorkId)?.directories.get('')?.status === 'loading'
 
   useEffect(() => {
     if (!sidebarMode.startsWith('plugin:')) return
@@ -1707,8 +1709,8 @@ export function L2Workbench({
   )
   useEffect(
     () =>
-      pluginHost.bindImageReader(({ source, cwd, path }, signal) =>
-        readL2WorkSessionImage(fileBiz, { workId: source.workId, cwd, path }, signal)
+      pluginHost.bindImageReader(({ source, ...file }, signal) =>
+        readL2WorkSessionImage(fileBiz, { workId: source.workId, ...file }, signal)
       ),
     [pluginHost, fileBiz]
   )
@@ -1866,33 +1868,75 @@ export function L2Workbench({
       ? gitBranchPickerTarget
       : null
   // 隐藏时保留浏览状态并暂停加载，避免切换会话触发后台目录请求。
-  const fileBrowser = useMemo(
-    () =>
-      fileBrowserMounted && activeWorkSession ? (
-        <Activity mode={sidebarOpen && sidebarMode === 'files' ? 'visible' : 'hidden'}>
-          <L2ProjectFileBrowser
-            key={`${activeWorkSession.workId}:${activeWorkSession.sessionId}:${activeWorkSession.branchId}`}
-            workId={activeWorkSession.workId}
-            cwd={activeWorkSession.cwd}
-            projectName={activeWorkSession.projectName}
-            runtime={fileRuntime}
-            gitRuntime={gitRuntime}
-            onOpenGitBranches={openGitBranchPicker}
-            onFileOpened={handleSidebarFileOpened}
-          />
-        </Activity>
-      ) : null,
-    [
-      activeWorkSession,
-      fileBrowserMounted,
-      fileRuntime,
-      gitRuntime,
-      handleSidebarFileOpened,
-      openGitBranchPicker,
-      sidebarMode,
-      sidebarOpen
-    ]
-  )
+  const fileBrowser = useMemo(() => {
+    if (!fileBrowserMounted) return null
+    const actions = (
+      <L2FileSidebarActions
+        canBrowseFiles={activeCwd !== null}
+        disabled={loading}
+        refreshing={fileRefreshLoading}
+        onRefresh={handleSidebarRefreshFiles}
+        onPreview={() => {
+          if (!activeWorkId) return
+          closeMobileDrawer()
+          fileRuntime.collapseExpandedWindow()
+          pluginHost.previewProject(fileRuntime.getDirectory(activeWorkId))
+        }}
+        onPreviewWindow={() => {
+          if (activeWorkId) onOpenProjectPreviewWindow(fileRuntime.getDirectory(activeWorkId))
+        }}
+        onOpenTerminal={() => {
+          closeMobileDrawer()
+          fileRuntime.collapseExpandedWindow()
+          void onOpenTerminal(activeCwd ?? undefined).catch(() => undefined)
+        }}
+      />
+    )
+    if (!activeWorkSession) {
+      return (
+        <div className="@container flex h-full flex-col items-end p-3">
+          {actions}
+          <div className="flex w-full flex-1 items-center justify-center text-sm text-muted-foreground">
+            {t('selectSessionFirst')}
+          </div>
+        </div>
+      )
+    }
+    return (
+      <Activity mode={sidebarOpen && sidebarMode === 'files' ? 'visible' : 'hidden'}>
+        <L2ProjectFileBrowser
+          key={`${activeWorkSession.workId}:${activeWorkSession.sessionId}:${activeWorkSession.branchId}`}
+          workId={activeWorkSession.workId}
+          cwd={activeWorkSession.cwd}
+          projectName={activeWorkSession.projectName}
+          runtime={fileRuntime}
+          gitRuntime={gitRuntime}
+          onOpenGitBranches={openGitBranchPicker}
+          onFileOpened={handleSidebarFileOpened}
+          sidebarActions={actions}
+        />
+      </Activity>
+    )
+  }, [
+    activeCwd,
+    activeWorkId,
+    activeWorkSession,
+    closeMobileDrawer,
+    fileBrowserMounted,
+    fileRefreshLoading,
+    fileRuntime,
+    gitRuntime,
+    handleSidebarFileOpened,
+    handleSidebarRefreshFiles,
+    loading,
+    onOpenProjectPreviewWindow,
+    onOpenTerminal,
+    openGitBranchPicker,
+    pluginHost,
+    sidebarMode,
+    sidebarOpen,
+    t
+  ])
   const pluginTabContent =
     sidebarOpen &&
     activePluginSessionTab &&
@@ -1925,7 +1969,6 @@ export function L2Workbench({
           : []
       }
       pluginSessionTabs={pluginSessionTabs}
-      fileRefreshLoading={activeFileWorkspace?.directories.get('')?.status === 'loading'}
       canBrowseFiles={activeCwd !== null}
       workSessions={workSessions}
       focusedWorkId={activeWorkId}
@@ -1940,24 +1983,6 @@ export function L2Workbench({
       onConsumeNotification={consumeAppNotification}
       onDismissNotification={dismissAppNotification}
       onModeChange={changeSidebarMode}
-      onRefreshFiles={handleSidebarRefreshFiles}
-      onPreviewProject={() => {
-        if (!activeCwd) return
-        closeMobileDrawer()
-        fileRuntime.collapseExpandedWindow()
-        pluginHost.previewProject(activeWorkId ? fileRuntime.getDirectory(activeWorkId) : activeCwd)
-      }}
-      onPreviewProjectWindow={() => {
-        if (!activeCwd) return
-        onOpenProjectPreviewWindow(
-          activeWorkId ? fileRuntime.getDirectory(activeWorkId) : activeCwd
-        )
-      }}
-      onOpenTerminal={() => {
-        closeMobileDrawer()
-        fileRuntime.collapseExpandedWindow()
-        void onOpenTerminal(activeCwd ?? undefined).catch(() => undefined)
-      }}
       onCreate={openCreatePicker}
       onReplace={openReplacePicker}
       onSettings={() => handleSidebarOpenSettings()}

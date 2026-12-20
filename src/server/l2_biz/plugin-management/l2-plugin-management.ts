@@ -1455,6 +1455,14 @@ export class L2PluginManagement {
             : null) ??
           (globalDiagnostic?.status === 'failed' ? globalDiagnostic.error : null) ??
           (nativeDiagnostic ? { phase: 'native', message: nativeDiagnostic } : null)
+        let status: L2PluginManagementItem['status'] = 'available'
+        if (!item.enabled) status = 'disabled'
+        else if (error) status = 'failed'
+        else if (globalDiagnostic?.status === 'ready') status = 'ready'
+        else if (!item.piDeskRoot && (item.nativePaths.length > 0 || item.hasPiResources)) {
+          // 纯 Pi 资源按会话加载，全局清单只能确认它们已启用。
+          status = 'enabled'
+        }
         return {
           source: item.source,
           kind: item.kind,
@@ -1466,13 +1474,7 @@ export class L2PluginManagement {
           updateTag: updates.get(item.source)?.updateTag ?? null,
           availableVersion: updates.get(item.source)?.availableVersion ?? null,
           updateError: updates.get(item.source)?.updateError ?? null,
-          status: !item.enabled
-            ? 'disabled'
-            : error
-              ? 'failed'
-              : globalDiagnostic?.status === 'ready'
-                ? 'ready'
-                : 'available',
+          status,
           error,
           capabilities: pluginCapabilities(
             capabilitiesBySource.get(item.source),

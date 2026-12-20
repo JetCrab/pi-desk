@@ -1,6 +1,7 @@
 'use client'
 
 import {
+  CheckIcon,
   ChevronRightIcon,
   FolderGit2Icon,
   FolderIcon,
@@ -58,6 +59,7 @@ interface L3ProjectFileBrowserProps {
   onOpenGitBranches: (repositoryRoot: string) => void
   onFileOpened?: () => void
   rootTitle?: React.ReactNode
+  sidebarActions?: React.ReactNode
   showRootTitle?: boolean
   gitReadOnly?: boolean
 }
@@ -114,6 +116,7 @@ export function L3ProjectFileBrowser({
   onOpenGitBranches,
   onFileOpened,
   rootTitle,
+  sidebarActions,
   showRootTitle = true,
   gitReadOnly = false
 }: L3ProjectFileBrowserProps): React.JSX.Element {
@@ -640,6 +643,8 @@ export function L3ProjectFileBrowser({
     )
   }
 
+  const sidebar = Boolean(sidebarActions)
+  const branchInControls = sidebar || !showRootTitle
   const singleProjectRootRepository =
     repositories.length === 1 && repositories[0]?.root === '' ? repositories[0] : null
   const showLayoutToggle = repositories.length > 0 && !singleProjectRootRepository
@@ -651,7 +656,8 @@ export function L3ProjectFileBrowser({
       className={cn(
         buttonVariants({ variant: 'ghost', size: 'sm' }),
         'max-w-32 shrink gap-1 font-mono text-xs text-muted-foreground',
-        !showRootTitle && 'min-w-0 flex-1 justify-start'
+        branchInControls && 'min-w-0 flex-1 justify-start',
+        sidebar && 'min-w-16 pl-1'
       )}
       aria-label={t(gitReadOnly ? 'gitBranchReadOnly' : 'gitBranches')}
       title={
@@ -672,12 +678,19 @@ export function L3ProjectFileBrowser({
 
   const controls = (
     <div
-      className="flex min-h-8 min-w-0 flex-wrap items-center gap-x-1 gap-y-0.5 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+      className={cn(
+        'flex min-h-8 min-w-0 flex-wrap items-center gap-x-1 gap-y-0.5 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+        sidebar && 'gap-y-1'
+      )}
       tabIndex={showRootTitle ? undefined : 0}
       aria-label={t('projectFiles', { name: projectName })}
     >
       {showLayoutToggle ? (
-        <div className="flex shrink-0 gap-0.5" role="group" aria-label={t('layout')}>
+        <div
+          className={cn('flex shrink-0 gap-0.5', sidebar && 'rounded-lg bg-muted p-0.5')}
+          role="group"
+          aria-label={t('layout')}
+        >
           {(['directory', 'repository'] as const).map((layout) => (
             <button
               key={layout}
@@ -686,6 +699,8 @@ export function L3ProjectFileBrowser({
               aria-pressed={effectiveLayout === layout}
               className={cn(
                 buttonVariants({ variant: 'ghost', size: 'sm' }),
+                sidebar &&
+                  'text-muted-foreground aria-pressed:bg-background aria-pressed:shadow-xs dark:aria-pressed:bg-accent @max-[17rem]:px-1',
                 effectiveLayout === layout && 'bg-accent text-accent-foreground'
               )}
               onClick={() => {
@@ -698,49 +713,83 @@ export function L3ProjectFileBrowser({
           ))}
         </div>
       ) : null}
-      {repositories.length > 0 ? (
+      {sidebar ? rootBranchButton : null}
+      <div
+        className={sidebar ? 'ml-auto flex items-center gap-1 @min-[18.5rem]:gap-3' : 'contents'}
+      >
+        {repositories.length > 0 ? (
+          <button
+            data-testid="project-git-changes-toggle"
+            type="button"
+            aria-pressed={gitWorkspace?.changesOnly ?? false}
+            title={sidebar ? t('changesOnly') : undefined}
+            className={cn(
+              buttonVariants({ variant: 'ghost', size: 'sm' }),
+              'min-w-0 gap-1',
+              sidebar
+                ? 'gap-1.5 px-1 font-normal text-foreground/85 aria-pressed:bg-transparent'
+                : gitWorkspace?.changesOnly && 'bg-accent text-accent-foreground'
+            )}
+            onClick={() => {
+              runtime.cancelDirectoryExpansion()
+              gitRuntime.setChangesOnly(cwd, !(gitWorkspace?.changesOnly ?? false))
+            }}
+          >
+            {sidebar ? (
+              <span
+                aria-hidden="true"
+                className={cn(
+                  'flex size-3.5 shrink-0 items-center justify-center rounded-[4px] border border-muted-foreground',
+                  gitWorkspace?.changesOnly && 'border-primary bg-primary text-primary-foreground'
+                )}
+              >
+                {gitWorkspace?.changesOnly ? (
+                  <CheckIcon className="size-3" strokeWidth={3} />
+                ) : null}
+              </span>
+            ) : (
+              <ListFilterIcon className="size-3 shrink-0" />
+            )}
+            <span className={cn('truncate', sidebar && '@max-[17rem]:sr-only')}>
+              {t('changesOnly')}
+            </span>
+            {sidebar ? (
+              <span aria-hidden="true" className="hidden @max-[17rem]:inline">
+                {t('changesShort')}
+              </span>
+            ) : null}
+            <span
+              className={cn(
+                'rounded-md bg-muted px-1 text-xs tabular-nums',
+                sidebar ? 'px-1.5 py-0.5 font-medium text-foreground/80' : 'font-mono'
+              )}
+            >
+              {projectChanges.length}
+            </span>
+          </button>
+        ) : null}
+        {!showRootTitle ? rootBranchButton : null}
         <button
-          data-testid="project-git-changes-toggle"
+          ref={searchButtonRef}
           type="button"
-          aria-pressed={gitWorkspace?.changesOnly ?? false}
-          className={cn(
-            buttonVariants({ variant: 'ghost', size: 'sm' }),
-            'min-w-0 gap-1',
-            gitWorkspace?.changesOnly && 'bg-accent text-accent-foreground'
-          )}
+          className={cn(buttonVariants({ variant: 'ghost', size: 'icon-sm' }), 'ml-auto')}
+          aria-label={t('searchProject')}
+          title={t('searchProject')}
           onClick={() => {
-            runtime.cancelDirectoryExpansion()
-            gitRuntime.setChangesOnly(cwd, !(gitWorkspace?.changesOnly ?? false))
+            setSearchOpen(true)
+            requestAnimationFrame(() => searchInputRef.current?.focus())
           }}
         >
-          <ListFilterIcon className="size-3 shrink-0" />
-          <span className="truncate">{t('changesOnly')}</span>
-          <span className="rounded-md bg-muted px-1 font-mono text-xs">
-            {projectChanges.length}
-          </span>
+          <SearchIcon className={sidebar ? 'size-4 text-foreground/80' : 'size-3.5'} />
         </button>
-      ) : null}
-      {!showRootTitle ? rootBranchButton : null}
-      <button
-        ref={searchButtonRef}
-        type="button"
-        className={cn(buttonVariants({ variant: 'ghost', size: 'icon-sm' }), 'ml-auto')}
-        aria-label={t('searchProject')}
-        title={t('searchProject')}
-        onClick={() => {
-          setSearchOpen(true)
-          requestAnimationFrame(() => searchInputRef.current?.focus())
-        }}
-      >
-        <SearchIcon className="size-3.5" />
-      </button>
+      </div>
     </div>
   )
 
   return (
     <section
       ref={hostRef}
-      className="flex h-full min-h-0 flex-col bg-sidebar"
+      className={cn('flex h-full min-h-0 flex-col bg-sidebar', sidebar && '@container')}
       aria-label={t('projectFiles', { name: projectName })}
       onKeyDown={(event) => {
         if (!searchOpen || event.key !== 'Escape') return
@@ -750,57 +799,22 @@ export function L3ProjectFileBrowser({
         closeSearch()
       }}
     >
-      {searchOpen ? (
-        <L3ProjectSearchControls
-          input={workspace.search}
-          inputRef={searchInputRef}
-          invalid={workspace.search.status === 'error'}
-          onQueryChange={(query) => runtime.setSearchQuery(query)}
-          onOptionsChange={(options) => runtime.setSearchOptions(options)}
-          onComposingChange={onComposingChange}
-          onClose={closeSearch}
-          onOpenFirst={openFirstSearchResult}
-          onFocusResults={() =>
-            searchResultsRef.current?.querySelector<HTMLButtonElement>('button')?.focus()
-          }
-        />
-      ) : (
-        <div className="border-b px-1">
-          {showRootTitle ? (
-            <div className="flex min-h-7 min-w-0 items-center gap-1">
-              <L3ProjectPathMenu
-                cwd={cwd}
-                path=""
-                type="directory"
-                onReveal={
-                  runtime.canReveal ? (path, type) => runtime.revealFile(path, type) : undefined
-                }
-                trigger={
-                  rootTitle ? (
-                    <div className="flex min-w-0 flex-1">{rootTitle}</div>
-                  ) : (
-                    <div tabIndex={0} className="flex min-w-0 flex-1 items-baseline gap-1">
-                      <p className="shrink-0 truncate text-xs font-semibold" title={projectName}>
-                        {projectName}
-                      </p>
-                      <span className="text-xs text-muted-foreground">·</span>
-                      <p
-                        className="min-w-0 truncate font-mono text-xs text-muted-foreground"
-                        title={cwd}
-                      >
-                        {compactPath(cwd)}
-                      </p>
-                    </div>
-                  )
-                }
-              />
-              {rootBranchButton}
-            </div>
-          ) : null}
-
-          {showRootTitle ? (
-            controls
-          ) : (
+      <div
+        className={
+          sidebar
+            ? 'flex shrink-0 flex-col gap-2 border-b px-2.5 py-2.5'
+            : searchOpen
+              ? 'contents'
+              : 'border-b px-1'
+        }
+      >
+        {showRootTitle && (sidebar || !searchOpen) ? (
+          <div
+            className={cn(
+              'flex min-h-7 min-w-0 items-center gap-1',
+              sidebar && 'min-h-8 @max-[17rem]:flex-wrap'
+            )}
+          >
             <L3ProjectPathMenu
               cwd={cwd}
               path=""
@@ -808,11 +822,57 @@ export function L3ProjectFileBrowser({
               onReveal={
                 runtime.canReveal ? (path, type) => runtime.revealFile(path, type) : undefined
               }
-              trigger={controls}
+              trigger={
+                rootTitle ? (
+                  <div className="flex min-w-0 flex-1">{rootTitle}</div>
+                ) : (
+                  <div tabIndex={0} className="flex min-w-0 flex-1 items-baseline gap-1">
+                    <p className="shrink-0 truncate text-xs font-semibold" title={projectName}>
+                      {projectName}
+                    </p>
+                    <span className="text-xs text-muted-foreground">·</span>
+                    <p
+                      className="min-w-0 truncate font-mono text-xs text-muted-foreground"
+                      title={cwd}
+                    >
+                      {compactPath(cwd)}
+                    </p>
+                  </div>
+                )
+              }
             />
-          )}
-        </div>
-      )}
+            {sidebarActions ?? rootBranchButton}
+          </div>
+        ) : null}
+
+        {searchOpen ? (
+          <L3ProjectSearchControls
+            input={workspace.search}
+            inputRef={searchInputRef}
+            invalid={workspace.search.status === 'error'}
+            onQueryChange={(query) => runtime.setSearchQuery(query)}
+            onOptionsChange={(options) => runtime.setSearchOptions(options)}
+            onComposingChange={onComposingChange}
+            onClose={closeSearch}
+            onOpenFirst={openFirstSearchResult}
+            onFocusResults={() =>
+              searchResultsRef.current?.querySelector<HTMLButtonElement>('button')?.focus()
+            }
+          />
+        ) : showRootTitle ? (
+          controls
+        ) : (
+          <L3ProjectPathMenu
+            cwd={cwd}
+            path=""
+            type="directory"
+            onReveal={
+              runtime.canReveal ? (path, type) => runtime.revealFile(path, type) : undefined
+            }
+            trigger={controls}
+          />
+        )}
+      </div>
 
       {searchOpen ? (
         <L3ProjectSearchResults
@@ -841,8 +901,8 @@ export function L3ProjectFileBrowser({
         />
       ) : (
         <L4ScrollArea
-          className={cn(styles.tree, 'min-h-0 flex-1')}
-          viewportClassName="py-0.5"
+          className={cn(styles.tree, sidebar && styles.sidebarTree, 'min-h-0 flex-1')}
+          viewportClassName={sidebar ? 'py-1.5' : 'py-0.5'}
           viewportRef={scrollRef}
           onViewportScroll={(event) => runtime.setTreeScrollTop(event.currentTarget.scrollTop)}
         >

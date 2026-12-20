@@ -694,7 +694,7 @@ test('插件命令接纳、应用和结果通知', { timeout: 30_000 }, async (t
 
     await t.test('纯原生包不需要创建已有会话才能报告安装完成', async () => {
       const management = new ManagementFixture()
-      management.state.plugins[0].status = 'available'
+      management.state.plugins[0].status = 'enabled'
       const notice = notificationContext(root)
       await execute(
         { kind: 'plugins', action: 'install', name: '@fixture/plugin' },

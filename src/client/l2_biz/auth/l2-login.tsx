@@ -54,9 +54,8 @@ export function L2Login(): React.JSX.Element {
   return (
     <main className={styles.page}>
       <header className={styles.header}>
-        <div className={styles.brand}>
-          <L4BrandIcon className="shrink-0" />
-          <span>Pi Desk</span>
+        <div role="img" aria-label="Pi Desk">
+          <L4BrandIcon />
         </div>
         <Select
           value={region.locale}

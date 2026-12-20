@@ -13,7 +13,7 @@ import {
 } from '../src/l2-workspace-browser-model.js'
 import type { WorkspaceOperation, WorkspaceSnapshotItem } from '../src/contract.js'
 
-test('占用列表按本次占用时间倒序，当前选择和目录 ID 不影响排序', () => {
+test('当前会话单独展示，剩余占用按时间倒序，取消选择后恢复时间顺序', () => {
   function workspace(id: string, occupiedAt: number | null, active = false): WorkspaceSnapshotItem {
     return {
       id,
@@ -41,8 +41,15 @@ test('占用列表按本次占用时间倒序，当前选择和目录 ID 不影�
     workspace('c', 200)
   ]
   const groups = workspaceGroups(input)
+  assert.equal(groups.current?.id, 'a')
   assert.deepEqual(
     groups.occupied.map((item) => item.id),
+    ['z', 'c']
+  )
+  const cleared = workspaceGroups(input.map((item) => ({ ...item, active: false })))
+  assert.equal(cleared.current, undefined)
+  assert.deepEqual(
+    cleared.occupied.map((item) => item.id),
     ['z', 'c', 'a']
   )
   assert.deepEqual(
@@ -120,7 +127,9 @@ test('项目标题只提取目录名，并保留根路径可辨识名称', () =>
   assert.equal(workspaceProjectName('/home/project/demo/'), 'demo')
   assert.equal(workspaceProjectName('/'), '/')
   assert.equal(workspaceProjectName('C:\\'), 'C:')
-  assert.equal(workspaceDuration(0), '不到 1 分钟')
+  assert.equal(workspaceDuration(0), '不到 1 秒')
+  assert.equal(workspaceDuration(3599), '3 秒')
+  assert.equal(workspaceDuration(60_000), '1 分钟')
   assert.equal(workspaceDuration(4 * 3600000 + 48 * 60000), '4 小时 48 分钟')
   assert.equal(workspaceDuration(27 * 3600000), '1 天 3 小时')
 })

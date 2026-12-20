@@ -20,7 +20,7 @@ export function L2WorkbenchEmptyState({
   return (
     <div
       className={cn(
-        '@container/empty-state flex size-full min-h-0 flex-1 items-center justify-center overflow-hidden px-6 py-8 text-center',
+        'flex size-full min-h-0 flex-1 items-center justify-center overflow-hidden px-6 py-8 text-center',
         className
       )}
     >

@@ -596,7 +596,6 @@ async function swipe(page, direction) {
 async function e01(page, sessions) {
   stage = 'E01 工作台焦点与侧栏'
   const a = await select(page, workA, sessions[0])
-  await click(page, testId(`work-session-more-${workB}`))
   await click(page, testId(`work-session-pin-${workB}`))
   await click(page, '[aria-label="显示事件侧栏"]')
   await wait(
@@ -835,7 +834,6 @@ function finishProvider() {
 async function e03(desktop, mobile, sessions) {
   stage = 'E03 真实输入和插件 Prompt'
   await select(desktop, workA, sessions[2])
-  await click(desktop, testId(`work-session-more-${workB}`))
   await click(desktop, testId(`work-session-pin-${workB}`))
   await wait(
     desktop,
@@ -888,7 +886,6 @@ async function deleteFocused(page, sessions) {
   await click(page, testId('sidebar-mode-sessions'))
   await select(page, workA, sessions[2])
   const beforeDelete = (await facts(page)).contexts.length
-  await click(page, testId(`work-session-more-${workA}`))
   await click(page, testId(`work-session-delete-${workA}`))
   await wait(
     page,

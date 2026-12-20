@@ -70,7 +70,7 @@ export type WorkspaceBrowserController = {
   switchActive(item: WorkspaceSnapshotItem): Promise<void>
   goToSourceSession(): Promise<void>
   previewProject(): void
-  copyWorkspace(): Promise<void>
+  copyWorkspace(target: 'root' | 'url'): Promise<void>
 }
 
 export function useWorkspaceBrowserBiz(
@@ -340,7 +340,7 @@ export function useWorkspaceBrowserBiz(
     parameters: Record<string, JsonValue>
   ): Promise<void> {
     setActionError(null)
-    setDialog(null)
+    if (dialog?.command) setDialog(null)
     const value = await submitWorkspaceCommand({ source: target.source, workspaceId, draft }, () =>
       invoke('run', {
         workspace: draft.workspaceRef,
@@ -439,13 +439,15 @@ export function useWorkspaceBrowserBiz(
     }
   }
 
-  async function copyWorkspace(): Promise<void> {
+  async function copyWorkspace(target: 'root' | 'url'): Promise<void> {
     if (!workspace) return
-    const copied = await copyBrowserText(workspace.root)
+    const value = target === 'root' ? workspace.root : services[workspace.workspaceRef ?? '']?.url
+    if (!value) return
+    const copied = await copyBrowserText(value)
     if (!signal.aborted)
       host.notify({
         level: copied ? 'success' : 'error',
-        title: copied ? '工作目录已复制' : '复制失败'
+        title: copied ? (target === 'root' ? '工作目录已复制' : '服务地址已复制') : '复制失败'
       })
   }
 

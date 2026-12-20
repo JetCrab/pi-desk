@@ -11,7 +11,11 @@ import {
   L2WorkSessionFileListRequestSchema,
   L2WorkSessionFileRevealRequestSchema
 } from '../src/common/l2_biz/work-session/l2-work-session-file-contract'
-import { L3ProjectFileReveal } from '../src/common/l3_modules/project-files/l3-project-files-contract'
+import {
+  L3ProjectFileGet,
+  L3ProjectFileReveal
+} from '../src/common/l3_modules/project-files/l3-project-files-contract'
+import { L4ProjectFileImagePreviewModeSchema } from '../src/common/l4_foundation/file/l4-project-file-contract'
 import {
   L4WorkSessionProjectFileError,
   getL4WorkSessionProjectFile,
@@ -301,6 +305,53 @@ test('压缩预览输出较小 WebP，原图预览保持 JPEG', async (context) 
   if (uncompressed.kind !== 'image') return
   assert.equal(uncompressed.mimeType, 'image/jpeg')
   assert.equal(uncompressed.size, original.length)
+})
+
+test('缩略图仅用于文件读取，长截图等比缩小，失败不返回原文件', async (context) => {
+  const cwd = await fixture(context)
+  const input = L2WorkSessionFileGetRequestSchema.parse({
+    workId: 'work-1',
+    cwd,
+    path: 'portrait.png',
+    imagePreviewMode: 'thumbnail'
+  })
+  const request = L3ProjectFileGet.request.parse(input)
+  assert.equal(L4ProjectFileImagePreviewModeSchema.safeParse('thumbnail').success, false)
+  const original = await sharp({
+    create: { width: 64, height: 256, channels: 3, background: 'red' }
+  })
+    .png()
+    .toBuffer()
+  await writeFile(join(cwd, request.path), original)
+  const image = await getL4WorkSessionProjectFile(cwd, request.path, request.imagePreviewMode)
+  assert.equal(image.kind, 'image')
+  assert.equal(image.mimeType, 'image/webp')
+  const bytes = Buffer.from(image.data, 'base64')
+  const metadata = await sharp(bytes).metadata()
+  assert.deepEqual([metadata.width, metadata.height, metadata.format], [32, 128, 'webp'])
+  assert.equal(image.size, bytes.length)
+  await writeFile(join(cwd, 'broken.png'), original.subarray(0, 45))
+  for (const path of ['broken.png', 'README.md']) {
+    await assert.rejects(getL4WorkSessionProjectFile(cwd, path, 'thumbnail'), {
+      kind: 'unsupported'
+    })
+  }
+})
+
+test('动图缩略图只取首帧，不放大小图', async (context) => {
+  const cwd = await fixture(context)
+  const frames = Buffer.concat([Buffer.alloc(8 * 4 * 3), Buffer.alloc(8 * 4 * 3, 255)])
+  const gif = await sharp(frames, { raw: { width: 8, height: 8, pageHeight: 4, channels: 3 } })
+    .gif()
+    .toBuffer()
+  assert.equal((await sharp(gif).metadata()).pages, 2)
+  await writeFile(join(cwd, 'motion.gif'), gif)
+  const image = await getL4WorkSessionProjectFile(cwd, 'motion.gif', 'thumbnail')
+  assert.equal(image.kind, 'image')
+  const thumbnail = sharp(Buffer.from(image.data, 'base64'), { animated: true })
+  const metadata = await thumbnail.metadata()
+  assert.deepEqual([metadata.width, metadata.height, metadata.format], [8, 4, 'webp'])
+  assert.ok((await thumbnail.raw().toBuffer()).every((channel) => channel < 5))
 })
 
 test('压缩超长截图时不因高度超过 2560 而缩小宽度', async (context) => {

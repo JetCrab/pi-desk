@@ -17,15 +17,11 @@ import {
   CheckIcon,
   ChevronDownIcon,
   ChevronRightIcon,
-  ExternalLinkIcon,
-  FolderSearchIcon,
   ListFilterIcon,
   PinIcon,
   PlusIcon,
-  RefreshCwIcon,
   Repeat2Icon,
   SearchIcon,
-  TerminalIcon,
   XIcon
 } from 'lucide-react'
 import {
@@ -101,7 +97,6 @@ interface L2WorkSessionSidebarProps {
   pluginTabContent: ReactNode
   pluginHeaderActions?: readonly BrowserSessionSidebarHeaderAction[]
   pluginSessionTabs: readonly L2SidebarPluginSessionTab[]
-  fileRefreshLoading: boolean
   canBrowseFiles: boolean
   workSessions: readonly L2WorkSessionListItem[]
   focusedWorkId: string | null
@@ -116,10 +111,6 @@ interface L2WorkSessionSidebarProps {
   onConsumeNotification: (notification: L3AppNotification) => Promise<void>
   onDismissNotification: (notificationId: string) => Promise<void>
   onModeChange: (mode: L2WorkSessionSidebarMode) => void
-  onRefreshFiles: () => void
-  onPreviewProject: () => void
-  onPreviewProjectWindow: () => void
-  onOpenTerminal: () => void
   onCreate: () => void
   onReplace: (workId?: string) => void
   onSettings: () => void
@@ -550,7 +541,6 @@ export const L2WorkSessionSidebar = memo(function L2WorkSessionSidebar(
     onModeChange,
     canBrowseFiles,
     disabled,
-    fileRefreshLoading,
     pluginHeaderActions = [],
     pluginSessionTabs
   } = props
@@ -585,53 +575,16 @@ export const L2WorkSessionSidebar = memo(function L2WorkSessionSidebar(
       }
     })
   ]
-  const actions: L2SidebarControl[] =
-    mode === 'files'
-      ? [
-          {
-            key: 'preview-project',
-            label: t('projectPreview'),
-            disabled: !canBrowseFiles,
-            icon: <FolderSearchIcon />,
-            testId: 'project-preview-open',
-            onSelect: props.onPreviewProject
-          },
-          {
-            key: 'preview-project-window',
-            label: t('projectPreviewWindow'),
-            disabled: !canBrowseFiles,
-            icon: <ExternalLinkIcon />,
-            testId: 'project-preview-window-open',
-            onSelect: props.onPreviewProjectWindow
-          },
-          {
-            key: 'new-terminal',
-            label: t('newTerminal'),
-            disabled,
-            icon: <TerminalIcon />,
-            testId: 'project-files-terminal-open',
-            onSelect: props.onOpenTerminal
-          },
-          {
-            key: 'refresh-files',
-            label: t('refreshFiles'),
-            disabled: !canBrowseFiles,
-            busy: fileRefreshLoading,
-            icon: fileRefreshLoading ? <L4LoadingSpinner /> : <RefreshCwIcon />,
-            testId: 'project-files-refresh',
-            onSelect: props.onRefreshFiles
-          }
-        ]
-      : pluginHeaderActions.map((action, index) => ({
-          key: String(index),
-          label: action.label,
-          icon: action.busy ? <L4LoadingSpinner /> : <L4PluginIcon icon={action.icon} />,
-          disabled: action.disabled,
-          busy: action.busy,
-          onSelect: () => {
-            void action.onSelect()
-          }
-        }))
+  const actions: L2SidebarControl[] = pluginHeaderActions.map((action, index) => ({
+    key: String(index),
+    label: action.label,
+    icon: action.busy ? <L4LoadingSpinner /> : <L4PluginIcon icon={action.icon} />,
+    disabled: action.disabled,
+    busy: action.busy,
+    onSelect: () => {
+      void action.onSelect()
+    }
+  }))
   return (
     <aside className="flex h-full w-full min-w-0 flex-col bg-sidebar text-sidebar-foreground">
       <L2SidebarTabs items={modes} />
@@ -645,16 +598,12 @@ export const L2WorkSessionSidebar = memo(function L2WorkSessionSidebar(
           onReplace={props.onReplace}
           onCreate={props.onCreate}
         />
-      ) : (
+      ) : mode !== 'files' ? (
         <L2SidebarActions items={actions} />
-      )}
+      ) : null}
       <SessionList {...props} filter={filter} onFilter={setFilter} />
       <div className={cn('min-h-0 flex-1 overflow-hidden', mode !== 'files' && 'hidden')}>
-        {props.fileBrowser ?? (
-          <div className="flex h-full items-center justify-center p-5 text-center text-sm text-muted-foreground">
-            {t('selectSessionFirst')}
-          </div>
-        )}
+        {props.fileBrowser}
       </div>
       {mode.startsWith('plugin:') && (
         <div className="min-h-0 flex-1 overflow-hidden">{props.pluginTabContent}</div>

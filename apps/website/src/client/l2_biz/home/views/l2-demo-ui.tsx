@@ -43,7 +43,7 @@ import {
   type ReactElement,
   type ReactNode
 } from 'react'
-import { L4Otter } from '@client/l4_foundation/ui/otter/l4-otter'
+import { L4BrandIcon } from '@client/l4_foundation/ui/l4-brand-icon'
 import { L4LoadingSpinner } from '@client/l4_foundation/ui/loading/l4-loading-spinner'
 import { DemoActivity } from '../hooks/l2-demo-activity'
 import styles from './l2-demo-ui.module.css'
@@ -409,7 +409,6 @@ export function Chat({
   scrollKey?: string | number
   className?: string
 }): ReactElement {
-  const active = useContext(DemoActivity)
   const messageRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (autoScroll && messageRef.current)
@@ -447,9 +446,8 @@ export function Chat({
         aria-label={`${title}的示例消息`}
       >
         {empty ? (
-          <div className={styles.welcome} data-demo-empty-session="">
-            <L4Otter state="idle" size={100} active={active} />
-            <p>你负责脑洞，我负责折腾。</p>
+          <div className={styles.imprint} data-demo-empty-session="">
+            <L4BrandIcon size={128} imprint />
           </div>
         ) : (
           children

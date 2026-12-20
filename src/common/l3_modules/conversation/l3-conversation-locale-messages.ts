@@ -96,7 +96,8 @@ export const L3_CONVERSATION_LOCALE_MESSAGES = {
       kind: { package: 'Package', extension: 'Local extension' },
       status: {
         ready: 'Loaded',
-        available: 'Available',
+        enabled: 'Enabled',
+        available: 'Not loaded',
         disabled: 'Disabled',
         failed: 'Load failed'
       },
@@ -252,7 +253,13 @@ export const L3_CONVERSATION_LOCALE_MESSAGES = {
       environment: { development: '开发环境', production: '正式环境' },
       mode: { basic: '基础模式', normal: '正常模式' },
       kind: { package: '插件包', extension: '本地扩展' },
-      status: { ready: '已加载', available: '可用', disabled: '已禁用', failed: '加载失败' },
+      status: {
+        ready: '已加载',
+        enabled: '已启用',
+        available: '未加载',
+        disabled: '已禁用',
+        failed: '加载失败'
+      },
       action: { add: '安装', update: '更新', del: '卸载', apply: '加载变更' },
       phase: {
         queued: '排队中',

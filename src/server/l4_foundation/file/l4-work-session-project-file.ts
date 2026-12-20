@@ -13,7 +13,7 @@ import {
   type L4ProjectFileList,
   type L4ProjectFileContent,
   type L4ProjectFileImageMimeType,
-  type L4ProjectFileImagePreviewMode
+  type L4ProjectFileImageReadMode
 } from '@common/l4_foundation/file/l4-project-file-contract'
 import { isL4PathInsideRoot as isInsideRoot } from './l4-file-path'
 import {
@@ -355,12 +355,12 @@ async function readHeader(path: string): Promise<Buffer> {
 async function imageResponse(
   bytes: Buffer,
   mimeType: L4ProjectFileImageMimeType,
-  previewMode: L4ProjectFileImagePreviewMode
+  previewMode: L4ProjectFileImageReadMode
 ): Promise<L4WorkSessionProjectFileGet> {
   let metadata
   try {
     metadata = await sharp(bytes, {
-      animated: mimeType === 'image/gif',
+      animated: mimeType === 'image/gif' && previewMode !== 'thumbnail',
       limitInputPixels: L4_PROJECT_IMAGE_MAX_PIXELS
     }).metadata()
   } catch {
@@ -375,7 +375,18 @@ async function imageResponse(
 
   let output = bytes
   let outputMimeType = mimeType
-  if (
+  if (previewMode === 'thumbnail') {
+    try {
+      output = await sharp(bytes, { limitInputPixels: L4_PROJECT_IMAGE_MAX_PIXELS, pages: 1 })
+        .rotate()
+        .resize(128, 128, { fit: 'inside', withoutEnlargement: true })
+        .webp({ quality: 80 })
+        .toBuffer()
+      outputMimeType = 'image/webp'
+    } catch {
+      throw new L4WorkSessionProjectFileError('unsupported', 'Image thumbnail generation failed')
+    }
+  } else if (
     previewMode === 'compressed' &&
     mimeType !== 'image/gif' &&
     bytes.length > IMAGE_COMPRESSION_MIN_BYTES
@@ -411,7 +422,7 @@ async function imageResponse(
 export async function getL4WorkSessionProjectFile(
   cwd: string,
   protocolPath: string,
-  previewMode: L4ProjectFileImagePreviewMode
+  previewMode: L4ProjectFileImageReadMode
 ): Promise<L4WorkSessionProjectFileGet> {
   const root = await resolveProjectRoot(cwd)
   const target = await resolveExistingPreviewPath(root, protocolPath)
@@ -448,7 +459,7 @@ export async function getL4WorkSessionProjectFile(
 
   const imageMime = detectSupportedImageMime(bytes)
   if (imageMime) return imageResponse(bytes, imageMime, previewMode)
-  if (bytes.includes(0)) {
+  if (previewMode === 'thumbnail' || bytes.includes(0)) {
     throw new L4WorkSessionProjectFileError(
       'unsupported',
       `Binary file is unsupported: ${protocolPath}`

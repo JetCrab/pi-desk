@@ -2,7 +2,7 @@
 
 import { motion, useReducedMotion } from 'motion/react'
 import { useTranslation } from 'react-i18next'
-import { L4Otter } from '@client/l4_foundation/ui/otter/l4-otter'
+import { L4BrandIcon } from '@client/l4_foundation/ui/l4-brand-icon'
 import { Button } from '@client/l4_foundation/ui/shadcn/button'
 import styles from './l2-workbench-session-guide.module.css'
 
@@ -17,7 +17,7 @@ export function L2WorkbenchSessionGuide({
   const reduced = useReducedMotion()
   return (
     <div data-testid="workbench-session-guide" className={styles.guide}>
-      <L4Otter state={sidebarOpen ? 'idle' : 'point'} size={120} className={styles.otter} />
+      <L4BrandIcon size={88} />
       {!sidebarOpen ? (
         <>
           <svg

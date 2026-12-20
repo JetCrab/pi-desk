@@ -628,7 +628,7 @@ export function L2PluginManagement({
         {snapshot ? (
           <div className="flex gap-2 text-xs text-muted-foreground tabular-nums">
             <span>
-              {t('enabled')} <b className="font-medium text-foreground">{enabledCount}</b>
+              {t('switchesOn')} <b className="font-medium text-foreground">{enabledCount}</b>
             </span>
             <span aria-hidden>·</span>
             <span>
