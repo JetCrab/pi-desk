@@ -129,7 +129,7 @@ export function QuotaVisibilityDialog({
                       disabled={model.saving}
                       onClick={() => model.select(keys, weekly)}
                     >
-                      {t('仅周')}
+                      {t('只看周额度')}
                     </PluginButton>
                   ) : null}
                 </div>

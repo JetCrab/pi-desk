@@ -215,6 +215,32 @@ export default function workspaceExtension(pi: ExtensionAPI): void {
     }
   })
 
+  // 同会话 EventBus 同步接收请求；目录访问仅持续到调用方释放信号。
+  const stopDirectories = pi.events.on('pi-workspace:directories/v1', (request) => {
+    if (!currentContext || !request || typeof request !== 'object') return
+    const { reply, workspaceRef, until } = request as Record<string, unknown>
+    if (typeof reply !== 'function') return
+    const context = runtimeContext(currentContext)
+    if (typeof workspaceRef === 'string' && until instanceof AbortSignal) {
+      reply(runtime.borrowDirectory(context, workspaceRef, until))
+    } else if (workspaceRef === undefined) {
+      reply(
+        runtime.snapshot(context).then(({ active, workspaces, config }) => {
+          if (config.status === 'invalid')
+            throw new WorkspaceError(config.error ?? '工作区配置无效')
+          return {
+            active,
+            workspaces: workspaces.flatMap((item) =>
+              item.workspaceRef && item.occupation && !item.issue
+                ? [{ workspaceRef: item.workspaceRef, label: item.occupation.requirement }]
+                : []
+            )
+          }
+        })
+      )
+    }
+  })
+
   const stopExternalOperationListener = pi.events.on(WORKSPACE_OPERATION_EVENT, async (value) => {
     const operation = parseWorkspaceExternalOperation(value)
     if (!operation || !currentContext) return
@@ -225,6 +251,7 @@ export default function workspaceExtension(pi: ExtensionAPI): void {
   pi.on('session_tree', async (_event, context) => restore(context))
   pi.on('session_shutdown', () => {
     currentContext = undefined
+    stopDirectories()
     stopExternalOperationListener()
     runtime.shutdown()
   })

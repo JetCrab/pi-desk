@@ -317,6 +317,81 @@ function historyReader(overrides: Partial<L3ProjectReader>): L3ProjectReader {
   }
 }
 
+test('刷新保留当前提交和选中文件，结果不再包含该提交时改选有效项', async (context) => {
+  const first = commit('a'.repeat(40))
+  const second = commit('b'.repeat(40))
+  let items = [first, second]
+  const reader = historyReader({
+    log: async () => ({ ...log(first.oid), items }),
+    changes: async (_root, { selection }) => {
+      assert.ok('commit' in selection)
+      return changes(selection.commit, commit(selection.commit))
+    }
+  })
+  const files = filesRuntime(reader)
+  const runtime = new L2ProjectHistoryRuntime(reader, files)
+  context.after(() => {
+    runtime.dispose()
+    files.dispose()
+  })
+  runtime.setRepository('')
+  await waitImmediate()
+  runtime.selectCommit(second)
+  await waitImmediate()
+  runtime.selectChange('src/app.ts')
+  const refresh = runtime.refresh()
+  assert.equal(runtime.state.log.data?.items.length, 2)
+  assert.equal(runtime.state.changes.data?.commit?.oid, second.oid)
+  await refresh
+  assert.equal(runtime.state.log.data?.items.length, 2)
+  assert.equal(runtime.state.selectedCommit, second.oid)
+  assert.equal(runtime.state.selectedChangePath, 'src/app.ts')
+  items = [first]
+  await runtime.refresh()
+  await waitImmediate()
+  assert.equal(runtime.state.selectedCommit, first.oid)
+  assert.equal(runtime.state.selectedChangePath, null)
+  assert.equal(runtime.state.changes.data?.commit?.oid, first.oid)
+  runtime.setQuery('different')
+  assert.equal(runtime.state.log.data, null)
+  assert.equal(runtime.state.changes.data, null)
+})
+
+test('分支比较刷新期间和完成后均保留当前单次提交，返回累计变更使用最新范围', async (context) => {
+  const selected = commit('c'.repeat(40))
+  let target = 'd'.repeat(40)
+  const reader = historyReader({
+    log: async () => log(selected.oid),
+    changes: async (_root, { selection }) => {
+      if ('commit' in selection) return changes(selected.oid, selected)
+      const oid = selection.target === 'HEAD' ? target : selection.target
+      const result = changes(oid)
+      result.comparison.base = 'a'.repeat(40)
+      return result
+    }
+  })
+  const files = filesRuntime(reader)
+  const runtime = new L2ProjectHistoryRuntime(reader, files)
+  context.after(() => {
+    runtime.dispose()
+    files.dispose()
+  })
+  runtime.setRepository('')
+  runtime.setMode('compare')
+  runtime.setRevision('base', 'main')
+  await waitImmediate()
+  runtime.selectCommit(selected)
+  await waitImmediate()
+  target = 'e'.repeat(40)
+  const refresh = runtime.refresh()
+  assert.equal(runtime.state.changes.data?.commit?.oid, selected.oid)
+  await refresh
+  assert.equal(runtime.state.changes.data?.commit?.oid, selected.oid)
+  runtime.showAggregate()
+  await waitImmediate()
+  assert.equal(runtime.state.changes.data?.comparison.target, target)
+})
+
 test('追加失败保留已有提交和位置，手动重试仍请求失败页；达到上限停止', async (context) => {
   let fail = true
   const requested: number[] = []

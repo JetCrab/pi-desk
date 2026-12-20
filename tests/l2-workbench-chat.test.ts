@@ -20,6 +20,7 @@ import type {
 } from '../src/common/l4_foundation/realtime/l4-app-websocket-contract'
 import { createL2WorkbenchBiz } from '../src/client/l2_biz/workbench/l2-workbench-biz'
 import { createL2WorkbenchChatRuntime } from '../src/client/l2_biz/workbench/l2-workbench-chat'
+import { createL2ChatFinder } from '../src/client/l2_biz/workbench/l2-workbench-chat-find'
 import {
   buildL2WorkbenchSlashCommandGroups,
   L2_WORKBENCH_RELOAD_COMMAND,
@@ -156,6 +157,30 @@ function toolMessage(
     }
   }
 }
+
+test('对话内查找按正文出现顺序定位，不重复最终回复，也不匹配工具、思考和链接地址', () => {
+  const messages = [
+    userMessage(0, '导出图，导出图'),
+    assistantMessage(1, '先核对**导出**图。'),
+    toolMessage(2, { reasoning: '检查导出图' }),
+    assistantMessage(3, '[导出图](https://example.org/导出图) `a[0].PNG`', {
+      thinking: '分析导出图'
+    })
+  ]
+  const turns = buildL3ConversationTurns({ messages, temporaryMessages: [] })
+  const matches = createL2ChatFinder('导出图')(turns)
+  assert.deepEqual(
+    matches.map((hit) => [hit.message.position, hit.ordinal, hit.start]),
+    [
+      [0, 0, 0],
+      [0, 1, 4],
+      [1, 0, 3],
+      [3, 0, 0]
+    ]
+  )
+  assert.equal(createL2ChatFinder('a[0].png')(turns).length, 1)
+  assert.equal(createL2ChatFinder('')(turns).length, 0)
+})
 
 function compactionMessage(index: number, text = '## Goal\n\n继续当前工作。') {
   return {

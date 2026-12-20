@@ -41,6 +41,8 @@ const writeDetailContent = [
 ].join('\n')
 let imageData = ''
 const password = 'Qq.445566'
+const expandCompactionLabel = '展开全文 上下文压缩摘要'
+const collapseCompactionLabel = '收起 上下文压缩摘要'
 const compactionSummary = [
   '## Goal',
   '',
@@ -184,6 +186,12 @@ async function createFixture() {
           path: join(projectDir, 'assets', 'pixel.png'),
           reasoning: '确认图片 Read'
         }
+      },
+      {
+        type: 'toolCall',
+        id: 'conversation-visual-timing',
+        name: 'bash',
+        arguments: { command: 'pnpm lint', reasoning: '确认命令耗时' }
       }
     ],
     api: 'openai-responses',
@@ -245,6 +253,15 @@ async function createFixture() {
     cancelled: false,
     truncated: false,
     timestamp: timestamp + 6
+  })
+  manager.appendMessage({
+    role: 'toolResult',
+    toolCallId: 'conversation-visual-timing',
+    toolName: 'bash',
+    content: [{ type: 'text', text: 'Lint 通过。' }],
+    details: { durationMs: 2500 },
+    isError: false,
+    timestamp: timestamp + 7
   })
   manager.appendCustomMessageEntry(
     'conversation-visual-note',
@@ -535,7 +552,7 @@ async function readIndexedDbMessage(client, index) {
     client,
     `(async () => {
       const database = await new Promise((resolve, reject) => {
-        const request = indexedDB.open('pi-desk-chat');
+        const request = indexedDB.open('pi-super-chat');
         request.addEventListener('success', () => resolve(request.result), { once: true });
         request.addEventListener('error', () => reject(request.error), { once: true });
       });
@@ -655,6 +672,11 @@ async function main() {
       }).then(async response => ({ ok: response.ok, body: await response.json() }))`
     )
     assert.equal(login.ok, true, login.body?.msg)
+    // 长代码横向滚动场景需要明确关闭默认自动换行。
+    await evaluate(
+      client,
+      `localStorage.setItem('pi-super:code-preferences', JSON.stringify({ wrapLines: false }))`
+    )
 
     await navigate(client, `http://127.0.0.1:${appPort}/`)
     await setViewport(client, 1440, 900, false)
@@ -662,7 +684,7 @@ async function main() {
     await clickText(client, '默认聊天视觉项目')
     await waitFor(
       client,
-      `document.body.innerText.includes('默认聊天基线已确认') && document.body.innerText.includes('处理过程 · 5 次工具调用') && document.body.innerText.includes('上下文压缩完成') && !document.body.innerText.includes('验证上下文压缩摘要只在用户主动展开后显示。') && !document.body.innerText.includes('模型响应流意外中断：连接在回答完成前被关闭。')`,
+      `document.body.innerText.includes('默认聊天基线已确认') && document.body.innerText.includes('处理过程 · 6 次工具调用') && document.body.innerText.includes('上下文压缩完成') && !document.body.innerText.includes('验证上下文压缩摘要只在用户主动展开后显示。') && !document.body.innerText.includes('模型响应流意外中断：连接在回答完成前被关闭。')`,
       '默认聊天消息、压缩提示和错误处理过程折叠'
     )
     await evaluate(
@@ -676,8 +698,8 @@ async function main() {
     const writeBeforeOpen = await waitForIndexedDbMessage(client, 4)
     const imageBeforeOpen = await waitForIndexedDbMessage(client, 5)
     const bashBeforeOpen = await waitForIndexedDbMessage(client, 6)
-    const compactionBeforeOpen = await waitForIndexedDbMessage(client, 9)
-    const errorBeforeOpen = await waitForIndexedDbMessage(client, 11)
+    const compactionBeforeOpen = await waitForIndexedDbMessage(client, 10)
+    const errorBeforeOpen = await waitForIndexedDbMessage(client, 12)
     assert.equal(Object.hasOwn(assistantBeforeOpen, 'detail'), false)
     assert.equal(Object.hasOwn(readBeforeOpen, 'detail'), false)
     assert.equal(Object.hasOwn(editBeforeOpen, 'detail'), false)
@@ -695,7 +717,11 @@ async function main() {
     assert.equal(Object.hasOwn(errorBeforeOpen, 'detail'), false)
     assert.equal(errorBeforeOpen.fixed.status, 'error')
     assert.equal(errorBeforeOpen.fixed.hasDetail, false)
-    assert.deepEqual(errorBeforeOpen.summary, { text: '', errorMessage: 'terminated' })
+    assert.deepEqual(errorBeforeOpen.summary, {
+      text: '',
+      errorMessage: 'terminated',
+      model: { provider: 'test', modelId: 'test-model' }
+    })
     assert.equal(await evaluate(client, `document.body.innerText.includes('查看错误详情')`), false)
     assert.equal(
       await evaluate(
@@ -709,7 +735,7 @@ async function main() {
       `[...document.getAnimations()].every((animation) => animation.playState !== 'running')`,
       '桌面端默认折叠动画完成'
     )
-    await centerAriaLabel(client, '展开上下文压缩摘要')
+    await centerAriaLabel(client, expandCompactionLabel)
 
     const desktopDefault = await screenshot(client)
     await setViewport(client, 390, 844, true)
@@ -723,47 +749,69 @@ async function main() {
       `[...document.getAnimations()].every((animation) => animation.playState !== 'running')`,
       '移动端默认折叠动画完成'
     )
-    await centerAriaLabel(client, '展开上下文压缩摘要')
+    await centerAriaLabel(client, expandCompactionLabel)
     const mobileDefault = await screenshot(client)
 
     await setViewport(client, 1440, 900, false)
-    await clickText(client, '处理过程 · 5 次工具调用')
+    await clickText(client, '处理过程 · 6 次工具调用')
     await waitFor(
       client,
       `document.body.innerText.includes('确认 Read 范围') && document.body.innerText.includes('确认 Edit Diff') && document.body.innerText.includes('确认 Write 正文') && document.body.innerText.includes('确认图片 Read')`,
       '文件工具处理过程展开'
     )
-    const imageReadHasNoDisclosure = await evaluate(
+    const collapsed = await evaluate(client, `document.body.innerText`)
+    assert.doesNotMatch(collapsed, /打开文件|读取范围|处替换|1-35|1 · -1 \+1| · L35/)
+    assert.equal(
+      await evaluate(
+        client,
+        `[...document.querySelectorAll('button')].some(button => button.innerText.includes('确认命令耗时') && button.innerText.includes('2s'))`
+      ),
+      true,
+      '折叠时仍显示 bash 耗时'
+    )
+    await waitFor(
+      client,
+      `document.getAnimations().every(animation => animation.playState !== 'running')`,
+      '工具卡片展开动画完成'
+    )
+    await centerAriaLabel(client, '展开 edit 工具结果')
+    const point = await evaluate(
       client,
       `(() => {
-        const preview = [...document.querySelectorAll('[aria-label]')].find((element) => element.getAttribute('aria-label') === ${JSON.stringify(`预览当前文件 ${join(projectDir, 'assets', 'pixel.png')}`)});
-        const card = preview?.closest('[data-message-id]');
-        return Boolean(card) && ![...card.querySelectorAll('[aria-label]')].some((element) => element.getAttribute('aria-label')?.includes('read 工具结果'));
+        const target = document.querySelector('[aria-label="展开 edit 工具结果"]');
+        const rect = target.getBoundingClientRect();
+        const x = rect.left + rect.width / 2;
+        const y = rect.top + rect.height / 2;
+        return { x, y };
       })()`
     )
-    assert.equal(imageReadHasNoDisclosure, true, '图片 Read 不应展示普通文本下拉')
-    const fileActionOrder = await evaluate(
+    for (const type of ['mousePressed', 'mouseReleased']) {
+      await client.send('Input.dispatchMouseEvent', {
+        type,
+        ...point,
+        button: 'right',
+        clickCount: 1
+      })
+    }
+    await waitFor(
       client,
-      `(() => {
-        const preview = [...document.querySelectorAll('[aria-label]')].find((element) => element.getAttribute('aria-label') === ${JSON.stringify(`预览当前文件 ${join(projectDir, 'src', 'edit-example.ts')}`)});
-        const disclosure = preview?.closest('[data-message-id]')?.querySelector('[data-tool-disclosure]');
-        if (!preview || !disclosure) return null;
-        return {
-          previewLeft: preview.getBoundingClientRect().left,
-          disclosureLeft: disclosure.getBoundingClientRect().left
-        };
-      })()`
+      `[...document.querySelectorAll('[role="menuitem"]')].some(item => item.innerText.includes('打开文件'))`,
+      '文件右键菜单'
     )
-    assert.ok(fileActionOrder, 'Edit Item 缺少预览或下拉动作')
-    assert.equal(
-      fileActionOrder.previewLeft < fileActionOrder.disclosureLeft,
-      true,
-      '文件预览按钮必须位于下拉箭头左侧'
+    await clickText(client, '打开文件')
+    await waitFor(
+      client,
+      `document.querySelector('[data-testid="file-workspace"]')?.innerText.includes('edit-example.ts')`,
+      '右键打开编辑文件'
     )
+    await clickAriaLabel(client, '收起文件')
     assert.equal(
-      fileActionOrder.disclosureLeft - fileActionOrder.previewLeft <= 32,
-      true,
-      '文件预览按钮与下拉箭头必须紧邻'
+      await evaluate(
+        client,
+        `document.querySelector('[aria-label="展开 edit 工具结果"]')?.getAttribute('aria-expanded')`
+      ),
+      'false',
+      '右键打开不应展开详情'
     )
 
     await clickText(client, '思考过程')
@@ -786,6 +834,10 @@ async function main() {
       `document.body.innerText.includes('readValue34') && document.body.innerText.includes("value17 = 'new'") && document.body.innerText.includes('writeValue34') && document.body.innerText.includes('TypeScript 基线检查通过')`,
       '文件工具 Detail 加载'
     )
+    const expanded = await evaluate(client, `document.body.innerText`)
+    assert.match(expanded, /读取范围\s*1–35 行/)
+    assert.match(expanded, /1 处替换\s*-1\s*\+1/)
+    assert.match(expanded, /[\d,]+ 字符 · 35 行/)
     const readAfterOpen = await waitForIndexedDbMessage(client, 2)
     const editAfterOpen = await waitForIndexedDbMessage(client, 3)
     const writeAfterOpen = await waitForIndexedDbMessage(client, 4)
@@ -815,13 +867,13 @@ async function main() {
     assert.ok(diffColors)
     assert.notEqual(diffColors.added, diffColors.removed, 'Edit 增删行应有不同背景色')
 
-    await clickAriaLabel(client, '展开上下文压缩摘要')
+    await clickAriaLabel(client, expandCompactionLabel)
     await waitFor(
       client,
       `document.body.innerText.includes('验证上下文压缩摘要只在用户主动展开后显示。')`,
       '压缩摘要 Detail 加载'
     )
-    const compactionAfterOpen = await waitForIndexedDbMessage(client, 9)
+    const compactionAfterOpen = await waitForIndexedDbMessage(client, 10)
     assert.deepEqual(compactionAfterOpen.detail, { text: compactionSummary })
     await waitFor(
       client,
@@ -829,11 +881,11 @@ async function main() {
       '桌面端压缩摘要动画完成'
     )
     await assertCompactionDetailScrollable(client, '桌面端')
-    await clickAriaLabelIfPresent(client, '收起上下文压缩摘要')
+    await clickAriaLabelIfPresent(client, collapseCompactionLabel)
     await centerAriaLabel(client, 'edit 文件差异')
     const desktopDetail = await screenshot(client)
 
-    const externalReadPreviewLabel = `预览当前文件 ${externalReadPath}`
+    const externalReadPreviewLabel = `打开文件 ${externalReadPath}`
     await centerAriaLabel(client, externalReadPreviewLabel)
     await clickAriaLabel(client, externalReadPreviewLabel)
     await waitFor(
@@ -853,7 +905,7 @@ async function main() {
       client,
       `!document.body.innerText.includes('确认 Read 范围')`
     )
-    if (mobileProcessNeedsOpen) await clickText(client, '处理过程 · 5 次工具调用')
+    if (mobileProcessNeedsOpen) await clickText(client, '处理过程 · 6 次工具调用')
     await waitFor(
       client,
       `document.body.innerText.includes('确认 Read 范围') && document.body.innerText.includes('确认 Edit Diff') && document.body.innerText.includes('确认 Write 正文')`,
@@ -884,20 +936,24 @@ async function main() {
     await centerAriaLabel(client, 'edit 文件差异')
     const mobileDetail = await screenshot(client)
 
-    const compactionNeedsOpen = await evaluate(
-      client,
-      `document.querySelector('[aria-label="展开上下文压缩摘要"]') !== null`
-    )
-    if (compactionNeedsOpen) await clickAriaLabel(client, '展开上下文压缩摘要')
+    await clickAriaLabelIfPresent(client, expandCompactionLabel)
     await waitFor(
       client,
       `document.body.innerText.includes('验证上下文压缩摘要只在用户主动展开后显示。')`,
       '移动端压缩摘要展开'
     )
     await assertCompactionDetailScrollable(client, '移动端')
-    await clickAriaLabelIfPresent(client, '收起上下文压缩摘要')
+    await clickAriaLabelIfPresent(client, collapseCompactionLabel)
 
-    const imagePreviewLabel = `预览当前文件 ${join(projectDir, 'assets', 'pixel.png')}`
+    const imagePreviewLabel = `打开文件 ${join(projectDir, 'assets', 'pixel.png')}`
+    if (
+      !(await evaluate(
+        client,
+        `[...document.querySelectorAll('button')].some(button => button.ariaLabel === ${JSON.stringify(imagePreviewLabel)})`
+      ))
+    ) {
+      await clickText(client, '确认图片 Read')
+    }
     await centerAriaLabel(client, imagePreviewLabel)
     await clickAriaLabel(client, imagePreviewLabel)
     await waitFor(

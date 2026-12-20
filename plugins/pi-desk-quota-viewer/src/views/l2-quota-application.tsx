@@ -1,4 +1,5 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { CircleHelp, RefreshCw, SlidersHorizontal } from 'lucide-react'
 import type { BrowserPluginHost } from '@jetcrab/pi-desk-sdk/browser'
 import {
   PluginAlert,
@@ -11,11 +12,17 @@ import {
 } from '@jetcrab/pi-desk-sdk/react/base'
 import { useQuotaBrowse } from '../hooks/l2-quota-browse.js'
 import { useCurrentTime, useQuotaQuery } from '../hooks/l2-quota-query.js'
-import { displayItems, quotaRecords, recordLabel } from '../l2-quota-model.js'
+import {
+  displayItems,
+  formatTimestamp,
+  groupChannels,
+  quotaRecords,
+  recordLabel
+} from '../l2-quota-model.js'
 import { quotaText, readQuotaRegion } from '../l2-quota-locale.js'
 import { QUOTA_STYLES } from '../l2-quota-styles.js'
 import { QuotaFilters, QuotaPagination } from './l2-quota-navigation.js'
-import { QuotaRecordRow } from './l2-quota-record.js'
+import { QuotaChannel } from './l2-quota-channel.js'
 import { QuotaVisibilityDialog } from './l2-quota-visibility.js'
 
 export function QuotaApplication({
@@ -39,6 +46,12 @@ export function QuotaApplication({
   const [visibilityOpen, setVisibilityOpen] = useState(false)
   const viewport = useRef<HTMLDivElement>(null)
   const refreshing = snapshot.sources.some((source) => source.refreshing)
+  const busy = requesting || refreshing
+  const latest = browse.items.reduce(
+    (time, { account, source }) =>
+      Math.max(time, (account ? account.observedAt : source.observedAt) ?? 0),
+    0
+  )
   const failures = snapshot.sources.filter((source) => source.error)
   const resourceCount = snapshot.sources.reduce(
     (count, source) =>
@@ -87,6 +100,7 @@ export function QuotaApplication({
       <style>{QUOTA_STYLES}</style>
       <QuotaFilters
         sources={snapshot.sources}
+        counts={browse.counts}
         locale={region.locale}
         adapter={browse.adapter}
         query={browse.query}
@@ -95,42 +109,43 @@ export function QuotaApplication({
         actions={
           <>
             <PluginButton
-              size="sm"
-              variant="secondary"
               data-quota-visibility=""
+              aria-label={t('显示项')}
+              title={
+                hiddenCount ? t(`已隐藏 ${hiddenCount} 项`, `${hiddenCount} hidden`) : t('显示项')
+              }
               disabled={resourceCount === 0}
               onClick={() => setVisibilityOpen(true)}
             >
-              {hiddenCount > 0
-                ? t(`显示项 · ${hiddenCount} 项隐藏`, `Display items · ${hiddenCount} hidden`)
-                : t('显示项')}
+              <SlidersHorizontal aria-hidden="true" />
+              <span className="quota-action-label">{t('显示项')}</span>
+              {hiddenCount ? <span className="quota-hidden-count">{hiddenCount}</span> : null}
             </PluginButton>
+            {latest > 0 ? (
+              <span className="quota-meta quota-updated">
+                {t('最新快照')} {formatTimestamp(latest, region)}
+              </span>
+            ) : null}
             <PluginButton
-              size="sm"
-              variant="secondary"
               data-quota-refresh=""
-              disabled={requesting || refreshing}
+              disabled={busy || loading}
+              aria-busy={busy}
+              title={t('刷新')}
+              aria-label={t('刷新')}
               onClick={refresh}
             >
-              {requesting || refreshing ? <PluginSpinner /> : null}
-              {t(requesting || refreshing ? '刷新中…' : '刷新')}
+              {busy && !loading ? <PluginSpinner /> : <RefreshCw aria-hidden="true" />}
+              <span className="quota-action-label">{t('刷新')}</span>
             </PluginButton>
             <a
               href="https://pidesk.dev/docs/quota/"
               target="_blank"
               rel="noopener noreferrer"
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                minHeight: '2rem',
-                color: 'var(--muted-foreground)',
-                fontSize: '.875rem',
-                whiteSpace: 'nowrap',
-                textDecoration: 'underline',
-                textUnderlineOffset: '.2em'
-              }}
+              className="quota-help"
+              aria-label={t('使用说明')}
+              title={t('使用说明')}
             >
-              {t('使用说明 ↗', 'Usage guide ↗')}
+              <CircleHelp size={16} aria-hidden="true" />
             </a>
           </>
         }
@@ -167,7 +182,7 @@ export function QuotaApplication({
           </details>
         ) : null}
         {snapshot.sources.length === 0 && loading ? (
-          <PluginLoadingState loading loadingLabel={t('正在读取额度…')}>
+          <PluginLoadingState className="pi-desk-wait" loading loadingLabel={t('正在读取额度…')}>
             {null}
           </PluginLoadingState>
         ) : browse.items.length === 0 ? (
@@ -192,23 +207,18 @@ export function QuotaApplication({
             </div>
           </PluginEmptyState>
         ) : (
-          browse.items.map((record, index) => (
-            <Fragment key={record.key}>
-              {browse.items[index - 1]?.source.adapter !== record.source.adapter ? (
-                <h2 className="quota-channel-heading">{t(record.source.adapterLabel)}</h2>
-              ) : null}
-              <QuotaRecordRow
-                record={record}
-                now={now}
-                region={region}
-                resetTimeFormat={snapshot.display.resetTimeFormat}
-                expanded={expandedKey === record.key}
-                duplicateName={
-                  (names.get(JSON.stringify([record.source.adapter, recordLabel(record)])) ?? 0) > 1
-                }
-                onToggle={() => setExpanded(expandedKey === record.key ? null : record.key)}
-              />
-            </Fragment>
+          groupChannels(browse.items).map((channel) => (
+            <QuotaChannel
+              key={channel[0].source.adapter}
+              records={channel}
+              searching={Boolean(browse.query.trim())}
+              now={now}
+              expanded={expandedKey}
+              names={names}
+              region={region}
+              resetTimeFormat={snapshot.display.resetTimeFormat}
+              onToggle={setExpanded}
+            />
           ))
         )}
       </PluginScroll>

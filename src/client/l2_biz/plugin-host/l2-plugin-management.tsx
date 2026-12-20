@@ -1,7 +1,7 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
-import { ArrowLeftIcon, ChevronDownIcon } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { BlocksIcon, ChevronDownIcon, GlobeIcon, PlusIcon, RefreshCwIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { selectL4LocalizedText } from '@common/l4_foundation/locale/l4-localized-text'
 import { useL4Region } from '@client/l4_foundation/locale/l4-region-provider'
@@ -14,13 +14,21 @@ import { Button } from '@client/l4_foundation/ui/shadcn/button'
 import { L4LoadingSpinner } from '@client/l4_foundation/ui/loading/l4-loading-spinner'
 import { L4LoadingState } from '@client/l4_foundation/ui/loading/l4-loading-state'
 import { Popover, PopoverContent, PopoverTrigger } from '@client/l4_foundation/ui/shadcn/popover'
-import { Tabs, TabsList, TabsTrigger, TabsContent } from '@client/l4_foundation/ui/shadcn/tabs'
+import { Tabs, TabsContent } from '@client/l4_foundation/ui/shadcn/tabs'
+import {
+  L4AppDialogBody,
+  L4AppDialogContent,
+  L4AppDialogFooter,
+  L4AppDialogHeader,
+  L4AppDialogRoot,
+  L4AppDialogTitle
+} from '@client/l4_foundation/ui/l4-app-dialog'
 import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger
 } from '@client/l4_foundation/ui/shadcn/collapsible'
-import { L2PluginCapabilityDetails } from './l2-plugin-capability-details'
+import { CopyTextButton, L2PluginCapabilityDetails } from './l2-plugin-capability-details'
 import {
   L2PluginManagementControls,
   L2PluginManagementFeedback
@@ -37,7 +45,13 @@ import { useL2PluginDevAvailability } from './hooks/l2-use-plugin-dev-availabili
 import { useL2PluginDownloadSource } from './hooks/l2-use-plugin-download-source'
 import { useL2PluginDirectInstall } from './hooks/l2-use-plugin-direct-install'
 import { L2PluginDownloadSourceSelector } from './views/l2-plugin-download-source'
-import { L2PluginInstalledList, type L2PluginStatusFilter } from './views/l2-plugin-installed-list'
+import { L2PluginInstalledList } from './views/l2-plugin-installed-list'
+import {
+  L2PluginStatus,
+  L2PluginTile,
+  pluginRuntimeStatus,
+  pluginSourceLabel
+} from './views/l2-plugin-identity'
 import { L2PluginCatalogSearch } from './views/l2-plugin-catalog-search'
 import { L2PluginCatalogDetailView } from './views/l2-plugin-catalog-detail'
 import { L2PluginManagementChannel } from './views/l2-plugin-management-channel'
@@ -46,6 +60,7 @@ import { L2PluginManagementDialog } from './views/l2-plugin-management-dialog'
 import { L2PluginReadme } from './views/l2-plugin-readme'
 
 interface L2PluginManagementProps {
+  navigationButton: React.ReactNode
   basicMode?: boolean
   snapshot: L2PluginManagementSnapshot | null
   biz: L2PluginManagementBiz
@@ -54,6 +69,7 @@ interface L2PluginManagementProps {
 }
 
 export function L2PluginManagement({
+  navigationButton,
   basicMode = false,
   snapshot,
   biz,
@@ -63,8 +79,6 @@ export function L2PluginManagement({
   const { t } = useTranslation('pluginManagement')
   const { locale } = useL4Region()
   const [tab, setTab] = useState('installed')
-  const [filter, setFilter] = useState('')
-  const [statusFilter, setStatusFilter] = useState<L2PluginStatusFilter>('all')
   const [batchMode, setBatchMode] = useState(false)
   const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set())
   useEffect(() => {
@@ -105,8 +119,12 @@ export function L2PluginManagement({
     download.settings?.downloadSource ?? null
   )
   const disabled = basicMode || management.requests.has('reload')
+  const checking = management.requests.has('check')
   const browserErrors = new Map(
     management.pluginHost.getFailedEntries().map((item) => [item.pluginName, item.error.message])
+  )
+  const descriptors = new Map(
+    management.pluginHost.getRegisteredBrowserDescriptors().map((item) => [item.pluginName, item])
   )
   const descriptorError = management.pluginHost.getEntryListError()
   const selectedPlugin = snapshot?.plugins.find(
@@ -114,6 +132,12 @@ export function L2PluginManagement({
       management.detailSource &&
       pluginRequestKey(plugin.source) === pluginRequestKey(management.detailSource)
   )
+  const selectedDescriptor = selectedPlugin?.pluginName
+    ? descriptors.get(selectedPlugin.pluginName)
+    : undefined
+  const selectedBrowserError = selectedPlugin?.pluginName
+    ? (browserErrors.get(selectedPlugin.pluginName) ?? null)
+    : null
   const installedDev = useL2PluginDevAvailability(
     biz,
     selectedPlugin?.source.startsWith('npm:')
@@ -182,19 +206,6 @@ export function L2PluginManagement({
     .filter(Boolean)
     .join('\n')
   const detailOpen = Boolean(management.detailSource || catalog.selection)
-  const backButton = useRef<HTMLButtonElement>(null)
-  const returnFocus = useRef<HTMLElement | null>(null)
-  useEffect(() => {
-    if (detailOpen) backButton.current?.focus()
-    else if (returnFocus.current?.isConnected) {
-      returnFocus.current.focus()
-      returnFocus.current = null
-    }
-  }, [detailOpen])
-  const rememberFocus = (): void => {
-    returnFocus.current =
-      document.activeElement instanceof HTMLElement ? document.activeElement : null
-  }
   const closeDetail = (): void => {
     management.closeDetail()
     catalog.closeDetail()
@@ -206,14 +217,12 @@ export function L2PluginManagement({
     return { ...item, version: installed?.updateTag ?? 'latest' }
   }
   const openCatalog = (item: L2PluginCatalogItem): void => {
-    rememberFocus()
     management.closeDetail()
     setCatalogTag('')
     setCatalogVersionExplicit(false)
     catalog.openDetail(catalogTarget(item))
   }
   const openInstalled = (source: string): void => {
-    rememberFocus()
     catalog.closeDetail()
     management.openDetail(source)
   }
@@ -232,16 +241,6 @@ export function L2PluginManagement({
       return next
     })
   }
-  const updateSources = (onlySelected: boolean): string[] =>
-    snapshot?.plugins
-      .filter(
-        (plugin) =>
-          plugin.kind !== 'extension' &&
-          plugin.updateAvailable === true &&
-          !busy(plugin.source) &&
-          (!onlySelected || selected.has(pluginRequestKey(plugin.source)))
-      )
-      .map((plugin) => plugin.source) ?? []
   const operationMessage = (phase?: string): string | null => (phase ? t(`phase_${phase}`) : null)
   const retryPlugin = (plugin: L2PluginManagementItem): void => {
     if (plugin.operation?.phase === 'failed') {
@@ -269,94 +268,113 @@ export function L2PluginManagement({
     direct.setRegistry('')
     direct.setOpen(true)
   }
-  const openDirect = (): void => {
-    setTab('installed')
-    direct.setOpen(true)
-  }
-  return (
-    <div className="flex h-full min-h-0 min-w-0 flex-col">
-      <header className="shrink-0 space-y-3 border-b p-4 sm:px-6">
-        {detailOpen ? (
+  const enabledCount = snapshot?.plugins.filter((plugin) => plugin.status !== 'disabled').length
+  const loadedCount = snapshot?.plugins.filter(
+    (plugin) =>
+      pluginRuntimeStatus(
+        plugin,
+        plugin.pluginName ? browserErrors.get(plugin.pluginName) : null
+      ) === 'ready'
+  ).length
+  // 确认框必须属于当前弹窗，否则同级关闭时会重置设置页的嵌套计数。
+  const confirmation = (
+    <L2PluginManagementDialog
+      confirmation={management.confirmation}
+      onClose={() => management.setConfirmation(null)}
+      onConfirm={(action) => void management.execute(action)}
+    />
+  )
+  const downloadSource = (
+    <Popover>
+      <PopoverTrigger
+        render={
           <Button
-            ref={backButton}
-            size="sm"
             variant="ghost"
-            className="-ml-2"
-            onClick={closeDetail}
-          >
-            <ArrowLeftIcon />
-            {t('backToList')}
-          </Button>
-        ) : null}
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2
-            className={`min-w-0 text-xl font-semibold [overflow-wrap:anywhere] ${detailOpen ? '' : 'sm:hidden'}`}
-          >
-            {detailOpen
-              ? selectedPlugin
-                ? pluginDisplayName(selectedPlugin)
-                : (catalog.selection?.name ?? t('details'))
-              : t('title')}
-          </h2>
+            className="-ml-2 min-w-0 gap-1.5 text-[0.8125rem] text-muted-foreground"
+          />
+        }
+      >
+        <GlobeIcon />
+        <span className="@max-xs/plugins:sr-only">{t('downloadSource')}</span>
+        <span aria-busy={download.loading} className="inline-grid text-left">
+          <span className="invisible col-start-1 row-start-1" aria-hidden="true">
+            {t('download_domestic')}
+          </span>
+          <span className="invisible col-start-1 row-start-1" aria-hidden="true">
+            {t('download_auto')}
+          </span>
+          <span className="col-start-1 row-start-1">
+            {download.settings ? t(`download_${download.settings.downloadSource.mode}`) : '—'}
+          </span>
+        </span>
+        <ChevronDownIcon className="size-4" />
+      </PopoverTrigger>
+      <PopoverContent
+        align="start"
+        side="top"
+        positionerClassName="z-[150]"
+        className="w-80 max-w-[calc(100vw-2rem)]"
+      >
+        <L2PluginDownloadSourceSelector
+          id="plugin-default-download"
+          mode={download.mode}
+          registry={download.registry}
+          savedRegistry={
+            download.settings?.downloadSource.mode === 'custom'
+              ? download.settings.downloadSource.registry
+              : undefined
+          }
+          recommendedRegistry={download.settings?.recommendedRegistry}
+          loading={download.loading}
+          saving={download.saving}
+          error={download.error}
+          onMode={(mode) => {
+            if (mode !== 'default') download.changeMode(mode)
+          }}
+          onRegistry={download.setRegistry}
+          onSave={() => void download.save()}
+          onRetry={() => void download.retry()}
+        />
+      </PopoverContent>
+    </Popover>
+  )
+  return (
+    <div className="@container/plugins flex h-full min-h-0 min-w-0 flex-col overflow-y-auto">
+      <header className="shrink-0 space-y-3 p-4 @3xl/plugins:px-6 @3xl/plugins:pb-5">
+        <div className="flex flex-wrap items-center justify-between gap-2 pr-10 @3xl/plugins:pr-9">
+          <div className="flex items-center gap-2">
+            {navigationButton}
+            <h2 className="flex items-center gap-2 text-lg font-semibold @lg/plugins:text-xl">
+              <BlocksIcon aria-hidden className="hidden size-[1.375rem] md:block" />
+              {t('title')}
+            </h2>
+          </div>
           <div className="flex flex-wrap items-center gap-2">
-            <Popover>
-              <PopoverTrigger render={<Button size="sm" variant="ghost" />}>
-                {t('downloadSource')}：
-                {download.loading && !download.settings ? (
-                  <>
-                    <L4LoadingSpinner aria-hidden="true" />
-                    {t('loading')}
-                  </>
-                ) : (
-                  t(`download_${download.settings?.downloadSource.mode ?? download.mode}`)
-                )}
-                <ChevronDownIcon className="size-4" />
-              </PopoverTrigger>
-              <PopoverContent
-                align="end"
-                positionerClassName="z-[150]"
-                className="w-80 max-w-[calc(100vw-2rem)]"
-              >
-                <L2PluginDownloadSourceSelector
-                  id="plugin-default-download"
-                  mode={download.mode}
-                  registry={download.registry}
-                  savedRegistry={
-                    download.settings?.downloadSource.mode === 'custom'
-                      ? download.settings.downloadSource.registry
-                      : undefined
-                  }
-                  recommendedRegistry={download.settings?.recommendedRegistry}
-                  loading={download.loading}
-                  saving={download.saving}
-                  error={download.error}
-                  onMode={(mode) => {
-                    if (mode !== 'default') download.changeMode(mode)
-                  }}
-                  onRegistry={download.setRegistry}
-                  onSave={() => void download.save()}
-                  onRetry={() => void download.retry()}
-                />
-              </PopoverContent>
-            </Popover>
             <Button
-              size="sm"
               variant="outline"
+              className="@max-lg/plugins:size-8 @max-lg/plugins:p-0"
               disabled={disabled || management.loading}
+              aria-busy={checking}
+              aria-label={t('checkUpdates')}
+              title={t('checkUpdates')}
               onClick={() => void management.refresh()}
             >
-              {management.loading && snapshot ? <L4LoadingSpinner aria-hidden="true" /> : null}
-              {t(management.loading ? 'checkingUpdates' : 'checkUpdates')}
+              {checking ? (
+                <L4LoadingSpinner aria-hidden="true" />
+              ) : (
+                <RefreshCwIcon aria-hidden="true" />
+              )}
+              <span className="@max-lg/plugins:hidden">{t('checkUpdates')}</span>
             </Button>
             <Button
-              size="sm"
               disabled={disabled}
-              onClick={() => {
-                closeDetail()
-                openDirect()
-              }}
+              aria-label={t('directInstall')}
+              title={t('directInstall')}
+              className="@max-[22rem]/plugins:size-8 @max-[22rem]/plugins:p-0"
+              onClick={() => direct.setOpen(true)}
             >
-              {t('directInstall')}
+              <PlusIcon aria-hidden />
+              <span className="@max-[22rem]/plugins:hidden">{t('directInstall')}</span>
             </Button>
             {basicMode || snapshot?.restartRequired ? (
               <Button
@@ -425,137 +443,77 @@ export function L2PluginManagement({
             {management.errors.reload}
           </p>
         ) : null}
+        {management.errors.list ? (
+          <p role="alert" className="text-sm text-destructive [overflow-wrap:anywhere]">
+            {management.errors.list}
+          </p>
+        ) : null}
       </header>
+      <L2PluginDirectInstall
+        open={direct.open}
+        dev={direct.dev}
+        source={direct.source}
+        isNpm={Boolean(direct.spec)}
+        multiple={direct.sources.length > 1}
+        tag={direct.tag}
+        selectedVersion={direct.selectedVersion}
+        onTag={direct.setTag}
+        detail={direct.detail}
+        loading={direct.loading}
+        pending={directPending}
+        disabled={disabled}
+        error={direct.error ?? (directErrors || null)}
+        operationMessage={
+          directPending
+            ? (operationMessage(directPlugin?.operation?.phase) ?? t('submitting'))
+            : null
+        }
+        override={direct.override}
+        registry={direct.registry}
+        onSource={direct.changeSource}
+        onMode={direct.setOverride}
+        onRegistry={direct.setRegistry}
+        onRead={() => void direct.loadDetail()}
+        onVersion={(version) => void direct.loadDetail(version)}
+        onInstall={() =>
+          void direct.install(management.requestInstall, (items) =>
+            management.setConfirmation({ kind: 'batch', input: { action: 'add', items } })
+          )
+        }
+        onClose={() => direct.setOpen(false)}
+      >
+        {direct.open ? confirmation : null}
+      </L2PluginDirectInstall>
       <Tabs
         value={tab}
         onValueChange={(value) => setTab(String(value))}
-        className={`min-h-0 flex-1 gap-0 ${detailOpen ? 'hidden' : ''}`}
+        className="min-h-52 flex-1 gap-0"
       >
-        <div className="shrink-0 border-b px-4 pt-2 sm:px-6">
-          <TabsList variant="line" aria-label={t('title')} className="h-9">
-            <TabsTrigger value="installed" className="px-3">
-              {t('installedTab')}
-              {snapshot ? (
-                <span className="text-xs text-muted-foreground">{snapshot.plugins.length}</span>
-              ) : null}
-            </TabsTrigger>
-            <TabsTrigger value="search" className="px-3">
-              {t('searchPlugins')}
-            </TabsTrigger>
-          </TabsList>
-        </div>
-        <TabsContent
-          value="installed"
-          keepMounted
-          className="flex min-h-0 flex-col overflow-hidden p-4 data-[hidden]:hidden sm:p-6"
-        >
-          <div className="flex min-h-0 flex-1 flex-col gap-4">
-            {direct.open ? (
-              <div className="pi-desk-chat-scrollbar max-h-1/2 shrink-0 overflow-y-auto">
-                <L2PluginDirectInstall
-                  dev={direct.dev}
-                  source={direct.source}
-                  isNpm={Boolean(direct.spec)}
-                  multiple={direct.sources.length > 1}
-                  tag={direct.tag}
-                  selectedVersion={direct.selectedVersion}
-                  onTag={direct.setTag}
-                  detail={direct.detail}
-                  loading={direct.loading}
-                  pending={directPending}
-                  disabled={disabled}
-                  error={direct.error ?? (directErrors || null)}
-                  operationMessage={
-                    directPending
-                      ? (operationMessage(directPlugin?.operation?.phase) ?? t('submitting'))
-                      : null
-                  }
-                  override={direct.override}
-                  registry={direct.registry}
-                  onSource={direct.changeSource}
-                  onMode={direct.setOverride}
-                  onRegistry={direct.setRegistry}
-                  onRead={() => void direct.loadDetail()}
-                  onVersion={(version) => void direct.loadDetail(version)}
-                  onInstall={() =>
-                    void direct.install(management.requestInstall, (items) =>
-                      management.setConfirmation({ kind: 'batch', input: { action: 'add', items } })
-                    )
-                  }
-                  onClose={() => direct.setOpen(false)}
-                />
-              </div>
-            ) : null}
-            <L2PluginInstalledList
-              snapshot={snapshot}
-              loading={management.loading}
-              filter={filter}
-              statusFilter={statusFilter}
-              batchMode={batchMode}
-              selected={selected}
-              onStatusFilter={setStatusFilter}
-              onBatchMode={(value) => {
-                setBatchMode(value)
-                if (!value) setSelected(new Set())
-              }}
-              onSelect={selectSources}
-              onUpdateAll={() =>
-                void management.executeBatch({ action: 'update', sources: updateSources(false) })
-              }
-              onUpdateSelected={() =>
-                void management.executeBatch({ action: 'update', sources: updateSources(true) })
-              }
-              onReloadSelected={() =>
-                void management.executeBatch({
-                  action: 'apply',
-                  sources:
-                    snapshot?.plugins
-                      .filter(
-                        (plugin) =>
-                          selected.has(pluginRequestKey(plugin.source)) && !busy(plugin.source)
-                      )
-                      .map((plugin) => plugin.source) ?? []
-                })
-              }
-              onRemoveSelected={() =>
-                management.setConfirmation({
-                  kind: 'batch',
-                  input: {
-                    action: 'del',
-                    sources:
-                      snapshot?.plugins
-                        .filter(
-                          (plugin) =>
-                            plugin.kind !== 'extension' &&
-                            selected.has(pluginRequestKey(plugin.source)) &&
-                            !busy(plugin.source)
-                        )
-                        .map((plugin) => plugin.source) ?? []
-                  }
-                })
-              }
-              disabled={disabled}
-              requests={management.requests}
-              errors={management.errors}
-              browserErrors={browserErrors}
-              onFilter={setFilter}
-              onDetail={openInstalled}
-              onAction={management.handleControlAction}
-              onRetry={retryPlugin}
-            />
-            {!snapshot?.plugins.length && !direct.open ? (
-              <Button
-                size="sm"
-                variant="outline"
-                className="shrink-0 self-start"
-                disabled={disabled}
-                onClick={openDirect}
-              >
-                {t('directInstall')}
-              </Button>
-            ) : null}
-          </div>
-        </TabsContent>
+        <L2PluginInstalledList
+          tab={tab}
+          descriptors={descriptors}
+          snapshot={snapshot}
+          loading={management.loading}
+          batchMode={batchMode}
+          selected={selected}
+          onBatchMode={(value) => {
+            setBatchMode(value)
+            if (!value) setSelected(new Set())
+          }}
+          onSelect={selectSources}
+          onBatch={(action, sources) => {
+            if (action === 'del')
+              management.setConfirmation({ kind: 'batch', input: { action, sources } })
+            else void management.executeBatch({ action, sources })
+          }}
+          disabled={disabled}
+          requests={management.requests}
+          errors={management.errors}
+          browserErrors={browserErrors}
+          onDetail={openInstalled}
+          onAction={management.handleControlAction}
+          onRetry={retryPlugin}
+        />
         <TabsContent
           value="search"
           keepMounted
@@ -597,276 +555,293 @@ export function L2PluginManagement({
             onUpdate={(source) => void management.execute({ kind: 'update', source })}
             onMore={catalog.loadMore}
             onRetry={catalog.retry}
-            onDirectInstall={openDirect}
           />
         </TabsContent>
       </Tabs>
-      {detailOpen ? (
-        <div className="pi-desk-chat-scrollbar min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
-          {selectedPlugin ? (
-            <div className="min-w-0 space-y-5">
-              <div className="space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-                    <span>
-                      {t(
-                        selectedPlugin.status === 'failed'
-                          ? 'abnormal'
-                          : selectedPlugin.status === 'disabled'
-                            ? 'disabled'
-                            : selectedPlugin.status === 'ready'
-                              ? 'loaded'
-                              : 'notLoaded'
-                      )}
-                    </span>
-                    {selectedPlugin.version ? (
-                      <span className="tabular-nums">v{selectedPlugin.version}</span>
-                    ) : null}
-                    {selectedPlugin.updateAvailable ? (
-                      <span className="rounded-md bg-status-success/10 px-2 py-0.5 text-xs font-medium text-status-success">
-                        {selectedPlugin.availableVersion
-                          ? t('newVersion', { version: selectedPlugin.availableVersion })
-                          : t('updateAvailable')}
-                      </span>
-                    ) : null}
-                  </div>
-                  <L2PluginManagementControls
-                    plugin={selectedPlugin}
-                    displayName={pluginDisplayName(selectedPlugin)}
-                    disabled={disabled}
-                    pending={busy(selectedPlugin.source)}
-                    onAction={(action) => management.handleControlAction(selectedPlugin, action)}
-                  />
-                </div>
-                {selectedPlugin.description ? (
-                  <p className="text-sm text-muted-foreground">
-                    {selectL4LocalizedText(selectedPlugin.description, locale)}
-                  </p>
-                ) : null}
-                <L2PluginManagementFeedback
-                  plugin={selectedPlugin}
-                  onRetry={() => retryPlugin(selectedPlugin)}
-                  requestError={management.errors[pluginRequestKey(selectedPlugin.source)]}
-                  browserError={
-                    selectedPlugin.pluginName
-                      ? (browserErrors.get(selectedPlugin.pluginName) ?? null)
-                      : null
-                  }
-                />
-              </div>
-              <dl className="grid min-w-0 gap-3 border-y py-4 text-sm">
-                <div>
-                  <dt className="text-xs text-muted-foreground">{t('source')}</dt>
-                  <dd className="mt-1 font-mono [overflow-wrap:anywhere]">
-                    {selectedPlugin.source}
-                  </dd>
-                </div>
-                {selectedPlugin.version ? (
-                  <div>
-                    <dt className="text-xs text-muted-foreground">{t('installedVersion')}</dt>
-                    <dd className="mt-1 tabular-nums">v{selectedPlugin.version}</dd>
-                  </div>
-                ) : null}
-              </dl>
-              {selectedPlugin.source.startsWith('npm:') ? (
-                <section className="space-y-3">
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div className="min-w-0 space-y-2">
-                      <p className="text-sm font-medium">{t('installChannel')}</p>
-                      <L2PluginManagementChannel
-                        value={selectedPlugin.updateTag ?? 'latest'}
-                        label={t('installChannel')}
-                        dev={installedDev}
-                        disabled={disabled || busy(selectedPlugin.source)}
-                        onChange={(tag) =>
-                          void management.executeBatch({
-                            action: 'tag',
-                            sources: [selectedPlugin.source],
-                            tag
-                          })
-                        }
-                      />
+      <footer className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 border-t px-4 py-1.5 @3xl/plugins:px-6">
+        {downloadSource}
+        {snapshot ? (
+          <div className="flex gap-2 text-xs text-muted-foreground tabular-nums">
+            <span>
+              {t('enabled')} <b className="font-medium text-foreground">{enabledCount}</b>
+            </span>
+            <span aria-hidden>·</span>
+            <span>
+              {t('loaded')} <b className="font-medium text-foreground">{loadedCount}</b>
+            </span>
+          </div>
+        ) : null}
+      </footer>
+      <L4AppDialogRoot
+        open={detailOpen}
+        onOpenChange={(open) => {
+          if (!open) closeDetail()
+        }}
+      >
+        <L4AppDialogContent finalFocus className="z-[130] max-w-2xl" backdropClassName="z-[120]">
+          <L4AppDialogHeader className="p-5 pr-12 pb-3">
+            <L4AppDialogTitle>{t('pluginDetails')}</L4AppDialogTitle>
+          </L4AppDialogHeader>
+          <L4AppDialogBody>
+            <div className="min-w-0 px-5 pb-5">
+              {selectedPlugin ? (
+                <div className="min-w-0 space-y-5">
+                  <div className="space-y-3">
+                    <div className="flex items-start gap-3">
+                      <L2PluginTile plugin={selectedPlugin} descriptor={selectedDescriptor} />
+                      <div className="min-w-0 space-y-1 [overflow-wrap:anywhere]">
+                        <h3 className="text-base font-semibold">
+                          {pluginDisplayName(selectedPlugin)}
+                        </h3>
+                        {selectedPlugin.description ? (
+                          <p className="text-muted-foreground">
+                            {selectL4LocalizedText(selectedPlugin.description, locale)}
+                          </p>
+                        ) : null}
+                      </div>
                     </div>
-                    {selectedPlugin.version ? (
+                    <L2PluginManagementFeedback
+                      plugin={selectedPlugin}
+                      onRetry={() => retryPlugin(selectedPlugin)}
+                      requestError={management.errors[pluginRequestKey(selectedPlugin.source)]}
+                      browserError={selectedBrowserError}
+                    />
+                  </div>
+                  <dl className="grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] items-baseline gap-x-4 gap-y-2 border-y py-4 text-sm [overflow-wrap:anywhere] [&_dt]:text-muted-foreground">
+                    <dt>{t('runtimeStatus')}</dt>
+                    <dd>
+                      <L2PluginStatus
+                        status={pluginRuntimeStatus(selectedPlugin, selectedBrowserError)}
+                      />
+                    </dd>
+                    {selectedPlugin.version || selectedPlugin.updateAvailable ? (
+                      <>
+                        <dt>{t('installedVersion')}</dt>
+                        <dd className="flex flex-wrap gap-x-3 tabular-nums">
+                          {selectedPlugin.version ? `v${selectedPlugin.version}` : t('unknown')}
+                          {selectedPlugin.updateAvailable ? (
+                            <span className="text-blue-700 dark:text-blue-300">
+                              {selectedPlugin.availableVersion
+                                ? t('newVersion', { version: selectedPlugin.availableVersion })
+                                : t('updateAvailable')}
+                            </span>
+                          ) : null}
+                        </dd>
+                      </>
+                    ) : null}
+                    <dt>{t('sourceType')}</dt>
+                    <dd>
+                      {t(pluginSourceLabel(selectedPlugin))}
+                      {selectedPlugin.updateTag ? ` · ${selectedPlugin.updateTag}` : null}
+                    </dd>
+                    <dt>{t('source')}</dt>
+                    <dd className="flex min-w-0 items-center gap-1">
+                      <span className="min-w-0 flex-1 font-mono select-all">
+                        {selectedPlugin.source}
+                      </span>
+                      <CopyTextButton
+                        key={selectedPlugin.source}
+                        text={selectedPlugin.source}
+                        label={t('copyNamed', { name: t('source') })}
+                      />
+                    </dd>
+                  </dl>
+                  {selectedPlugin.source.startsWith('npm:') ? (
+                    <section className="space-y-3">
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div className="min-w-0 space-y-2">
+                          <p className="text-sm font-medium">{t('installChannel')}</p>
+                          <L2PluginManagementChannel
+                            value={selectedPlugin.updateTag ?? 'latest'}
+                            label={t('installChannel')}
+                            dev={installedDev}
+                            disabled={disabled || busy(selectedPlugin.source)}
+                            onChange={(tag) =>
+                              void management.executeBatch({
+                                action: 'tag',
+                                sources: [selectedPlugin.source],
+                                tag
+                              })
+                            }
+                          />
+                        </div>
+                        {selectedPlugin.version ? (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={disabled || busy(selectedPlugin.source)}
+                            onClick={reinstall}
+                          >
+                            {t('reinstallVersion', { version: selectedPlugin.version })}
+                          </Button>
+                        ) : null}
+                      </div>
+                      <p className="text-xs text-muted-foreground">{t('channelHelp')}</p>
+                    </section>
+                  ) : null}
+                  {management.detail?.readme ? (
+                    <L2PluginReadme key={selectedPlugin.source} readme={management.detail.readme} />
+                  ) : null}
+                  <Collapsible className="border-t pt-2">
+                    <CollapsibleTrigger className="group flex min-h-9 w-full items-center justify-between text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                      {t('capabilityDetails')}
+                      <ChevronDownIcon className="size-4 transition-transform group-aria-expanded:rotate-180" />
+                    </CollapsibleTrigger>
+                    <CollapsibleContent keepMounted className="hidden data-open:block">
+                      <L2PluginCapabilityDetails
+                        plugin={selectedPlugin}
+                        detail={management.detail}
+                        detailLoading={management.detailLoading}
+                        detailError={management.detailError}
+                        browserContributions={selectedDescriptor?.contributions ?? []}
+                      />
+                    </CollapsibleContent>
+                  </Collapsible>
+                  {management.detailError ? (
+                    <Collapsible className="space-y-2 text-sm">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p role="alert" className="text-destructive">
+                          {t('detailFailed')}
+                        </p>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={busy(selectedPlugin.source)}
+                          onClick={() => void management.loadDetail(selectedPlugin.source)}
+                        >
+                          {t('retry')}
+                        </Button>
+                      </div>
+                      <CollapsibleTrigger className="group flex min-h-8 items-center gap-2 text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                        {t('errorDetails')}
+                        <ChevronDownIcon className="size-4 transition-transform group-aria-expanded:rotate-180" />
+                      </CollapsibleTrigger>
+                      <CollapsibleContent>
+                        <pre className="max-h-40 overflow-y-auto rounded-lg bg-muted p-3 font-mono text-xs whitespace-pre-wrap [overflow-wrap:anywhere]">
+                          {management.detailError}
+                        </pre>
+                      </CollapsibleContent>
+                    </Collapsible>
+                  ) : null}
+                </div>
+              ) : catalog.selection ? (
+                <>
+                  <h3 className="mb-4 text-base font-semibold [overflow-wrap:anywhere]">
+                    {catalog.selection.name}
+                  </h3>
+                  {catalog.detailLoading && !catalog.detail ? (
+                    <L4LoadingState>{t('loadingPackage')}</L4LoadingState>
+                  ) : null}
+                  {catalog.detailError ? (
+                    <div role="alert" className="mb-3 space-y-2 text-sm">
+                      <p className="text-destructive [overflow-wrap:anywhere]">
+                        {catalog.detailError}
+                      </p>
                       <Button
                         size="sm"
                         variant="outline"
-                        disabled={disabled || busy(selectedPlugin.source)}
-                        onClick={reinstall}
+                        onClick={() => void catalog.loadDetail(catalog.selection!)}
                       >
-                        {t('reinstallVersion', { version: selectedPlugin.version })}
+                        {t('retry')}
                       </Button>
-                    ) : null}
-                  </div>
-                  <p className="text-xs text-muted-foreground">{t('channelHelp')}</p>
-                </section>
-              ) : null}
-              {management.detailLoading ? (
-                <L4LoadingState compact className="justify-start">
-                  {t('loadingPackage')}
-                </L4LoadingState>
-              ) : null}
-              {management.detail?.readme ? (
-                <L2PluginReadme key={selectedPlugin.source} readme={management.detail.readme} />
-              ) : null}
-              <Collapsible className="border-t pt-2">
-                <CollapsibleTrigger className="group flex min-h-9 w-full items-center justify-between text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                  {t('capabilityDetails')}
-                  <ChevronDownIcon className="size-4 transition-transform group-aria-expanded:rotate-180" />
-                </CollapsibleTrigger>
-                <CollapsibleContent keepMounted className="hidden data-open:block">
-                  <L2PluginCapabilityDetails
-                    plugin={selectedPlugin}
-                    detail={management.detail}
-                    detailLoading={management.detailLoading}
-                    detailError={management.detailError}
-                    browserContributions={
-                      selectedPlugin.pluginName
-                        ? (management.pluginHost
-                            .getRegisteredBrowserDescriptors()
-                            .find(
-                              (descriptor) => descriptor.pluginName === selectedPlugin.pluginName
-                            )?.contributions ?? [])
-                        : []
-                    }
-                  />
-                </CollapsibleContent>
-              </Collapsible>
-              {management.detailError ? (
-                <Collapsible className="space-y-2 text-sm">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <p role="alert" className="text-destructive">
-                      {t('detailFailed')}
-                    </p>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={busy(selectedPlugin.source)}
-                      onClick={() => void management.loadDetail(selectedPlugin.source)}
-                    >
-                      {t('retry')}
-                    </Button>
-                  </div>
-                  <CollapsibleTrigger className="group flex min-h-8 items-center gap-2 text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                    {t('errorDetails')}
-                    <ChevronDownIcon className="size-4 transition-transform group-aria-expanded:rotate-180" />
-                  </CollapsibleTrigger>
-                  <CollapsibleContent>
-                    <pre className="max-h-40 overflow-y-auto rounded-lg bg-muted p-3 font-mono text-xs whitespace-pre-wrap [overflow-wrap:anywhere]">
-                      {management.detailError}
-                    </pre>
-                  </CollapsibleContent>
-                </Collapsible>
-              ) : null}
+                    </div>
+                  ) : null}
+                  {catalog.detail ? (
+                    <L2PluginCatalogDetailView
+                      dev={catalog.dev}
+                      detail={catalog.detail}
+                      disabled={disabled || Boolean(catalog.detailError)}
+                      pending={catalogPending || catalog.detailLoading}
+                      installed={Boolean(
+                        catalogPlugin &&
+                        !(
+                          catalogPlugin.operation?.action === 'add' &&
+                          catalogPlugin.operation.phase === 'failed'
+                        )
+                      )}
+                      installedVersion={catalogPlugin?.version ?? null}
+                      updateAvailable={Boolean(catalogPlugin?.updateAvailable)}
+                      error={
+                        catalog.installErrors[catalog.detail.name] ??
+                        management.errors[catalogKey] ??
+                        (catalogPlugin?.operation?.phase === 'failed'
+                          ? catalogPlugin.operation.message
+                          : null)
+                      }
+                      operationMessage={
+                        catalog.detailLoading
+                          ? t('loadingPackage')
+                          : operationMessage(catalogPlugin?.operation?.phase)
+                      }
+                      channel={catalogTag}
+                      onChannel={(tag) => {
+                        if (tag === 'dev' && !catalog.dev.version) return
+                        setCatalogTag(tag)
+                        setCatalogVersionExplicit(false)
+                        void catalog.loadDetail(
+                          catalog.selection!,
+                          tag || catalogPlugin?.updateTag || 'latest'
+                        )
+                      }}
+                      downloadMode={catalog.downloadMode}
+                      downloadRegistry={catalog.downloadRegistry}
+                      onDownloadMode={(mode) => {
+                        setCatalogTag('')
+                        catalog.setDownloadMode(mode)
+                      }}
+                      onDownloadRegistry={(registry) => {
+                        setCatalogTag('')
+                        catalog.setDownloadRegistry(registry)
+                      }}
+                      onVersion={(version) => {
+                        setCatalogVersionExplicit(true)
+                        void catalog.loadDetail(catalog.selection!, version)
+                      }}
+                      onInstall={() => {
+                        if (catalogTag === 'dev' && !catalog.dev.version) return
+                        catalog.installDetail((input, detail) =>
+                          management.requestInstall(
+                            {
+                              ...input,
+                              source:
+                                catalogVersionExplicit ||
+                                catalogPlugin?.version === detail.version ||
+                                catalog.downloadMode !== 'default'
+                                  ? input.source
+                                  : `npm:${detail.name}`,
+                              ...(catalogTag ? { tag: catalogTag } : {})
+                            },
+                            detail
+                          )
+                        )
+                      }}
+                      onUpdate={() => {
+                        if (catalogPlugin)
+                          void management.execute({ kind: 'update', source: catalogPlugin.source })
+                      }}
+                    />
+                  ) : null}
+                </>
+              ) : (
+                <p className="text-sm text-muted-foreground">{t('pluginRemoved')}</p>
+              )}
             </div>
-          ) : catalog.selection ? (
-            <>
-              {catalog.detailLoading ? (
-                <L4LoadingState
-                  compact={Boolean(catalog.detail)}
-                  className={catalog.detail ? 'mb-3 justify-start' : undefined}
-                >
-                  {t('loadingPackage')}
-                </L4LoadingState>
-              ) : null}
-              {catalog.detailError ? (
-                <div role="alert" className="mb-3 space-y-2 text-sm">
-                  <p className="text-destructive [overflow-wrap:anywhere]">{catalog.detailError}</p>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => void catalog.loadDetail(catalog.selection!)}
-                  >
-                    {t('retry')}
-                  </Button>
-                </div>
-              ) : null}
-              {catalog.detail ? (
-                <L2PluginCatalogDetailView
-                  dev={catalog.dev}
-                  detail={catalog.detail}
-                  disabled={disabled || Boolean(catalog.detailError)}
-                  pending={catalogPending || catalog.detailLoading}
-                  installed={Boolean(
-                    catalogPlugin &&
-                    !(
-                      catalogPlugin.operation?.action === 'add' &&
-                      catalogPlugin.operation.phase === 'failed'
-                    )
-                  )}
-                  installedVersion={catalogPlugin?.version ?? null}
-                  updateAvailable={Boolean(catalogPlugin?.updateAvailable)}
-                  error={
-                    catalog.installErrors[catalog.detail.name] ??
-                    management.errors[catalogKey] ??
-                    (catalogPlugin?.operation?.phase === 'failed'
-                      ? catalogPlugin.operation.message
-                      : null)
-                  }
-                  operationMessage={
-                    catalog.detailLoading
-                      ? t('loadingPackage')
-                      : operationMessage(catalogPlugin?.operation?.phase)
-                  }
-                  channel={catalogTag}
-                  onChannel={(tag) => {
-                    if (tag === 'dev' && !catalog.dev.version) return
-                    setCatalogTag(tag)
-                    setCatalogVersionExplicit(false)
-                    void catalog.loadDetail(
-                      catalog.selection!,
-                      tag || catalogPlugin?.updateTag || 'latest'
-                    )
-                  }}
-                  downloadMode={catalog.downloadMode}
-                  downloadRegistry={catalog.downloadRegistry}
-                  onDownloadMode={(mode) => {
-                    setCatalogTag('')
-                    catalog.setDownloadMode(mode)
-                  }}
-                  onDownloadRegistry={(registry) => {
-                    setCatalogTag('')
-                    catalog.setDownloadRegistry(registry)
-                  }}
-                  onVersion={(version) => {
-                    setCatalogVersionExplicit(true)
-                    void catalog.loadDetail(catalog.selection!, version)
-                  }}
-                  onInstall={() => {
-                    if (catalogTag === 'dev' && !catalog.dev.version) return
-                    catalog.installDetail((input, detail) =>
-                      management.requestInstall(
-                        {
-                          ...input,
-                          source:
-                            catalogVersionExplicit ||
-                            catalogPlugin?.version === detail.version ||
-                            catalog.downloadMode !== 'default'
-                              ? input.source
-                              : `npm:${detail.name}`,
-                          ...(catalogTag ? { tag: catalogTag } : {})
-                        },
-                        detail
-                      )
-                    )
-                  }}
-                  onUpdate={() => {
-                    if (catalogPlugin)
-                      void management.execute({ kind: 'update', source: catalogPlugin.source })
-                  }}
-                />
-              ) : null}
-            </>
-          ) : (
-            <p className="text-sm text-muted-foreground">{t('pluginRemoved')}</p>
-          )}
-        </div>
-      ) : null}
-      <L2PluginManagementDialog
-        confirmation={management.confirmation}
-        onClose={() => management.setConfirmation(null)}
-        onConfirm={(action) => void management.execute(action)}
-      />
+          </L4AppDialogBody>
+          {selectedPlugin ? (
+            <L4AppDialogFooter>
+              <L2PluginManagementControls
+                plugin={selectedPlugin}
+                displayName={pluginDisplayName(selectedPlugin)}
+                disabled={disabled}
+                pending={busy(selectedPlugin.source)}
+                onAction={(action) => management.handleControlAction(selectedPlugin, action)}
+              />
+            </L4AppDialogFooter>
+          ) : null}
+        </L4AppDialogContent>
+        {detailOpen ? confirmation : null}
+      </L4AppDialogRoot>
+      {!direct.open && !detailOpen ? confirmation : null}
     </div>
   )
 }

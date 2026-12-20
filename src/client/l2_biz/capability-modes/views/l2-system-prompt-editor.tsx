@@ -136,7 +136,9 @@ export function L2SystemPromptEditor({
           {t('originalPrompt')}{' '}
           <span className="ml-2 text-xs font-normal text-muted-foreground">{t('readOnly')}</span>
         </summary>
-        <div className="max-h-72 overflow-y-auto border-t p-3">{displayStatus(base, true)}</div>
+        <div className="h-[min(18rem,40dvh)] overflow-y-auto border-t p-3">
+          {displayStatus(base, true)}
+        </div>
       </details>
       <section aria-label={heading} className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -179,23 +181,28 @@ export function L2SystemPromptEditor({
               )}
             </div>
           </div>
-        ) : content === null ? (
-          <L4LoadingState className="min-h-72">{t('promptLoading')}</L4LoadingState>
         ) : (
           <>
             <Textarea
               aria-label={global ? t('globalPrompt') : t('modePrompt')}
-              placeholder={t('promptPlaceholder')}
+              placeholder={content === null ? '' : t('promptPlaceholder')}
               className="min-h-72 resize-y font-mono text-sm leading-relaxed"
-              value={content}
+              value={content ?? ''}
+              aria-busy={content === null}
               readOnly={!editable}
-              disabled={disabled}
+              disabled={disabled || content === null}
               spellCheck={false}
               onChange={(event) => onChange(event.target.value)}
             />
             <div className="flex flex-wrap justify-between gap-2 text-xs text-muted-foreground">
               <span>{editable ? 'Markdown' : t('readOnlyGlobal')}</span>
-              <span>{t('characterCount', { count: content.length })}</span>
+              {content === null ? (
+                <span role="status" className="pi-desk-wait">
+                  {t('promptLoading')}
+                </span>
+              ) : (
+                <span>{t('characterCount', { count: content.length })}</span>
+              )}
             </div>
           </>
         )}

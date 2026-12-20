@@ -137,12 +137,14 @@ function RemoteDebugApplication({
               size="sm"
               variant="ghost"
               disabled={catalog.loading}
+              aria-label="刷新"
+              aria-busy={catalog.loading}
+              style={{ minWidth: '3rem' }}
               onClick={() => {
                 void catalog.refresh()
               }}
             >
-              {catalog.loading ? <PluginSpinner /> : null}
-              {catalog.loading ? '同步中…' : '刷新'}
+              {catalog.loading ? <PluginSpinner /> : '刷新'}
             </PluginButton>
           </div>
         </div>

@@ -31,11 +31,26 @@ function ModelSettingsPlaceholder({
 }): React.JSX.Element {
   const { t } = useTranslation('settings')
   return (
-    <div className="flex min-h-72 flex-col items-center justify-center gap-3 p-5 text-sm text-muted-foreground">
+    <div
+      className="@container flex h-full flex-col items-center justify-center gap-3 bg-card text-sm text-muted-foreground"
+      aria-busy={loading}
+    >
       {loading ? (
-        <span className="flex items-center gap-2">
-          <L4LoadingSpinner className="size-4" /> {t('loadingModels')}
-        </span>
+        <div className="flex size-full">
+          <div
+            aria-hidden="true"
+            className="hidden w-60 shrink-0 space-y-4 border-r bg-sidebar p-4 @3xl:block"
+          >
+            <div className="h-8 rounded-lg border" />
+            <div className="h-4 w-1/2 rounded bg-muted" />
+          </div>
+          <span
+            className="pi-desk-wait flex flex-1 items-center justify-center gap-2"
+            role="status"
+          >
+            <L4LoadingSpinner aria-hidden="true" className="size-4" /> {t('loadingModels')}
+          </span>
+        </div>
       ) : (
         <>
           <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-destructive">
@@ -136,10 +151,11 @@ export function L2ModelSettingsView({
                 : t('catalogUnavailable')
             }
             onClick={refreshCatalog}
+            aria-busy={refreshing}
             disabled={refreshing}
           >
             {refreshing ? <L4LoadingSpinner /> : <RefreshCwIcon />}
-            {refreshing ? t('refreshingCatalog') : t('refreshCatalog')}
+            {t('refreshCatalog')}
           </Button>
         </div>
         <Popover open={toolsOpen} onOpenChange={setToolsOpen}>
@@ -259,7 +275,7 @@ export function L2ModelSettingsView({
               disabled={saving || !formDirty || formInvalid || serviceDirty}
             >
               {saving ? <L4LoadingSpinner /> : <SaveIcon />}
-              {saving ? t('savingModels') : t('saveModels')}
+              {t('saveModels')}
             </Button>
           </div>
         </footer>

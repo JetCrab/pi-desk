@@ -126,6 +126,53 @@ async function clickAndMeasure(client, label, expectedText) {
   return (await evaluate(client, `performance.now()`)) - startedAt
 }
 
+async function verifyChatFind(client) {
+  const key = async (key, code, virtualKey, modifiers = 0) => {
+    for (const type of ['rawKeyDown', 'keyUp']) {
+      await client.send('Input.dispatchKeyEvent', {
+        type,
+        key,
+        code,
+        windowsVirtualKeyCode: virtualKey,
+        modifiers
+      })
+    }
+  }
+  await evaluate(client, `document.querySelector('[data-pane="chat"] textarea').focus()`)
+  await key('f', 'KeyF', 70, 2)
+  await waitFor(
+    client,
+    `document.activeElement.matches('input[aria-label="查找对话"]')`,
+    'Ctrl+F 聚焦对话查找'
+  )
+  await client.send('Input.insertText', { text: '长会话 3 回答' })
+  const visible = `(() => {
+    const root = document.querySelector('[role="log"]')
+    const viewport = root.getBoundingClientRect()
+    return [...CSS.highlights].some(([name, ranges]) => [...ranges].some(range => {
+      const rect = range.getBoundingClientRect()
+      const background = getComputedStyle(range.startContainer.parentElement, '::highlight(' + name + ')').backgroundColor
+      return range.toString() === '长会话 3 回答' && rect.top >= viewport.top && rect.bottom <= viewport.bottom && background !== 'rgba(0, 0, 0, 0)'
+    }))
+  })()`
+  await waitFor(client, visible, '定位至未挂载的历史回答并高亮原句')
+  const mounted = await evaluate(client, `document.querySelectorAll('[data-chat-turn]').length`)
+  assert.ok(mounted <= 30, `查找不应挂载中间历史：${mounted}`)
+  await key('Escape', 'Escape', 27)
+  await waitFor(
+    client,
+    `!document.querySelector('[role="search"] input[aria-label="查找对话"]') && document.activeElement.matches('textarea')`,
+    '关闭查找后恢复输入焦点'
+  )
+  assert.equal(await evaluate(client, `document.body.innerText.includes('长会话 3 回答')`), true)
+  await clickAriaLabel(client, '回到原处')
+  await waitFor(
+    client,
+    `document.body.innerText.includes('长会话 1199 用户')`,
+    '查找后恢复原消息窗口'
+  )
+}
+
 async function main() {
   let client
   let success = false
@@ -191,6 +238,25 @@ async function main() {
         return Math.abs(user.getBoundingClientRect().top - scroll.getBoundingClientRect().top - 12) <= 2;
       })()`,
       '最新用户消息首次定位'
+    )
+
+    await verifyChatFind(client)
+    const offsets = await evaluate(
+      client,
+      `(async () => {
+      const samples = []
+      for (let i = 0; i < 12; i++) {
+        await new Promise(requestAnimationFrame)
+        const user = [...document.querySelectorAll('[data-chat-user-message]')].at(-1)
+        const log = document.querySelector('[role="log"]')
+        samples.push(user.getBoundingClientRect().top - log.getBoundingClientRect().top)
+      }
+      return samples
+    })()`
+    )
+    assert.ok(
+      offsets.every((offset) => Math.abs(offset - 12) <= 2),
+      `查找返回后阅读位置不稳：${offsets}`
     )
 
     const scrollReady = await evaluate(

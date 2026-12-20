@@ -20,6 +20,7 @@ export interface L3ConversationProgressiveWindowState extends L3ConversationTurn
   visibleTurns: readonly L3ConversationTurn[]
   containsTail: boolean
   revealTurn: (turnIndex: number) => void
+  jumpToTurn: (turnIndex: number) => void
   resetToTail: () => void
 }
 
@@ -279,6 +280,23 @@ export function L3ConversationProgressiveWindow({
     [commitRange, effectiveRange, turns]
   )
 
+  // 查找可能跨越上千轮，直接替换窗口，不像相邻导航那样保留中间所有轮次。
+  const jumpToTurn = useCallback(
+    (turnIndex: number): void => {
+      if (!turns[turnIndex]) return
+      if (turnIndex >= effectiveRange.startIndex && turnIndex < effectiveRange.endIndex) return
+      const endIndex = Math.min(
+        turnIndex + 1 + L3_CONVERSATION_ANCHOR_FORWARD_TURNS,
+        selectForwardEnd(turns, turnIndex)
+      )
+      commitRange({
+        startIndex: Math.min(turnIndex, selectBackwardStart(turns, endIndex)),
+        endIndex
+      })
+    },
+    [commitRange, effectiveRange, turns]
+  )
+
   const resetToTail = useCallback((): void => {
     commitRange(selectL3ConversationTailRange(turns))
   }, [commitRange, turns])
@@ -367,9 +385,10 @@ export function L3ConversationProgressiveWindow({
       visibleTurns,
       containsTail: effectiveRange.endIndex >= turns.length,
       revealTurn,
+      jumpToTurn,
       resetToTail
     }),
-    [effectiveRange, resetToTail, revealTurn, turns.length, visibleTurns]
+    [effectiveRange, jumpToTurn, resetToTail, revealTurn, turns.length, visibleTurns]
   )
 
   return <>{children(state)}</>

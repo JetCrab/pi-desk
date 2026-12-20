@@ -61,6 +61,7 @@ export function L2SkillsEditorView(props: EditorViewProps): React.JSX.Element {
   const { document, skill, dirty, loading, saving, opening } = props
   const { t } = useTranslation('skills')
   const { locale } = useL4Region()
+  if (!document && loading) return <div aria-busy="true" className="h-full" />
   if (!document)
     return (
       <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center">
@@ -74,7 +75,7 @@ export function L2SkillsEditorView(props: EditorViewProps): React.JSX.Element {
   const file = document.file
   const readOnly = file?.kind === 'text' ? file.readOnlyReason : null
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <div className="flex h-full min-h-0 flex-col" aria-busy={opening || saving}>
       <div className="flex min-h-14 shrink-0 flex-wrap items-center gap-2 border-b px-4 py-2">
         <div className="min-w-0 flex-1">
           <p className="truncate text-xs text-muted-foreground" title={skill?.description}>
@@ -103,24 +104,14 @@ export function L2SkillsEditorView(props: EditorViewProps): React.JSX.Element {
             }
             className="hidden shrink-0 items-center gap-1 text-xs text-muted-foreground sm:flex"
           >
-            {saving || opening ? (
-              <L4LoadingSpinner className="size-3.5" />
-            ) : dirty ? (
+            {dirty ? (
               <span className="size-1.5 rounded-full bg-status-warning" />
             ) : readOnly ? (
               <LockKeyholeIcon className="size-3.5" />
             ) : (
               <CheckIcon className="size-3.5" />
             )}
-            {saving
-              ? t('saving')
-              : opening
-                ? t('switchingFile')
-                : dirty
-                  ? t('unsaved')
-                  : readOnly
-                    ? t('readOnly')
-                    : t('saved')}
+            {dirty ? t('unsaved') : readOnly ? t('readOnly') : t('saved')}
           </span>
         )}
         {dirty && (
@@ -170,7 +161,7 @@ export function L2SkillsEditorView(props: EditorViewProps): React.JSX.Element {
         {loading && !file ? (
           <div
             role="status"
-            className="flex h-full items-center justify-center gap-2 text-sm text-muted-foreground"
+            className="pi-desk-wait flex h-full items-center justify-center gap-2 text-sm text-muted-foreground"
           >
             <L4LoadingSpinner className="size-4" />
             {t('loadingFile')}

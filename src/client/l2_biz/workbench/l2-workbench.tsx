@@ -109,7 +109,6 @@ import {
   saveL2WorkbenchLayout,
   type L2WorkbenchLayoutState
 } from './l2-workbench-layout'
-import { L2WorkbenchEmptyState } from './l2-workbench-empty-state'
 import { L2WorkSessionColumns } from './l2-work-session-columns'
 import {
   pinL2CreatedWorkSession,
@@ -2037,12 +2036,6 @@ export function L2Workbench({
           onUnpinWorkSession={togglePinnedWorkSession}
           onToggleSidebar={toggleSidebar}
         />
-        {loadPhase === 'initial' ? (
-          <L2WorkbenchEmptyState
-            variant="loading"
-            className="absolute inset-0 z-20 bg-background"
-          />
-        ) : null}
       </div>
     </div>
   )

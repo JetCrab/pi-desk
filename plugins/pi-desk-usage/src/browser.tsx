@@ -55,7 +55,7 @@ const USAGE_STYLES = `
 .usage-toolbar{flex:0 0 auto;justify-content:space-between;align-items:flex-start;flex-wrap:wrap}.usage-toolbar-actions{width:100%;justify-content:space-between;flex-wrap:wrap;gap:.75rem}.usage-month-controls{display:flex;align-items:center;gap:.25rem}.usage-range-group{flex-wrap:wrap}
 .usage-body{min-height:0;flex:1}.usage-body-viewport{display:grid;min-height:0;align-content:start;gap:1.5rem;padding-right:0}.usage-summary{display:grid;gap:.42rem}.usage-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.45rem}.usage-kpi{display:grid;min-width:0;gap:.25rem;padding:.75rem;border-right:1px solid var(--border)}.usage-kpi:last-child{border-right:0}.usage-kpi-value{font-size:1.25rem;font-weight:600;line-height:1.4;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.usage-kpi-label{font-size:.75rem;color:var(--pi-desk-plugin-muted-foreground,var(--muted-foreground))}.usage-secondary-strip{display:flex;gap:.8rem;align-items:center;flex-wrap:wrap;padding:0 .18rem;font-size:.75rem;color:var(--pi-desk-plugin-muted-foreground,var(--muted-foreground))}.usage-secondary-strip strong{color:var(--pi-desk-plugin-foreground,var(--foreground));font-weight:690}
 .usage-panel{display:grid;min-width:0;gap:1rem;padding:1rem 0;border-top:1px solid var(--border);background:transparent}.usage-chart-panel{padding-bottom:0}.usage-calendar-panel{gap:.5rem}.usage-section-head{justify-content:space-between;align-items:flex-start}.usage-section-copy{display:grid;min-width:0;gap:.08rem}.usage-section-title{font-size:.875rem;font-weight:600}.usage-filter-state{justify-content:flex-end;flex-wrap:wrap}.usage-calendar-metrics{display:flex;flex-wrap:wrap;gap:.25rem}.usage-calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:.3rem}.usage-calendar-weekday{padding:0 .2rem .1rem;color:var(--pi-desk-plugin-muted-foreground,var(--muted-foreground));font-size:.75rem;font-weight:500;text-align:center}.usage-calendar-empty{min-height:3.7rem}.usage-calendar-day{display:grid;align-content:space-between;min-width:0;min-height:3.7rem;gap:.3rem;border:1px solid var(--pi-desk-plugin-border,var(--border));border-radius:.42rem;background:color-mix(in srgb,var(--pi-desk-plugin-background,var(--background)) 76%,transparent);padding:.42rem;color:inherit;text-align:left;cursor:pointer;transition:background .12s,border-color .12s}.usage-calendar-day:hover:not(:disabled){border-color:var(--pi-desk-plugin-primary,var(--primary))}.usage-calendar-day[data-level="1"]{background:color-mix(in srgb,var(--pi-desk-plugin-primary,var(--primary)) 5%,var(--pi-desk-plugin-background,var(--background)))}.usage-calendar-day[data-level="2"]{background:color-mix(in srgb,var(--pi-desk-plugin-primary,var(--primary)) 10%,var(--pi-desk-plugin-background,var(--background)))}.usage-calendar-day[data-level="3"]{background:color-mix(in srgb,var(--pi-desk-plugin-primary,var(--primary)) 16%,var(--pi-desk-plugin-background,var(--background)))}.usage-calendar-day[data-level="4"]{background:color-mix(in srgb,var(--pi-desk-plugin-primary,var(--primary)) 23%,var(--pi-desk-plugin-background,var(--background)))}.usage-calendar-day[data-level="5"]{background:color-mix(in srgb,var(--pi-desk-plugin-primary,var(--primary)) 32%,var(--pi-desk-plugin-background,var(--background)))}.usage-calendar-day[data-selected="true"]{border-color:var(--pi-desk-plugin-primary,var(--primary));box-shadow:0 0 0 1px var(--pi-desk-plugin-primary,var(--primary)) inset}.usage-calendar-day[data-linked="true"]{border-color:color-mix(in srgb,var(--pi-desk-plugin-primary,var(--primary)) 62%,var(--pi-desk-plugin-border,var(--border)))}.usage-calendar-day:disabled{cursor:default;opacity:.38}.usage-calendar-day-number{font-size:.75rem;font-weight:500}.usage-calendar-day-value{overflow:hidden;font-size:.75rem;font-weight:500;text-overflow:ellipsis;white-space:nowrap}.usage-lower{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,.42fr);gap:.65rem;align-items:start}
-.usage-report-chart{position:relative;min-height:245px}.usage-chart-legend{font-size:.75rem;color:var(--pi-desk-plugin-muted-foreground,var(--muted-foreground));padding:0 .1rem .12rem}.usage-chart-legend span{display:flex;align-items:center;gap:.28rem}.usage-chart-legend i{display:block;width:.78rem;height:.18rem;border-radius:999px}.usage-chart-legend i[data-series="prompt"]{background:var(--pi-desk-plugin-primary,var(--primary))}.usage-chart-legend i[data-series="rate"]{background:var(--status-warning,var(--foreground))}.usage-chart-scale{margin-left:auto}.usage-report-chart svg{display:block;width:100%;height:auto;overflow:visible}.usage-chart-grid{stroke:var(--pi-desk-plugin-border,var(--border));stroke-width:1;opacity:.55;vector-effect:non-scaling-stroke}.usage-chart-axis-label{fill:var(--pi-desk-plugin-muted-foreground,var(--muted-foreground));font-size:12px}.usage-chart-area{fill:color-mix(in srgb,var(--pi-desk-plugin-primary,var(--primary)) 20%,transparent)}.usage-chart-prompt-line{fill:none;stroke:var(--pi-desk-plugin-primary,var(--primary));stroke-width:2;vector-effect:non-scaling-stroke}.usage-chart-rate-line{fill:none;stroke:var(--status-warning,var(--foreground));stroke-width:1.6;stroke-dasharray:5 4;vector-effect:non-scaling-stroke}.usage-chart-hit-zone{fill:transparent;cursor:pointer;outline:none}.usage-chart-hit-zone:focus{stroke:var(--pi-desk-plugin-ring,var(--ring));stroke-width:2;vector-effect:non-scaling-stroke}.usage-chart-selection{fill:color-mix(in srgb,var(--pi-desk-plugin-primary,var(--primary)) 9%,transparent)}.usage-chart-cursor{stroke:var(--pi-desk-plugin-foreground,var(--foreground));stroke-width:1;stroke-dasharray:3 4;opacity:.55;vector-effect:non-scaling-stroke}.usage-chart-tooltip{position:absolute;z-index:2;top:2.2rem;display:grid;gap:.12rem;min-width:145px;transform:translateX(-50%);border:1px solid var(--pi-desk-plugin-border,var(--border));border-radius:.48rem;background:var(--popover);box-shadow:0 8px 28px rgb(0 0 0/.14);padding:.46rem .55rem;pointer-events:none;font-size:.75rem}.usage-chart-tooltip strong{font-size:.75rem}.usage-chart-tooltip span{color:var(--pi-desk-plugin-muted-foreground,var(--muted-foreground))}
+.usage-report-chart{position:relative}.usage-chart-panel .usage-chart-loading,.usage-report-chart{min-height:245px}.usage-chart-legend{font-size:.75rem;color:var(--pi-desk-plugin-muted-foreground,var(--muted-foreground));padding:0 .1rem .12rem}.usage-chart-legend span{display:flex;align-items:center;gap:.28rem}.usage-chart-legend i{display:block;width:.78rem;height:.18rem;border-radius:999px}.usage-chart-legend i[data-series="prompt"]{background:var(--pi-desk-plugin-primary,var(--primary))}.usage-chart-legend i[data-series="rate"]{background:var(--status-warning,var(--foreground))}.usage-chart-scale{margin-left:auto}.usage-report-chart svg{display:block;width:100%;height:auto;overflow:visible}.usage-chart-grid{stroke:var(--pi-desk-plugin-border,var(--border));stroke-width:1;opacity:.55;vector-effect:non-scaling-stroke}.usage-chart-axis-label{fill:var(--pi-desk-plugin-muted-foreground,var(--muted-foreground));font-size:12px}.usage-chart-area{fill:color-mix(in srgb,var(--pi-desk-plugin-primary,var(--primary)) 20%,transparent)}.usage-chart-prompt-line{fill:none;stroke:var(--pi-desk-plugin-primary,var(--primary));stroke-width:2;vector-effect:non-scaling-stroke}.usage-chart-rate-line{fill:none;stroke:var(--status-warning,var(--foreground));stroke-width:1.6;stroke-dasharray:5 4;vector-effect:non-scaling-stroke}.usage-chart-hit-zone{fill:transparent;cursor:pointer;outline:none}.usage-chart-hit-zone:focus{stroke:var(--pi-desk-plugin-ring,var(--ring));stroke-width:2;vector-effect:non-scaling-stroke}.usage-chart-selection{fill:color-mix(in srgb,var(--pi-desk-plugin-primary,var(--primary)) 9%,transparent)}.usage-chart-cursor{stroke:var(--pi-desk-plugin-foreground,var(--foreground));stroke-width:1;stroke-dasharray:3 4;opacity:.55;vector-effect:non-scaling-stroke}.usage-chart-tooltip{position:absolute;z-index:2;top:2.2rem;display:grid;gap:.12rem;min-width:145px;transform:translateX(-50%);border:1px solid var(--pi-desk-plugin-border,var(--border));border-radius:.48rem;background:var(--popover);box-shadow:0 8px 28px rgb(0 0 0/.14);padding:.46rem .55rem;pointer-events:none;font-size:.75rem}.usage-chart-tooltip strong{font-size:.75rem}.usage-chart-tooltip span{color:var(--pi-desk-plugin-muted-foreground,var(--muted-foreground))}
 .usage-model-list,.usage-sessions,.usage-session-children{display:grid;gap:.4rem}.usage-model{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.75rem;align-items:center;width:100%;border:1px solid transparent;border-bottom-color:var(--border);border-radius:.5rem;background:transparent;padding:.75rem;color:inherit;text-align:left;font:inherit;cursor:pointer}.usage-model:focus-visible,.usage-calendar-day:focus-visible,.usage-session-toggle:focus-visible{outline:2px solid var(--ring);outline-offset:-2px}.usage-model:hover{background:var(--pi-desk-plugin-muted,var(--muted))}.usage-model[data-selected="true"]{border-color:var(--pi-desk-plugin-primary,var(--primary));background:color-mix(in srgb,var(--pi-desk-plugin-primary,var(--primary)) 9%,transparent)}.usage-model-copy{display:grid;min-width:0;grid-column:1/-1;gap:.25rem}.usage-model-name{font-size:.875rem;font-weight:500;overflow-wrap:anywhere}.usage-model-detail{font-size:.75rem;color:var(--pi-desk-plugin-muted-foreground,var(--muted-foreground));overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.usage-compact-metric{display:grid;min-width:0;gap:.02rem}.usage-compact-metric-label{font-size:.75rem;color:var(--pi-desk-plugin-muted-foreground,var(--muted-foreground))}.usage-compact-metric-value{font-size:.875rem;font-weight:500;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .usage-session{display:grid;gap:.75rem;padding:.75rem 0;border-bottom:1px solid var(--border)}.usage-session:last-child{border-bottom:0}button.usage-session-toggle{display:grid;width:100%;gap:.42rem;border:0;background:transparent;padding:0;color:inherit;text-align:left;cursor:pointer}.usage-session-head{align-items:flex-start}.usage-session-chevron{flex:0 0 auto;color:var(--pi-desk-plugin-muted-foreground,var(--muted-foreground));font-size:1rem;line-height:1.3}.usage-session-copy{display:grid;min-width:0;flex:1;gap:.06rem}.usage-session-title{font-size:.875rem;font-weight:500;overflow-wrap:anywhere}.usage-session-path{font-size:.75rem;color:var(--pi-desk-plugin-muted-foreground,var(--muted-foreground));overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.usage-session-metrics,.usage-session-child-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.35rem}.usage-session-secondary{flex-wrap:wrap;font-size:.75rem;color:var(--pi-desk-plugin-muted-foreground,var(--muted-foreground))}.usage-session-secondary strong{color:var(--pi-desk-plugin-foreground,var(--foreground));font-weight:680}.usage-session-children{border-top:1px solid var(--pi-desk-plugin-border,var(--border));padding-top:.42rem}.usage-session-child{display:grid;gap:.28rem;border-left:2px solid color-mix(in srgb,var(--pi-desk-plugin-primary,var(--primary)) 40%,transparent);padding:.38rem .42rem}.usage-session-child-head{justify-content:space-between;align-items:flex-start}.usage-session-child-title{font-size:.875rem;font-weight:500;overflow-wrap:anywhere}.usage-load-more{justify-self:center}.usage-empty-inline{padding:.5rem 0;text-align:center}
 @container (max-width:52rem){.usage-lower{grid-template-columns:minmax(0,1fr)}.usage-model-list{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -638,10 +638,12 @@ function UsageDashboard({
           <PluginButton
             variant="secondary"
             disabled={reportLoading}
+            aria-label="刷新"
+            aria-busy={reportLoading}
+            style={{ minWidth: '3rem' }}
             onClick={() => void loadReport(true)}
           >
-            {reportLoading ? <PluginSpinner /> : null}
-            {reportLoading ? '统计中…' : '刷新'}
+            {reportLoading && report ? <PluginSpinner /> : '刷新'}
           </PluginButton>
           <a
             href="https://pidesk.dev/docs/usage/"
@@ -681,17 +683,17 @@ function UsageDashboard({
               ['费用', formatCost(visibleTotals.cost)]
             ].map(([label, value]) => (
               <div className="usage-kpi" key={label}>
-                <span className="usage-kpi-value">{value}</span>
+                <span className="usage-kpi-value">{report ? value : '—'}</span>
                 <span className="usage-kpi-label">{label}</span>
               </div>
             ))}
           </div>
           <div className="usage-secondary-strip">
             <span>
-              输出 <strong>{formatTokens(visibleTotals.output)}</strong>
+              输出 <strong>{report ? formatTokens(visibleTotals.output) : '—'}</strong>
             </span>
             <span>
-              缓存读取 <strong>{formatTokens(visibleTotals.cacheRead)}</strong>
+              缓存读取 <strong>{report ? formatTokens(visibleTotals.cacheRead) : '—'}</strong>
             </span>
             {selectedWindow ? (
               <PluginBadge tone="info">
@@ -723,7 +725,11 @@ function UsageDashboard({
             ) : null}
           </div>
           {reportLoading && !report ? (
-            <PluginLoadingState loading loadingLabel="正在统计近期模型用量…">
+            <PluginLoadingState
+              className="usage-chart-loading pi-desk-wait"
+              loading
+              loadingLabel="正在统计近期模型用量…"
+            >
               {null}
             </PluginLoadingState>
           ) : report ? (
@@ -784,10 +790,14 @@ function UsageDashboard({
               </div>
             </div>
             {sessionError ? <PluginAlert tone="error">{sessionError}</PluginAlert> : null}
-            {sessionLoading && sessionItems.length === 0 ? (
-              <PluginLoadingState loading loadingLabel="正在读取 Session 用量…">
-                {null}
-              </PluginLoadingState>
+            {!sessionPage ? (
+              <div className="usage-empty-inline" aria-busy={sessionLoading}>
+                {report && sessionLoading ? (
+                  <span className="pi-desk-wait" role="status">
+                    正在读取 Session 用量…
+                  </span>
+                ) : null}
+              </div>
             ) : sessionItems.length === 0 ? (
               <PluginEmptyState>当前筛选范围内没有 Session</PluginEmptyState>
             ) : (
@@ -878,9 +888,9 @@ function UsageDashboard({
                   )
                 })}
               </div>
-            ) : (
+            ) : report ? (
               <PluginEmptyState>当前范围内没有模型用量</PluginEmptyState>
-            )}
+            ) : null}
           </section>
         </div>
       </PluginScroll>

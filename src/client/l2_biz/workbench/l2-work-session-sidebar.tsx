@@ -63,10 +63,7 @@ import { buttonVariants } from '@client/l4_foundation/ui/shadcn/button'
 import { Input } from '@client/l4_foundation/ui/shadcn/input'
 import type { L3PiSessionSearchMatch } from '@common/l3_modules/pi/l3-pi-session-search-contract'
 import type { L2WorkSessionSearch } from './hooks/l2-work-session-search'
-import {
-  highlightL2WorkbenchSessionSearchText,
-  L2WorkbenchSessionSearchScopes
-} from './views/l2-workbench-session-search'
+import { highlightL2WorkbenchSessionSearchText } from './views/l2-workbench-session-search'
 import {
   ContextMenu,
   ContextMenuContent,
@@ -964,7 +961,7 @@ function L2WorkSessionSidebarComponent({
       />
     )
   })
-  const shortcutItems: React.JSX.Element[] = [
+  const settingsShortcut = (
     <button
       key="settings"
       type="button"
@@ -984,7 +981,9 @@ function L2WorkSessionSidebarComponent({
           )}
         />
       ) : null}
-    </button>,
+    </button>
+  )
+  const shortcutItems: React.JSX.Element[] = [
     ...visiblePluginApplications.map((application) => (
       <button
         key={`${application.pluginName}:${application.contributionName}`}
@@ -1035,12 +1034,19 @@ function L2WorkSessionSidebarComponent({
     )
   }
 
+  // 新的插件入口从上方扩展，设置始终位于底行首列。
+  const lastRowSize = shortcutRowItemCounts.at(-1) ?? 1
+  shortcutItems.splice(shortcutItems.length + 1 - lastRowSize, 0, settingsShortcut)
   const shortcutRows = shortcutRowItemCounts.map((itemCount, rowIndex) => {
     const rowStart = shortcutRowItemCounts
       .slice(0, rowIndex)
       .reduce((total, previousItemCount) => total + previousItemCount, 0)
     return (
-      <div key={`shortcut-row:${rowStart}`} className="flex justify-evenly">
+      <div
+        key={`shortcut-row:${rowStart}`}
+        className="grid"
+        style={{ gridTemplateColumns: `repeat(${shortcutColumnCount}, minmax(0, 1fr))` }}
+      >
         {shortcutItems.slice(rowStart, rowStart + itemCount)}
       </div>
     )
@@ -1050,42 +1056,42 @@ function L2WorkSessionSidebarComponent({
     <aside className="flex h-full w-full min-w-0 flex-col bg-sidebar text-sidebar-foreground">
       <SidebarHeader modeItems={modeItems} actionItems={actionItems} />
       {mode === 'sessions' ? (
-        <div className="flex shrink-0 items-center gap-1 px-2 pb-1">
-          <div className="relative min-w-0 flex-1">
-            <SearchIcon className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              data-testid="work-session-search-input"
-              value={search.query}
-              maxLength={120}
-              aria-label={t('searchWorkSessions')}
-              placeholder={t('searchWorkSessions')}
-              onChange={(event) => search.setQuery(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key !== 'Escape' || event.nativeEvent.isComposing || !search.query) return
-                event.preventDefault()
-                event.stopPropagation()
-                search.setQuery('')
-              }}
-              className="h-8 pl-8 pr-8"
-            />
-            {search.query ? (
-              <button
-                data-testid="work-session-search-clear"
-                type="button"
-                aria-label={t('clearSessionSearch')}
-                title={t('clearSessionSearch')}
-                onClick={() => search.setQuery('')}
-                className="absolute right-0.5 top-1/2 flex size-7 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <XIcon className="size-4" />
-              </button>
-            ) : null}
-          </div>
-          <L2WorkbenchSessionSearchScopes
-            compact
-            value={search.searchIn}
-            onChange={search.setSearchIn}
+        <div className="relative mx-2 mb-1 shrink-0">
+          <span className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground">
+            {search.loading ? (
+              <L4LoadingSpinner className="pi-desk-wait" aria-label={t('searchingSessions')} />
+            ) : (
+              <SearchIcon className="size-4" />
+            )}
+          </span>
+          <Input
+            data-testid="work-session-search-input"
+            aria-busy={search.loading}
+            value={search.query}
+            maxLength={120}
+            aria-label={t('searchWorkSessions')}
+            placeholder={t('searchWorkSessions')}
+            onChange={(event) => search.setQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key !== 'Escape' || event.nativeEvent.isComposing || !search.query) return
+              event.preventDefault()
+              event.stopPropagation()
+              search.setQuery('')
+            }}
+            className="h-8 pl-8 pr-8"
           />
+          {search.query ? (
+            <button
+              data-testid="work-session-search-clear"
+              type="button"
+              aria-label={t('clearSessionSearch')}
+              title={t('clearSessionSearch')}
+              onClick={() => search.setQuery('')}
+              className="absolute right-0.5 top-1/2 flex size-7 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <XIcon className="size-4" />
+            </button>
+          ) : null}
         </div>
       ) : null}
       <L4ScrollArea
@@ -1093,18 +1099,14 @@ function L2WorkSessionSidebarComponent({
         className={cn('min-h-0 flex-1', mode !== 'sessions' && 'hidden')}
         viewportClassName="p-2 data-[has-overflow-y]:pr-4"
       >
-        {searching && (search.loading || search.error || sortableIds.length === 0) ? (
+        {searching && search.loading ? null : searching &&
+          (search.error || sortableIds.length === 0) ? (
           <div
             data-testid="work-session-search-status"
             role="status"
             className="px-2 py-5 text-center text-sm leading-6 text-muted-foreground"
           >
-            {search.loading ? (
-              <p className="flex items-center justify-center gap-2">
-                <L4LoadingSpinner className="size-4" />
-                {t('searchingSessions')}
-              </p>
-            ) : search.error ? (
+            {search.error ? (
               <>
                 <p role="alert" className="break-words text-destructive">
                   {search.error}
@@ -1122,9 +1124,11 @@ function L2WorkSessionSidebarComponent({
             )}
           </div>
         ) : workSessions.length === 0 ? (
-          <p className="px-2 py-5 text-center text-sm leading-6 text-muted-foreground">
-            {t('noSessions')}
-          </p>
+          !disabled && (
+            <p className="px-2 py-5 text-center text-sm leading-6 text-muted-foreground">
+              {t('noSessions')}
+            </p>
+          )
         ) : (
           <DndContext
             sensors={sensors}

@@ -43,7 +43,7 @@ export function L2PluginManagementDialog({
         if (!value) onClose()
       }}
     >
-      <L4AppDialogContent className="z-[150] max-w-lg" backdropClassName="z-[140]">
+      <L4AppDialogContent finalFocus className="z-[150] max-w-lg" backdropClassName="z-[140]">
         <L4AppDialogHeader className="p-4 pr-12">
           <L4AppDialogTitle>{t('confirmAction', { action })}</L4AppDialogTitle>
           <L4AppDialogDescription>

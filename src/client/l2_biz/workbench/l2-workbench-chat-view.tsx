@@ -1,6 +1,6 @@
 'use client'
 
-import { memo, useCallback, useMemo, useSyncExternalStore } from 'react'
+import { memo, useCallback, useMemo, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { L2ChatSourceSchema, type L2ChatSource } from '@common/l2_biz/chat/l2-chat-contract'
 import type { L2WorkSessionListItem } from '@common/l2_biz/work-session/l2-work-session-contract'
@@ -21,9 +21,13 @@ import type { L2WorkbenchChatRuntime, L2WorkbenchChatViewportSnapshot } from './
 import { L2WorkbenchChatWelcome } from './l2-workbench-chat-welcome'
 import type { L2WorkbenchChatInputRuntime } from './l2-workbench-chat-input-runtime'
 import { L2WorkbenchChatNavigation } from './hooks/l2-workbench-chat-navigation'
+import { L2WorkbenchChatFind } from './l2-workbench-chat-find-panel'
+import findStyles from './l2-workbench-chat-find.module.css'
 import { L2WorkbenchChatViewportManager } from './hooks/l2-workbench-chat-viewport'
 
 interface L2WorkbenchChatViewProps {
+  findHost: HTMLElement | null
+  focused: boolean
   active: boolean
   visible: boolean
   workSession: L2WorkSessionListItem
@@ -35,6 +39,8 @@ interface L2WorkbenchChatViewProps {
 }
 
 function L2WorkbenchChatViewComponent({
+  findHost,
+  focused,
   active,
   visible,
   workSession,
@@ -92,6 +98,11 @@ function L2WorkbenchChatViewComponent({
   const latestUserTurn = turns.findLast((turn) => turn.user !== null) ?? null
   const latestUser = latestUserTurn?.user ?? null
   const latestUserAnchor = latestUser ? `${latestUser.identity}:user` : null
+  const [findAt, setFindAt] = useState<string | null>()
+  const [findReturn, setFindReturn] = useState<L2WorkbenchChatViewportSnapshot | null>(null)
+  const finding = findAt !== undefined
+  if (finding && (!focused || !visible || followRequested || latestUserAnchor !== findAt))
+    setFindAt(undefined)
 
   const loadDetail = useCallback<L3ConversationLoadDetail>(
     async (message) => {
@@ -143,7 +154,7 @@ function L2WorkbenchChatViewComponent({
       onRecover={recoverPresentation}
     >
       <Conversation
-        className="min-h-0"
+        className={`min-h-0 ${findStyles.conversation}`}
         initial={false}
         resize="instant"
         aria-label={t('chatMessages', {
@@ -159,27 +170,39 @@ function L2WorkbenchChatViewComponent({
         >
           {(turnWindow) => (
             <>
-              <ConversationContent
-                scrollClassName="pi-desk-chat-scrollbar pi-desk-chat-conversation-scroll overflow-auto"
-                className="mx-auto min-h-full w-full max-w-3xl gap-6 px-3 py-3 sm:px-5"
+              <L2WorkbenchChatFind
+                host={findHost}
+                focused={focused && visible}
+                open={finding}
+                onOpenChange={(open) => setFindAt(open ? latestUserAnchor : undefined)}
+                onRestoreReading={setFindReturn}
+                turns={turns}
+                turnWindow={turnWindow}
+                syncing={state.syncStatus !== 'ready'}
+                followRequested={followRequested}
               >
-                {turnWindow.visibleTurns.map((turn, index) => {
-                  const turnIndex = turnWindow.startIndex + index
-                  return (
-                    <L3ConversationTurnView
-                      key={turn.identity}
-                      turn={turn}
-                      cwd={workSession.cwd}
-                      logicalTail={turnWindow.containsTail && turnIndex === turns.length - 1}
-                      onLoadDetail={loadDetail}
-                      onAcquireImage={acquireImage}
-                      onPreviewFile={previewFile}
-                      onResend={resend}
-                      resendDisabled={resendDisabled || state.syncStatus !== 'ready'}
-                    />
-                  )
-                })}
-              </ConversationContent>
+                <ConversationContent
+                  scrollClassName="pi-desk-chat-scrollbar pi-desk-chat-conversation-scroll overflow-auto"
+                  className="mx-auto min-h-full w-full max-w-3xl gap-6 px-3 py-3 sm:px-5"
+                >
+                  {turnWindow.visibleTurns.map((turn, index) => {
+                    const turnIndex = turnWindow.startIndex + index
+                    return (
+                      <L3ConversationTurnView
+                        key={turn.identity}
+                        turn={turn}
+                        cwd={workSession.cwd}
+                        logicalTail={turnWindow.containsTail && turnIndex === turns.length - 1}
+                        onLoadDetail={loadDetail}
+                        onAcquireImage={acquireImage}
+                        onPreviewFile={previewFile}
+                        onResend={resend}
+                        resendDisabled={resendDisabled || state.syncStatus !== 'ready'}
+                      />
+                    )
+                  })}
+                </ConversationContent>
+              </L2WorkbenchChatFind>
               {/* 内容先挂载，确保视口管理器的布局 effect 能取得滚动节点。 */}
               <L2WorkbenchChatViewportManager
                 key={`viewport:${source.sessionId}:${source.branchId}`}
@@ -187,6 +210,8 @@ function L2WorkbenchChatViewComponent({
                 visible={visible}
                 running={viewportRunning}
                 ready={hasMessages}
+                finding={finding}
+                findReturn={findReturn}
                 containsTail={turnWindow.containsTail}
                 latestUserAnchor={latestUserAnchor}
                 entrySnapshot={entrySnapshot}

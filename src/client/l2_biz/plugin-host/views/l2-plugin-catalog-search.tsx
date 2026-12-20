@@ -1,6 +1,8 @@
 'use client'
 
 import { useTranslation } from 'react-i18next'
+import { SearchIcon } from 'lucide-react'
+import { L2PluginTile } from './l2-plugin-identity'
 import type {
   L2PluginCatalogItem,
   L2PluginCatalogSearchRequest
@@ -47,7 +49,6 @@ interface CatalogSearchProps {
   onUpdate: (source: string) => void
   onMore: () => void
   onRetry: () => void
-  onDirectInstall: () => void
 }
 
 export function L2PluginCatalogSearch(props: CatalogSearchProps): React.JSX.Element {
@@ -64,16 +65,22 @@ export function L2PluginCatalogSearch(props: CatalogSearchProps): React.JSX.Elem
         <label htmlFor="plugin-catalog-query" className="sr-only">
           {t('searchPlugins')}
         </label>
-        <Input
-          id="plugin-catalog-query"
-          value={props.query}
-          placeholder={t('searchPlaceholder')}
-          className="min-w-40 flex-1 basis-56"
-          maxLength={200}
-          onChange={(event) => props.onQuery(event.target.value)}
-          onCompositionStart={props.onCompositionStart}
-          onCompositionEnd={props.onCompositionEnd}
-        />
+        <div className="relative min-w-40 flex-1 basis-56">
+          <SearchIcon
+            aria-hidden
+            className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
+          />
+          <Input
+            id="plugin-catalog-query"
+            value={props.query}
+            placeholder={t('searchPlaceholder')}
+            className="border-foreground/20 bg-card pl-8"
+            maxLength={200}
+            onChange={(event) => props.onQuery(event.target.value)}
+            onCompositionStart={props.onCompositionStart}
+            onCompositionEnd={props.onCompositionEnd}
+          />
+        </div>
         <Select
           value={props.searchSource}
           items={[
@@ -113,14 +120,6 @@ export function L2PluginCatalogSearch(props: CatalogSearchProps): React.JSX.Elem
             ))}
           </SelectContent>
         </Select>
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={props.disabled}
-          onClick={props.onDirectInstall}
-        >
-          {t('directInstall')}
-        </Button>
         {props.searchSource === 'custom' ? (
           <div className="w-full space-y-1">
             <label htmlFor="plugin-search-registry" className="block text-sm">
@@ -145,7 +144,7 @@ export function L2PluginCatalogSearch(props: CatalogSearchProps): React.JSX.Elem
         </div>
       ) : null}
       {props.items.length ? (
-        <div className="@container/catalog divide-y rounded-lg border bg-card">
+        <div className="@container/catalog divide-y divide-foreground/[0.08]">
           {props.items.map((item) => {
             const plugin = installed.get(item.name)
             const key = pluginRequestKey(`npm:${item.name}`)
@@ -162,41 +161,46 @@ export function L2PluginCatalogSearch(props: CatalogSearchProps): React.JSX.Elem
               <article
                 key={item.name}
                 aria-label={item.name}
-                className="grid min-w-0 gap-x-4 gap-y-2 px-4 py-3 @xl/catalog:grid-cols-[minmax(0,1fr)_auto]"
+                className="grid min-w-0 items-center gap-x-3 gap-y-2 py-3 @xl/catalog:grid-cols-[minmax(0,1fr)_auto]"
               >
-                <div className="min-w-0 space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Button
-                      variant="link"
-                      className="h-auto min-h-8 min-w-0 max-w-full p-0 text-left text-sm font-semibold whitespace-normal no-underline hover:underline [overflow-wrap:anywhere]"
-                      onClick={() => props.onDetail(item)}
-                    >
-                      {item.name}
-                    </Button>
-                    {(healthy ? plugin.version : item.version) ? (
+                <div className="flex min-w-0 items-center gap-3">
+                  <L2PluginTile plugin={plugin} />
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button
+                        variant="link"
+                        className="h-auto min-h-8 min-w-0 max-w-full p-0 text-left text-sm font-semibold whitespace-normal no-underline hover:underline [overflow-wrap:anywhere]"
+                        onClick={() => props.onDetail(item)}
+                      >
+                        {item.name}
+                      </Button>
+                      {(healthy ? plugin.version : item.version) ? (
+                        <span className="text-xs text-muted-foreground">
+                          v{healthy ? plugin.version : item.version}
+                        </span>
+                      ) : null}
+                      {healthy && plugin.updateAvailable ? (
+                        <span className="rounded-md bg-status-success/10 px-2 py-0.5 text-xs font-medium text-status-success">
+                          {plugin.availableVersion
+                            ? t('newVersion', { version: plugin.availableVersion })
+                            : t('updateAvailable')}
+                        </span>
+                      ) : null}
                       <span className="text-xs text-muted-foreground">
-                        v{healthy ? plugin.version : item.version}
+                        {t(`kind_${item.kind}`)}
                       </span>
-                    ) : null}
-                    {healthy && plugin.updateAvailable ? (
-                      <span className="rounded-md bg-status-success/10 px-2 py-0.5 text-xs font-medium text-status-success">
-                        {plugin.availableVersion
-                          ? t('newVersion', { version: plugin.availableVersion })
-                          : t('updateAvailable')}
-                      </span>
-                    ) : null}
-                    <span className="text-xs text-muted-foreground">{t(`kind_${item.kind}`)}</span>
-                    {item.publisher ? (
-                      <span className="text-xs text-muted-foreground">{item.publisher}</span>
-                    ) : null}
+                      {item.publisher ? (
+                        <span className="text-xs text-muted-foreground">{item.publisher}</span>
+                      ) : null}
+                    </div>
+                    <p className="line-clamp-2 text-sm text-muted-foreground [overflow-wrap:anywhere]">
+                      {description
+                        ? selectL4LocalizedText(description, locale)
+                        : t('noPluginDescription')}
+                    </p>
                   </div>
-                  <p className="line-clamp-2 text-sm text-muted-foreground [overflow-wrap:anywhere]">
-                    {description
-                      ? selectL4LocalizedText(description, locale)
-                      : t('noPluginDescription')}
-                  </p>
                 </div>
-                <div className="flex min-h-8 items-center self-start @xl/catalog:justify-end">
+                <div className="flex min-h-8 flex-wrap items-center justify-end">
                   {pending ? (
                     <L4LoadingState compact className="justify-start">
                       {unfinished

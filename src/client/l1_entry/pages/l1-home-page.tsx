@@ -169,8 +169,9 @@ export function L1HomePage(): React.JSX.Element {
             onBeforeLeaveChange={onBeforeLeaveChange}
           />
         )}
-        renderPluginManagement={() => (
+        renderPluginManagement={(navigationButton) => (
           <L2PluginManagement
+            navigationButton={navigationButton}
             basicMode={input.basicMode}
             snapshot={input.pluginManagementSnapshot}
             biz={pluginManagementBiz}

@@ -30,8 +30,8 @@ function PostDialog({
   onClose(): void
   onReady(): void
 }): React.JSX.Element {
-  const detail = useTiboPost(host, id, signal)
   const region = useTiboRegion(host)
+  const detail = useTiboPost(host, id, signal, region)
   useEffect(onReady, [onReady])
   return (
     <PluginSurface>

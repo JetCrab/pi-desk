@@ -162,11 +162,12 @@ export function L2SkillsSettings({
           variant="ghost"
           size="sm"
           disabled={refreshing}
+          aria-busy={refreshing}
           aria-label={t('refreshSkillsFolder')}
           onClick={refresh}
         >
           {refreshing ? (
-            <L4LoadingSpinner className="size-3.5" />
+            <L4LoadingSpinner aria-hidden="true" className="pi-desk-wait size-3.5" />
           ) : (
             <RefreshCwIcon className="size-3.5" />
           )}
@@ -188,7 +189,10 @@ export function L2SkillsSettings({
             document={editor.document}
             skill={skill}
             dirty={editor.dirty}
-            loading={editor.loading}
+            loading={
+              editor.loading ||
+              (!activeDocument && (refreshing || !Object.keys(catalog.scopes).length))
+            }
             saving={editor.saving}
             opening={Boolean(editor.openingTarget)}
             wrapLines={editor.wrapLines}

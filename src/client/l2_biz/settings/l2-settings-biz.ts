@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { copyL4BrowserText } from '@client/l4_foundation/lib/l4-browser-clipboard'
 
 const SettingsSectionSchema = z.union([
   z.enum([
@@ -40,6 +41,10 @@ function saveSelection(key: string, value: string): void {
   } catch (error) {
     console.warn('[Pi Desk][Settings] 保存设置导航位置失败，仅当前窗口生效', error)
   }
+}
+
+export function copyL2AppVersion(version: string): Promise<boolean> {
+  return copyL4BrowserText(version)
 }
 
 export function readL2SettingsSection(): L2SettingsSection {

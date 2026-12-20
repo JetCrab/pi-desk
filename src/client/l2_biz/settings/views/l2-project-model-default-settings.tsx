@@ -90,6 +90,7 @@ export function L2ProjectModelDefaultSettings({
     label: model.name || model.modelId,
     description: model.provider
   }))
+  const reading = state.modeLoading || state.projectLoading
   const modelDisabled = !state.modelReady || state.saving
   const modeDisabled = !state.modeReady || state.saving
   const missingMode =
@@ -151,9 +152,13 @@ export function L2ProjectModelDefaultSettings({
               {global ? <CheckIcon aria-hidden="true" className="size-4 shrink-0" /> : null}
             </Button>
             {state.directoriesLoading && state.directories.length === 0 ? (
-              <div className="flex items-center justify-center gap-2 px-3 py-6 text-sm text-muted-foreground">
-                <L4LoadingSpinner aria-hidden="true" className="size-4" />
-                {t('projectLoading')}
+              <div
+                aria-busy="true"
+                className="pi-desk-wait space-y-3 px-3 py-2"
+                aria-label={t('projectList')}
+              >
+                <div className="h-4 w-1/2 rounded bg-muted" />
+                <div className="h-3 rounded bg-muted" />
               </div>
             ) : state.directoriesError ? (
               <div className="px-3 py-6">
@@ -218,10 +223,18 @@ export function L2ProjectModelDefaultSettings({
           </div>
           <div className="pi-desk-chat-scrollbar min-h-0 flex-1 overflow-y-auto p-4 @[48rem]/project-default:p-6">
             <div className="max-w-[40rem] space-y-6">
-              <header className="space-y-1">
-                <h3 className="break-all text-lg font-semibold">
-                  {state.cwd === null ? t('projectGlobalReference') : projectName(state.cwd)}
-                </h3>
+              <header className="space-y-1" aria-busy={reading}>
+                <div className="relative flex items-center gap-2 pr-6">
+                  <h3 className="break-all text-lg font-semibold">
+                    {state.cwd === null ? t('projectGlobalReference') : projectName(state.cwd)}
+                  </h3>
+                  {reading && (
+                    <L4LoadingSpinner
+                      className="pi-desk-wait absolute right-0 size-4 text-muted-foreground"
+                      aria-label={t('projectLoading')}
+                    />
+                  )}
+                </div>
                 {!global ? (
                   <p className="break-all text-sm text-muted-foreground">{state.cwd}</p>
                 ) : null}
@@ -237,19 +250,14 @@ export function L2ProjectModelDefaultSettings({
                       onRetry={state.retryProject}
                       disabled={state.projectLoading || state.saving}
                     />
-                    {state.projectLoading ? (
-                      <p
-                        role="status"
-                        className="flex items-center gap-2 text-sm text-muted-foreground"
-                      >
-                        <L4LoadingSpinner aria-hidden="true" className="size-4" />
-                        {t('projectLoading')}
-                      </p>
-                    ) : null}
-                    <fieldset disabled={modelDisabled} className="min-w-0 space-y-4">
+                    <fieldset
+                      disabled={modelDisabled}
+                      aria-busy={state.projectLoading}
+                      className="min-w-0 space-y-4"
+                    >
                       <L4ChoiceGroup
                         label={t('projectDefaultSource')}
-                        value={state.fixed ? 'fixed' : 'global'}
+                        value={!state.modelKnown ? '' : state.fixed ? 'fixed' : 'global'}
                         layout="segmented"
                         disabled={modelDisabled}
                         options={[
@@ -344,7 +352,13 @@ export function L2ProjectModelDefaultSettings({
                   </p>
                 ) : null}
               </section>
-              <section className="space-y-3 border-t pt-6" aria-label={t('projectDefaultMode')}>
+              <section
+                className={cn(
+                  'space-y-3 border-t pt-6',
+                  state.projectLoading && !state.modelKnown && 'invisible'
+                )}
+                aria-label={t('projectDefaultMode')}
+              >
                 <h4 className="text-sm font-semibold">
                   {global ? t('projectGlobalDefaultMode') : t('projectDefaultMode')}
                 </h4>
@@ -353,24 +367,18 @@ export function L2ProjectModelDefaultSettings({
                   onRetry={state.retryMode}
                   disabled={state.modeLoading || state.saving}
                 />
-                {state.modeLoading ? (
-                  <p
-                    role="status"
-                    className="flex items-center gap-2 text-sm text-muted-foreground"
-                  >
-                    <L4LoadingSpinner aria-hidden="true" className="size-4" />
-                    {t('projectLoading')}
-                  </p>
-                ) : null}
                 <L4SearchSelect
+                  placeholder="—"
                   value={
-                    state.defaultMode === undefined
-                      ? global
-                        ? 'all'
-                        : 'follow'
-                      : state.defaultMode === null
-                        ? 'all'
-                        : `mode:${state.defaultMode}`
+                    !state.modeReady
+                      ? ''
+                      : state.defaultMode === undefined
+                        ? global
+                          ? 'all'
+                          : 'follow'
+                        : state.defaultMode === null
+                          ? 'all'
+                          : `mode:${state.defaultMode}`
                   }
                   options={modeOptions}
                   ariaLabel={global ? t('projectGlobalDefaultMode') : t('projectDefaultMode')}
@@ -412,13 +420,18 @@ export function L2ProjectModelDefaultSettings({
                 <p>{t('projectDefaultsUnsaved')}</p>
               ) : null}
             </div>
-            <Button type="button" onClick={state.save} disabled={!state.canSave}>
+            <Button
+              type="button"
+              onClick={state.save}
+              disabled={!state.canSave}
+              aria-busy={state.saving}
+            >
               {state.saving ? (
                 <L4LoadingSpinner aria-hidden="true" />
               ) : (
                 <SaveIcon aria-hidden="true" />
               )}
-              {state.saving ? t('savingModels') : t('saveProjectDefault')}
+              {t('saveProjectDefault')}
             </Button>
           </footer>
         </section>

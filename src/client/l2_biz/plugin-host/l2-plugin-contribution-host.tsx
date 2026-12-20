@@ -242,7 +242,7 @@ export function L2PluginContributionHost({
         <div
           role="status"
           className={cn(
-            'flex items-center text-sm text-muted-foreground',
+            'pi-desk-wait flex items-center text-sm text-muted-foreground',
             layout === 'inline'
               ? 'min-h-7 gap-1 py-1'
               : 'absolute inset-0 justify-center bg-popover p-6'

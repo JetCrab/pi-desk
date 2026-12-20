@@ -39,7 +39,8 @@ interface PreviewState extends Pick<L2ProjectPreviewOwner, 'files' | 'git' | 'hi
   width: number
   changeRowHeight: number
   openGit: (root?: string) => void
-  refresh: () => void
+  refreshing: boolean
+  refresh: () => Promise<void>
 }
 
 export function useL2ProjectPreview(
@@ -50,6 +51,7 @@ export function useL2ProjectPreview(
   const toast = useL4AppToast()
   const [initialGlobal] = useState(loadL2ProjectPreviewGlobal)
   const [global, setGlobal] = useState(initialGlobal)
+  const [refreshing, setRefreshing] = useState(false)
   const updateGlobal = useCallback((change: Partial<L2ProjectPreviewGlobal>): void => {
     setGlobal((current) => ({ ...current, ...change }))
     saveL2ProjectPreviewGlobal({ ...loadL2ProjectPreviewGlobal(), ...change })
@@ -215,12 +217,21 @@ export function useL2ProjectPreview(
       setPage('git')
       if (root !== undefined) history.setRepository(root)
     },
-    refresh(): void {
-      files.refreshTree()
-      void git.refreshSnapshot(cwd)
-      if (state.activeDiff) files.reloadDiff()
-      else if (state.activePath) files.reloadFile(state.activePath)
-      if (historyVisible) history.refresh()
+    refreshing,
+    async refresh(): Promise<void> {
+      setRefreshing(true)
+      try {
+        await Promise.all([
+          files.refreshTree(),
+          git.refreshSnapshot(cwd),
+          state.activeDiff
+            ? files.reloadDiff()
+            : state.activePath && files.ensureDocument(state.activePath, true),
+          historyVisible && history.refresh()
+        ])
+      } finally {
+        if (live.current) setRefreshing(false)
+      }
     }
   }
 }

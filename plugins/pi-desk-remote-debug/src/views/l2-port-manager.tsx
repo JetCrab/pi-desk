@@ -221,7 +221,7 @@ export function PortManager({
               ))}
             </div>
           ) : !settings && loading ? (
-            <PluginLoadingState loading loadingLabel="读取登记中…">
+            <PluginLoadingState className="pi-desk-wait" loading loadingLabel="读取登记中…">
               {null}
             </PluginLoadingState>
           ) : (

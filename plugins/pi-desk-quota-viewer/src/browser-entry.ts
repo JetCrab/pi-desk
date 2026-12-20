@@ -17,7 +17,11 @@ export default defineBrowserEntry((plugin) => {
   plugin.registerContribution('application', 'quota-viewer', {
     label: english ? 'Quotas' : '额度',
     title: english ? 'Quota viewer' : '额度查看器',
-    icon: { type: 'builtin', name: 'database' },
+    icon: {
+      type: 'svg',
+      content:
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 18a10 10 0 1 1 16 0H4Z"/><path d="m12 14 4-4"/></svg>'
+    },
     chrome: 'host',
     load: () => loadViews().then((module) => module.quotaApplication)
   })

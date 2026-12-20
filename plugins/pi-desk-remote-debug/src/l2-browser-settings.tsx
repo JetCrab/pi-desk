@@ -67,12 +67,14 @@ function Settings({
             size="sm"
             variant="ghost"
             disabled={state.loading || state.busy}
+            aria-label="刷新"
+            aria-busy={state.loading}
+            style={{ minWidth: '3rem' }}
             onClick={() => {
               void state.refresh()
             }}
           >
-            {state.loading ? <PluginSpinner /> : null}
-            {state.loading ? '同步中…' : '刷新'}
+            {state.loading && state.settings ? <PluginSpinner /> : '刷新'}
           </PluginButton>
         </div>
       </div>

@@ -432,26 +432,52 @@ async function scenario() {
     `document.body.innerText.includes('下载源') && document.body.innerText.includes('从来源安装') && !document.body.innerText.includes('正在读取插件')`,
     '插件维护列表'
   )
-  await wait(
-    `document.querySelectorAll('article[aria-label$="-layout-fixture"]').length === 3`,
-    '受控插件列表状态'
+  const pluginRows = `[...document.querySelectorAll('article[aria-label$="-layout-fixture"]')].filter(e=>${visible})`
+  await wait(`${pluginRows}.length === 3`, '受控插件列表状态')
+  const rows = await js(`${pluginRows}.map(row => ({
+    name: row.getAttribute('aria-label'),
+    text: row.innerText,
+    toggle: row.querySelector('[role="switch"]').getBoundingClientRect().left
+  }))`)
+  const byName = Object.fromEntries(rows.map((row) => [row.name, row.text]))
+  assert.match(byName['update-layout-fixture'], /v1\.0\.0/)
+  assert.match(byName['update-layout-fixture'], /v1\.1\.0/)
+  assert.match(byName['current-layout-fixture'], /v2\.0\.0/)
+  assert.doesNotMatch(byName['native-layout-fixture'], /v\d|\/fixture\/|null/)
+  assert.ok(
+    rows.every((row) => Math.abs(row.toggle - rows[0].toggle) < 1),
+    '不同类型插件的开关应对齐'
   )
-  const columns = await js(`(() => {
-    const update = document.querySelector('article[aria-label="update-layout-fixture"] [aria-label="版本"]')
-    const current = document.querySelector('article[aria-label="current-layout-fixture"] [aria-label="版本"]')
-    const unknown = document.querySelector('article[aria-label="native-layout-fixture"] [aria-label="版本"]')
-    const numbers = [...update.querySelectorAll('span')].filter(e=>e.textContent.startsWith('v'))
-    return {
-      current: numbers[0].getBoundingClientRect().left,
-      target: numbers[1].getBoundingClientRect().left,
-      other: [...current.querySelectorAll('span')].find(e=>e.textContent.startsWith('v')).getBoundingClientRect().left,
-      unknown: unknown.textContent.trim()
-    }
-  })()`)
-  assert.ok(Math.abs(columns.current - columns.target) < 1)
-  assert.ok(Math.abs(columns.current - columns.other) < 1)
-  assert.equal(columns.unknown, '')
   await capture('plugins-layout-fixture-dark')
+  await click('可更新', true)
+  await wait(
+    `${pluginRows}.length === 1 && ${pluginRows}[0].innerText.includes('update-layout-fixture')`,
+    '只显示可更新插件'
+  )
+  await click('已安装', true)
+  await click('查看插件详情：current-layout-fixture')
+  const detailVisible = `document.body.innerText.includes('npm:current-layout-fixture@2.0.0')`
+  await wait(detailVisible, '详情显示完整插件来源')
+  await click('卸载 current-layout-fixture')
+  await wait(`document.body.innerText.includes('确认卸载插件')`, '详情内二次确认')
+  await click('取消')
+  await wait(
+    `!document.body.innerText.includes('确认卸载插件') && ${detailVisible}`,
+    '取消卸载保留详情'
+  )
+  await page.send('Input.dispatchKeyEvent', {
+    type: 'keyDown',
+    key: 'Escape',
+    code: 'Escape',
+    windowsVirtualKeyCode: 27
+  })
+  await page.send('Input.dispatchKeyEvent', {
+    type: 'keyUp',
+    key: 'Escape',
+    code: 'Escape',
+    windowsVirtualKeyCode: 27
+  })
+  await wait(`!${detailVisible} && ${pluginRows}.length === 3`, '关闭详情后返回插件列表')
   await js('window.__settingsMockPluginRows = false')
   await click('Tibo 动态')
   await wait(

@@ -217,6 +217,7 @@ const WorkSessionColumn = memo(function WorkSessionColumn({
 }: WorkSessionColumnProps): React.JSX.Element {
   const { t } = useTranslation('workbench')
   const columnRef = useRef<HTMLElement>(null)
+  const [findHost, setFindHost] = useState<HTMLDivElement | null>(null)
   const initializationIssue = useL2WorkbenchInitializationIssue(workSession, chatRuntime)
   useSyncExternalStore(fileRuntime.subscribe, fileRuntime.getRevision, fileRuntime.getRevision)
   const fileWorkspace = fileRuntime.getWorkspace(workSession.workId)
@@ -307,7 +308,8 @@ const WorkSessionColumn = memo(function WorkSessionColumn({
                   ? renderPluginSessionHeader({ source, title })
                   : title}
               </div>
-              <div className="-mr-1 flex shrink-0 items-center">
+              <div ref={setFindHost} className={styles.findHost} />
+              <div className="-mr-1 flex shrink-0 items-center empty:hidden">
                 {initializationIssue.error ? (
                   <L2WorkbenchInitializationNotice
                     key={`${workSession.sessionId}:${workSession.branchId}`}
@@ -357,6 +359,12 @@ const WorkSessionColumn = memo(function WorkSessionColumn({
               </div>
             </header>
             <L2WorkbenchChatView
+              findHost={findHost}
+              focused={
+                focused &&
+                !branchPicker &&
+                !(fileWorkspace?.windowOpen && fileWorkspace.activePane === 'files')
+              }
               active={contentActive}
               visible={chatVisible && contentActive}
               workSession={workSession}

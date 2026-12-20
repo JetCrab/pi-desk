@@ -1,33 +1,51 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ChevronRightIcon, RefreshCwIcon } from 'lucide-react'
+import { ChevronRightIcon, HistoryIcon, NetworkIcon, RefreshCwIcon } from 'lucide-react'
 import {
   L2LoginSourceSchema,
   type L2AuthSettings,
   type L2LoginSource
 } from '@common/l2_biz/auth/l2-auth-contract'
 import { useL4Region } from '@client/l4_foundation/locale/l4-region-provider'
+import {
+  L4AppDialogBody,
+  L4AppDialogClose,
+  L4AppDialogContent,
+  L4AppDialogFooter,
+  L4AppDialogHeader,
+  L4AppDialogRoot,
+  L4AppDialogTitle
+} from '@client/l4_foundation/ui/l4-app-dialog'
 import { Button } from '@client/l4_foundation/ui/shadcn/button'
 import { Textarea } from '@client/l4_foundation/ui/shadcn/textarea'
 
-const summaryClass =
-  'flex min-h-8 w-fit cursor-pointer items-center gap-1 rounded-sm text-sm font-medium focus-visible:outline-2 focus-visible:outline-ring'
+const sourceLabels = {
+  connection: 'sourcePeer',
+  selected: 'sourceSelected',
+  all: 'sourceAll'
+} as const
 const selectClass =
-  'min-h-8 w-full rounded-md border border-input bg-background px-2 text-sm text-foreground'
+  'min-h-8 w-full min-w-0 rounded-lg border border-input bg-card px-2 text-sm text-foreground'
+
+type Activity = NonNullable<L2AuthSettings['activity']>
+type SaveSource = (value: L2LoginSource) => Promise<boolean>
 
 export function L2LoginActivity({
   activity,
   disabled,
+  error,
   onSave,
   onRefresh
 }: {
-  activity: NonNullable<L2AuthSettings['activity']>
+  activity: Activity
   disabled: boolean
-  onSave: (value: L2LoginSource) => Promise<boolean>
+  error: string | null
+  onSave: SaveSource
   onRefresh: () => void
 }): React.JSX.Element {
   const { t } = useTranslation('auth')
   const { locale, timeZone } = useL4Region()
+  const [panel, setPanel] = useState<'history' | 'sourceSettings' | null>(null)
   const format = new Intl.DateTimeFormat(locale, {
     year: 'numeric',
     month: '2-digit',
@@ -39,6 +57,170 @@ export function L2LoginActivity({
     timeZone
   })
   const { source, records } = activity
+  const success = records.find((record) => record.result === 'success')
+  const failure = records.find((record) => record.result === 'wrong-password')
+  const summary = success ?? failure
+  const savingSource = panel === 'sourceSettings' && disabled
+  return (
+    <>
+      {(['history', 'sourceSettings'] as const).map((key) => {
+        const Icon = key === 'history' ? HistoryIcon : NetworkIcon
+        return (
+          <div key={key}>
+            <Button
+              type="button"
+              variant="ghost"
+              className="grid min-h-15 w-full grid-cols-[auto_1fr_auto] justify-start gap-x-2 gap-y-1 rounded-none border-0 px-0 py-3.5 text-left whitespace-normal @min-[32rem]:grid-cols-[auto_auto_1fr_auto] @min-[32rem]:gap-x-3"
+              aria-label={t(key)}
+              aria-describedby={`login-${key}-summary`}
+              aria-haspopup="dialog"
+              disabled={disabled}
+              onClick={() => setPanel(key)}
+            >
+              <Icon className="size-4.5 text-foreground/80" />
+              <span>{t(key)}</span>
+              <span
+                id={`login-${key}-summary`}
+                className="col-start-2 row-start-2 min-w-0 font-normal text-muted-foreground @min-[32rem]:col-start-3 @min-[32rem]:row-start-1 @min-[32rem]:text-right"
+              >
+                {key === 'sourceSettings' ? (
+                  t(sourceLabels[source.mode])
+                ) : summary ? (
+                  <>
+                    {t(success ? 'latestSuccess' : 'latestFailure')}{' '}
+                    <time
+                      dateTime={new Date(summary.loggedInAt).toISOString()}
+                      className="inline-block tabular-nums @min-[32rem]:ml-1"
+                    >
+                      {format.format(summary.loggedInAt)}
+                    </time>
+                  </>
+                ) : (
+                  t('noHistory')
+                )}
+              </span>
+              <ChevronRightIcon className="col-start-3 row-span-2 row-start-1 text-muted-foreground @min-[32rem]:col-start-4 @min-[32rem]:row-span-1" />
+            </Button>
+          </div>
+        )
+      })}
+      {panel && (
+        <L4AppDialogRoot
+          open
+          onOpenChange={(open) => {
+            if (!open && !savingSource) setPanel(null)
+          }}
+        >
+          <L4AppDialogContent
+            className={panel === 'history' ? 'z-[120] max-w-2xl' : 'z-[120] max-w-md'}
+            backdropClassName="z-[115]"
+            finalFocus
+            showCloseButton={!savingSource}
+          >
+            <L4AppDialogHeader className="px-4 pt-4 pr-12">
+              <L4AppDialogTitle>{t(panel)}</L4AppDialogTitle>
+            </L4AppDialogHeader>
+            {panel === 'sourceSettings' ? (
+              <LoginSourceForm source={source} disabled={disabled} onSave={onSave} />
+            ) : (
+              <L4AppDialogBody>
+                <div className="@container space-y-4 p-4">
+                  <dl className="grid gap-3 @min-[34rem]:grid-cols-2">
+                    {(
+                      [
+                        ['latestSuccess', success],
+                        ['latestFailure', failure]
+                      ] as const
+                    ).map(([label, latest]) => (
+                      <div key={label} className="min-w-0">
+                        <dt className="text-muted-foreground">{t(label)}</dt>
+                        <dd className="tabular-nums">
+                          {latest ? (
+                            <>
+                              <time dateTime={new Date(latest.loggedInAt).toISOString()}>
+                                {format.format(latest.loggedInAt)}
+                              </time>
+                              <span className="block break-all text-muted-foreground">
+                                {t('historyIp')}：{latest.ip ?? t('unknownIp')}
+                              </span>
+                            </>
+                          ) : (
+                            t('noHistory')
+                          )}
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="font-semibold">
+                      {t('activity')} ({records.length})
+                    </h3>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={onRefresh}
+                      disabled={disabled}
+                    >
+                      <RefreshCwIcon aria-hidden="true" />
+                      {t('refreshActivity')}
+                    </Button>
+                  </div>
+                  {error && (
+                    <p role="alert" className="text-destructive">
+                      {error}
+                    </p>
+                  )}
+                  {records.length > 0 && (
+                    <div className="max-h-80 overflow-auto rounded-lg border">
+                      <table className="w-full table-fixed text-left text-sm">
+                        <thead className="sticky top-0 bg-muted text-xs text-muted-foreground">
+                          <tr>
+                            {(['historyTime', 'historyResult', 'historyIp'] as const).map((key) => (
+                              <th key={key} className="px-2 py-1.5 font-medium">
+                                {t(key)}
+                              </th>
+                            ))}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {records.map((record, index) => (
+                            <tr key={`${record.loggedInAt}:${index}`} className="border-t">
+                              <td className="px-2 py-1.5 wrap-anywhere tabular-nums">
+                                {format.format(record.loggedInAt)}
+                              </td>
+                              <td className="px-2 py-1.5">
+                                {t(record.result === 'success' ? 'success' : 'wrongPassword')}
+                              </td>
+                              <td className="px-2 py-1.5 font-mono break-all">
+                                {record.ip ?? t('unknownIp')}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              </L4AppDialogBody>
+            )}
+          </L4AppDialogContent>
+        </L4AppDialogRoot>
+      )}
+    </>
+  )
+}
+
+function LoginSourceForm({
+  source,
+  disabled,
+  onSave
+}: {
+  source: L2LoginSource
+  disabled: boolean
+  onSave: SaveSource
+}): React.JSX.Element {
+  const { t } = useTranslation('auth')
   const [mode, setMode] = useState(source.mode)
   const [header, setHeader] = useState<'x-real-ip' | 'x-forwarded-for'>(
     source.mode === 'connection' ? 'x-real-ip' : source.header
@@ -64,103 +246,33 @@ export function L2LoginActivity({
     }
   }
   return (
-    <section className="min-w-0 space-y-3 border-b pb-5" aria-labelledby="login-activity-title">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 id="login-activity-title" className="text-sm font-semibold">
-          {t('activity')}
-        </h3>
-        <Button type="button" variant="ghost" size="sm" onClick={onRefresh} disabled={disabled}>
-          <RefreshCwIcon aria-hidden="true" />
-          {t('refreshActivity')}
-        </Button>
-      </div>
-      <dl className="grid gap-3 @min-[34rem]:grid-cols-2">
-        {(['success', 'wrong-password'] as const).map((result) => {
-          const latest = records.find((item) => item.result === result)
-          return (
-            <div key={result} className="min-w-0">
-              <dt className="text-sm text-muted-foreground">
-                {t(result === 'success' ? 'latestSuccess' : 'latestFailure')}
-              </dt>
-              <dd className="text-sm tabular-nums">
-                {latest ? (
-                  <>
-                    <time dateTime={new Date(latest.loggedInAt).toISOString()}>
-                      {format.format(latest.loggedInAt)}
-                    </time>
-                    <span className="ml-2 break-all text-muted-foreground">
-                      {t('historyIp')}：{latest.ip ?? t('unknownIp')}
-                    </span>
-                  </>
-                ) : (
-                  t('noHistory')
-                )}
-              </dd>
-            </div>
-          )
-        })}
-      </dl>
-      {records.length ? (
-        <details className="group">
-          <summary className={summaryClass}>
-            <ChevronRightIcon className="size-4 group-open:rotate-90" />
-            {t('history')} ({records.length})
-          </summary>
-          <div className="max-h-72 overflow-auto rounded-lg border">
-            <table className="w-full table-fixed text-left text-sm">
-              <thead className="sticky top-0 bg-muted">
-                <tr>
-                  {(['historyTime', 'historyResult', 'historyIp'] as const).map((key) => (
-                    <th key={key} className="px-2 py-1.5 font-medium">
-                      {t(key)}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {records.map((record, index) => (
-                  <tr key={`${record.loggedInAt}:${index}`} className="border-t">
-                    <td className="px-2 py-1.5 tabular-nums">{format.format(record.loggedInAt)}</td>
-                    <td className="px-2 py-1.5">
-                      {t(record.result === 'success' ? 'success' : 'wrongPassword')}
-                    </td>
-                    <td className="break-all px-2 py-1.5 font-mono">
-                      {record.ip ?? t('unknownIp')}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </details>
-      ) : null}
-      <details className="group">
-        <summary className={summaryClass}>
-          <ChevronRightIcon className="size-4 group-open:rotate-90" />
-          {t('sourceSettings')}
-        </summary>
+    <>
+      <L4AppDialogBody>
         <form
-          className="mt-2 max-w-md space-y-3 text-sm"
+          id="login-source-form"
+          className="space-y-3 p-4"
           onChange={() => setFeedback('')}
           onSubmit={(event) => {
             event.preventDefault()
             void save()
           }}
         >
-          <fieldset className="space-y-3" disabled={disabled}>
-            <label className="grid gap-1">
+          <fieldset className="min-w-0 space-y-3" disabled={disabled}>
+            <label className="grid min-w-0 gap-1">
               {t('sourceMode')}
               <select
                 className={selectClass}
                 value={mode}
                 onChange={(event) => setMode(event.target.value as L2LoginSource['mode'])}
               >
-                <option value="connection">{t('sourcePeer')}</option>
-                <option value="selected">{t('sourceSelected')}</option>
-                <option value="all">{t('sourceAll')}</option>
+                {(['connection', 'selected', 'all'] as const).map((value) => (
+                  <option key={value} value={value}>
+                    {t(sourceLabels[value])}
+                  </option>
+                ))}
               </select>
             </label>
-            {mode === 'selected' ? (
+            {mode === 'selected' && (
               <label className="grid gap-1">
                 {t('sourcePeers')}
                 <Textarea
@@ -170,8 +282,8 @@ export function L2LoginActivity({
                   required
                 />
               </label>
-            ) : null}
-            {mode !== 'connection' ? (
+            )}
+            {mode !== 'connection' && (
               <label className="grid gap-1">
                 {t('sourceHeader')}
                 <select
@@ -183,17 +295,22 @@ export function L2LoginActivity({
                   <option value="x-forwarded-for">X-Forwarded-For</option>
                 </select>
               </label>
-            ) : null}
+            )}
             <p className="text-muted-foreground">
               {t(mode === 'all' ? 'sourceRisk' : 'sourceHint')}
             </p>
-            <Button type="submit" variant="outline" disabled={disabled}>
-              {t('sourceSave')}
-            </Button>
           </fieldset>
-          {feedback ? <p role="status">{feedback}</p> : null}
+          {feedback && <p role="status">{feedback}</p>}
         </form>
-      </details>
-    </section>
+      </L4AppDialogBody>
+      <L4AppDialogFooter>
+        <L4AppDialogClose render={<Button variant="ghost" disabled={disabled} />}>
+          {t('common:cancel')}
+        </L4AppDialogClose>
+        <Button type="submit" form="login-source-form" disabled={disabled}>
+          {t('sourceSave')}
+        </Button>
+      </L4AppDialogFooter>
+    </>
   )
 }

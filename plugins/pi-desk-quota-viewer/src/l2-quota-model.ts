@@ -37,12 +37,15 @@ export function quotaTypeLabel(type: string): string {
   return TYPE_LABELS[type] ?? type
 }
 
-export function groupChannels<T extends { adapter: string }>(items: readonly T[]): T[][] {
+export function groupChannels<T extends { adapter: string } | QuotaRecord>(
+  items: readonly T[]
+): T[][] {
   const channels = new Map<string, T[]>()
   for (const item of items) {
-    const group = channels.get(item.adapter)
+    const adapter = 'adapter' in item ? item.adapter : item.source.adapter
+    const group = channels.get(adapter)
     if (group) group.push(item)
-    else channels.set(item.adapter, [item])
+    else channels.set(adapter, [item])
   }
   return [...channels.values()]
 }
@@ -145,22 +148,16 @@ export function matchesSearch(query: string, ...values: Array<string | null>): b
   return !search || values.some((value) => value?.toLocaleLowerCase().includes(search))
 }
 
-export function filterRecords(
-  records: readonly QuotaRecord[],
-  adapter: string,
-  query: string
-): QuotaRecord[] {
-  return records.filter(
-    (record) =>
-      (!adapter || record.source.adapter === adapter) &&
-      matchesSearch(
-        query,
-        recordLabel(record),
-        record.account?.key ?? null,
-        record.account ? quotaTypeLabel(record.account.type) : null,
-        record.source.name,
-        record.source.adapterLabel
-      )
+export function filterRecords(records: readonly QuotaRecord[], query: string): QuotaRecord[] {
+  return records.filter((record) =>
+    matchesSearch(
+      query,
+      recordLabel(record),
+      record.account?.key ?? null,
+      record.account ? quotaTypeLabel(record.account.type) : null,
+      record.source.name,
+      record.source.adapterLabel
+    )
   )
 }
 
@@ -280,6 +277,53 @@ export function recordResetCredits(record: QuotaRecord): QuotaBalanceResource | 
   )
 }
 
+export function recordMetrics(record: QuotaRecord): Array<QuotaResource | null> {
+  const slots = summarySlots(record)
+  const resets = recordResetCredits(record)
+  if (resets) slots.push(resets)
+  return slots
+}
+
+export function metricLabel(resource: QuotaResource, locale: QuotaLocale): string {
+  if (resource.key === 'reset-credits') return quotaText(locale, '可重置次数')
+  if (resource.key === 'monthly-credits') return quotaText(locale, '月余额')
+  if (resource.kind === 'quota' && !resource.scope.model && !resource.scope.feature) {
+    if (quotaPrimaryValue(resource).label !== '剩余') return resourceLabel(resource, locale)
+    if (resource.window.durationSeconds === 18000) return quotaText(locale, '5 小时剩余')
+    if (resource.window.durationSeconds === 86400) return quotaText(locale, '每日剩余')
+    if (isWeeklyResource(resource)) return quotaText(locale, '每周剩余')
+    if (resource.label === '月额度') return quotaText(locale, '每月剩余')
+  }
+  return shortResourceLabel(resource, locale)
+}
+
+export interface QuotaColumn {
+  slot: number
+  label: string
+  trailing: boolean
+}
+
+export function channelColumns(
+  records: readonly QuotaRecord[],
+  locale: QuotaLocale
+): QuotaColumn[] {
+  const columns: QuotaColumn[] = []
+  for (const record of records) {
+    const metrics = recordMetrics(record)
+    // 多模型或同一位置的含义不同，标签留在各自读数旁，不能借用其他账号的表头。
+    if (metrics.length > 3) return []
+    for (const [slot, resource] of metrics.entries()) {
+      if (!resource) continue
+      const label = metricLabel(resource, locale)
+      const trailing = slot === 2 && resource.kind === 'balance'
+      const previous = columns[slot]
+      if (previous && (previous.label !== label || previous.trailing !== trailing)) return []
+      columns[slot] = { slot, label, trailing }
+    }
+  }
+  return columns.filter(Boolean)
+}
+
 export function detailResources(record: QuotaRecord): QuotaResource[] {
   const shown = new Set(summaryResources(record).map((resource) => resource.key))
   const resetCredits = recordResetCredits(record)
@@ -335,7 +379,6 @@ export interface QuotaRecordDetails {
   resources: QuotaResource[]
   supplements: QuotaSupplementaryDetail[]
   source: string
-  type: string | null
   observedAt: number | null
   errors: string[]
   hasDetails: boolean
@@ -357,7 +400,6 @@ export function recordDetails(record: QuotaRecord): QuotaRecordDetails {
     resources,
     supplements,
     source: source.name,
-    type: account ? quotaTypeLabel(account.type) : null,
     observedAt,
     errors,
     hasDetails:
@@ -466,6 +508,7 @@ export function formatValue(
       return new Intl.NumberFormat(locale, {
         style: 'currency',
         currency: unit.code,
+        currencyDisplay: unit.code === 'USD' ? 'narrowSymbol' : 'symbol',
         maximumFractionDigits: 4
       }).format(value.value)
     } catch {

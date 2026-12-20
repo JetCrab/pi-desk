@@ -2,6 +2,20 @@
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
+import {
+  ChevronRightIcon,
+  HardDriveDownloadIcon,
+  HardDriveUploadIcon,
+  InfoIcon
+} from 'lucide-react'
+import {
+  L4AppDialogBody,
+  L4AppDialogContent,
+  L4AppDialogHeader,
+  L4AppDialogRoot,
+  L4AppDialogTitle,
+  L4AppDialogTrigger
+} from '@client/l4_foundation/ui/l4-app-dialog'
 import { L4LoadingSpinner } from '@client/l4_foundation/ui/loading/l4-loading-spinner'
 import { L4LoadingState } from '@client/l4_foundation/ui/loading/l4-loading-state'
 import { Button } from '@client/l4_foundation/ui/shadcn/button'
@@ -81,21 +95,35 @@ export function L2EnvironmentSettings({ clientId }: { clientId: string }): React
   const invalidateConfirmation = (): void => setConfirming(false)
 
   return (
-    <section aria-labelledby="environment-title" className="min-w-0 space-y-6">
-      <header className="space-y-2">
-        <h2 id="environment-title" className="text-xl font-semibold sm:sr-only">
+    <section aria-labelledby="environment-title" className="@container min-w-0 space-y-2">
+      <header className="flex min-h-8 flex-wrap items-center justify-between gap-2">
+        <h3
+          id="environment-title"
+          tabIndex={-1}
+          className="rounded-sm text-sm font-semibold focus-visible:outline-ring"
+        >
           {t('environmentBackup')}
-        </h2>
-        <p className="text-sm text-muted-foreground">{t('environment.description')}</p>
-        <p className="text-sm text-muted-foreground">{t('environment.scope')}</p>
-        {state.capabilities && !state.capabilities.desktopAvailable ? (
-          <p className="text-sm text-muted-foreground">{t('environment.desktopScope')}</p>
-        ) : null}
+        </h3>
+        <L4AppDialogRoot>
+          <L4AppDialogTrigger
+            render={<Button variant="ghost" className="-mr-2 gap-1.5 text-muted-foreground" />}
+          >
+            <InfoIcon />
+            {t('environment.scopeTitle')}
+          </L4AppDialogTrigger>
+          <L4AppDialogContent className="z-[120]" backdropClassName="z-[115]" finalFocus>
+            <L4AppDialogHeader className="px-4 pt-4 pr-12">
+              <L4AppDialogTitle>{t('environment.scopeTitle')}</L4AppDialogTitle>
+            </L4AppDialogHeader>
+            <L4AppDialogBody>
+              <div className="space-y-3 p-4">
+                <p>{t('environment.description')}</p>
+                <p className="text-muted-foreground">{t('environment.scope')}</p>
+              </div>
+            </L4AppDialogBody>
+          </L4AppDialogContent>
+        </L4AppDialogRoot>
       </header>
-      {state.pending === 'load' ? <L4LoadingState>{t('common:loading')}</L4LoadingState> : null}
-      {state.capabilities && !canRestart ? (
-        <p className="rounded-xl border bg-muted p-4 text-sm">{t('environment.unsupported')}</p>
-      ) : null}
       {!state.capabilities && state.pending !== 'load' ? (
         <div className="space-y-2">
           <p className="text-sm text-muted-foreground">{t('environment.capabilitiesFailed')}</p>
@@ -208,27 +236,53 @@ export function L2EnvironmentSettings({ clientId }: { clientId: string }): React
         </section>
       ) : null}
       {!preview ? (
-        <div className="flex flex-wrap gap-2">
-          <Button
-            ref={exportButton}
-            type="button"
-            disabled={busy || !canRestart}
-            onClick={() => {
-              runtime.resetExportDraft()
-              setExportOpen(true)
-            }}
-          >
-            {t('environment.exportTitle')}
-          </Button>
-          <Button
-            ref={importButton}
-            type="button"
-            variant="outline"
-            disabled={busy || !state.capabilities}
-            onClick={() => fileInput.current?.click()}
-          >
-            {t('environment.importTitle')}
-          </Button>
+        <div
+          className="grid gap-2 @min-[38rem]:grid-cols-2 @min-[38rem]:gap-4"
+          aria-busy={state.pending === 'load'}
+        >
+          {[
+            {
+              ref: exportButton,
+              title: t('environment.exportTitle'),
+              summary: t('environment.exportSummary'),
+              Icon: HardDriveDownloadIcon,
+              disabled: !canRestart,
+              onClick: () => {
+                runtime.resetExportDraft()
+                setExportOpen(true)
+              }
+            },
+            {
+              ref: importButton,
+              title: t('environment.importTitle'),
+              summary: t('environment.importSummary'),
+              Icon: HardDriveUploadIcon,
+              disabled: !state.capabilities,
+              onClick: () => fileInput.current?.click()
+            }
+          ].map(({ ref, title, summary, Icon, disabled, onClick }) => (
+            <Button
+              key={title}
+              ref={ref}
+              type="button"
+              variant="outline"
+              aria-label={title}
+              disabled={busy || disabled}
+              onClick={onClick}
+              className="min-w-0 justify-start gap-3 rounded-xl px-4 py-3.5 text-left whitespace-normal @min-[44rem]:gap-4 @min-[44rem]:px-5 @min-[44rem]:py-5.5"
+            >
+              <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent @min-[44rem]:size-11 @min-[44rem]:rounded-xl">
+                <Icon className="size-5" />
+              </span>
+              <span className="min-w-0 space-y-1">
+                <span className="block font-semibold">{title}</span>
+                <span className="block font-normal text-pretty text-muted-foreground">
+                  {summary}
+                </span>
+              </span>
+              <ChevronRightIcon className="ml-auto text-muted-foreground" />
+            </Button>
+          ))}
           <input
             ref={fileInput}
             hidden
@@ -243,6 +297,17 @@ export function L2EnvironmentSettings({ clientId }: { clientId: string }): React
             }}
           />
         </div>
+      ) : null}
+      {state.pending === 'load' && !state.operationId ? (
+        <L4LoadingState compact className="justify-start py-0">
+          {t('common:loading')}
+        </L4LoadingState>
+      ) : null}
+      {state.capabilities && !state.capabilities.desktopAvailable ? (
+        <p className="text-sm text-muted-foreground">{t('environment.desktopScope')}</p>
+      ) : null}
+      {state.capabilities && !canRestart ? (
+        <p className="rounded-xl border bg-muted p-4 text-sm">{t('environment.unsupported')}</p>
       ) : null}
       {dialog ? (
         <L2EnvironmentTransferDialog

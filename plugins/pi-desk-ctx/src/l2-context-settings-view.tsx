@@ -534,13 +534,16 @@ export function ContextIgnoreSettingsPage({
         aria-label="上下文忽略设置"
       >
         <PluginLoadingState
-          loading={settings.loading}
+          className={settings.loading ? 'pi-desk-wait' : undefined}
+          loading={settings.loading && !settings.loaded}
           error={!settings.loaded ? settings.error : null}
           onRetry={settings.reload}
         >
           <form
             ref={form}
             className="pi-desk-ctx-form"
+            inert={settings.loading}
+            aria-busy={settings.loading}
             id={`${tabId}-form`}
             noValidate
             onSubmit={(event) => {
@@ -649,7 +652,7 @@ export function ContextIgnoreSettingsPage({
           </form>
         </PluginLoadingState>
       </PluginScroll>
-      {!settings.loading && settings.loaded ? (
+      {settings.loaded ? (
         <PluginActionRow align="between" className="pi-desk-ctx-footer">
           <PluginButton
             variant="ghost"
@@ -671,10 +674,12 @@ export function ContextIgnoreSettingsPage({
               variant="primary"
               type="submit"
               form={`${tabId}-form`}
-              disabled={!settings.dirty || settings.saving}
+              disabled={!settings.dirty || settings.saving || settings.loading}
+              aria-busy={settings.saving}
+              aria-label="保存设置"
+              style={{ minWidth: '5rem' }}
             >
-              {settings.saving ? <PluginSpinner /> : null}
-              {settings.saving ? '保存中…' : '保存设置'}
+              {settings.saving ? <PluginSpinner /> : '保存设置'}
             </PluginButton>
           </PluginActionRow>
         </PluginActionRow>

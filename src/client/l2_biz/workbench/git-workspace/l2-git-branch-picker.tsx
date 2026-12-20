@@ -361,8 +361,8 @@ export function L2GitBranchPicker({
             disabled={workspace?.heads.status === 'loading'}
             onClick={() => void runtime.refreshHeads(target.cwd)}
           >
-            {workspace?.heads.status === 'loading' ? (
-              <L4LoadingSpinner className="size-4" />
+            {workspace?.heads.status === 'loading' && repositories.length > 0 ? (
+              <L4LoadingSpinner className="pi-desk-wait size-4" />
             ) : (
               <RefreshCwIcon className="size-4" />
             )}
@@ -519,7 +519,10 @@ export function L2GitBranchPicker({
                   </p>
                 ) : branches?.status === 'loading' && !branchData ? (
                   <div className="flex min-h-24 items-center justify-center gap-2 text-xs text-muted-foreground">
-                    <L4LoadingSpinner className="size-4" /> {t('loadingBranches')}
+                    <span role="status" className="pi-desk-wait inline-flex items-center gap-2">
+                      <L4LoadingSpinner aria-hidden="true" className="size-4" />{' '}
+                      {t('loadingBranches')}
+                    </span>
                   </div>
                 ) : branches?.status === 'error' ? (
                   <div className="flex min-h-24 flex-col items-center justify-center gap-2 text-center text-xs text-destructive">

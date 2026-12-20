@@ -3,6 +3,7 @@
 import { ChevronRightIcon, FolderIcon, FolderOpenIcon } from 'lucide-react'
 import type { ComponentPropsWithRef } from 'react'
 import { cn } from '@client/l4_foundation/lib/l4-utils'
+import { L4LoadingSpinner } from '@client/l4_foundation/ui/loading/l4-loading-spinner'
 import {
   Collapsible,
   CollapsibleContent,
@@ -59,7 +60,14 @@ export function L3ProjectTreeFolder({
                 )}
               />
             </span>
-            <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+            {props['aria-busy'] ? (
+              <L4LoadingSpinner
+                className="pi-desk-wait size-4 shrink-0 text-muted-foreground"
+                aria-hidden="true"
+              />
+            ) : (
+              <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+            )}
             <span className="flex min-w-0 items-baseline">
               {prefix ? (
                 <>

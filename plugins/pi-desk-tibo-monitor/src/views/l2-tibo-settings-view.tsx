@@ -53,6 +53,16 @@ export function TiboSettingsView({
           void state.save()
         }}
       >
+        {!firstSetup ? (
+          <label className="tibo-toggle">
+            <PluginCheckbox
+              checked={draft.enabled}
+              disabled={saving}
+              onChange={(event) => state.setDraft({ ...draft, enabled: event.target.checked })}
+            />
+            {tiboText(region, '启用监听', 'Enable monitoring')}
+          </label>
+        ) : null}
         <div className="tibo-model-field">
           <PluginSelect
             label={tiboText(region, '翻译模型', 'Translation model')}
@@ -107,16 +117,6 @@ export function TiboSettingsView({
             </PluginButton>
           </PluginActionRow>
         </div>
-        {!firstSetup ? (
-          <label className="tibo-toggle">
-            <PluginCheckbox
-              checked={draft.enabled}
-              disabled={saving}
-              onChange={(event) => state.setDraft({ ...draft, enabled: event.target.checked })}
-            />
-            {tiboText(region, '启用监听', 'Enable monitoring')}
-          </label>
-        ) : null}
         <div className="tibo-fields">
           <PluginField
             label={tiboText(region, '检查间隔（秒）', 'Check interval (seconds)')}

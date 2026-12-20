@@ -305,9 +305,15 @@ export function SessionAnalysisPanel({
           ))}
         </div>
         <div className="usage-profiler-actions">
-          <PluginButton variant="secondary" disabled={loading} onClick={() => void load()}>
-            {loading ? <PluginSpinner /> : null}
-            {loading ? '分析中…' : '刷新'}
+          <PluginButton
+            variant="secondary"
+            disabled={loading}
+            aria-busy={loading}
+            aria-label="刷新"
+            style={{ minWidth: '3rem' }}
+            onClick={() => void load()}
+          >
+            {loading && analysis ? <PluginSpinner /> : '刷新'}
           </PluginButton>
           <a
             href="https://pidesk.dev/docs/usage/"
@@ -341,7 +347,7 @@ export function SessionAnalysisPanel({
           </PluginAlert>
         ) : null}
         {loading && !analysis ? (
-          <PluginLoadingState loading loadingLabel="正在建立会话使用量、上下文和活动时间轴…">
+          <PluginLoadingState className="pi-desk-wait" loading loadingLabel="正在读取会话分析…">
             {null}
           </PluginLoadingState>
         ) : null}
@@ -657,7 +663,7 @@ function EventList({
   const sourceMap = new Map(sources.map((source) => [source.key, source]))
   if (loading) {
     return (
-      <PluginLoadingState loading loadingLabel="正在读取活动…">
+      <PluginLoadingState className="pi-desk-wait" loading loadingLabel="正在读取活动…">
         {null}
       </PluginLoadingState>
     )

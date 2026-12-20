@@ -446,7 +446,7 @@ export function L3ProjectDocumentView({
 function Loading(): React.JSX.Element {
   const { t } = useTranslation('projectFiles')
   return (
-    <div className="flex size-full items-center justify-center gap-2 text-sm text-muted-foreground">
+    <div className="pi-desk-wait flex size-full items-center justify-center gap-2 text-sm text-muted-foreground">
       <L4LoadingSpinner className="size-4" />
       {t('loadingFile')}
     </div>

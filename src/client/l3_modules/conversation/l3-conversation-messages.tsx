@@ -60,6 +60,12 @@ import {
   CollapsibleContent,
   CollapsibleTrigger
 } from '@client/l4_foundation/ui/shadcn/collapsible'
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuTrigger
+} from '@client/l4_foundation/ui/shadcn/context-menu'
 import { L3ConversationCallSummary } from './l3-conversation-call-summary'
 import { L3ConversationCodemodeCalls } from './l3-conversation-codemode-calls'
 import { L3ConversationMarkdown } from './l3-conversation-markdown'
@@ -90,6 +96,8 @@ interface DetailLoadState {
   error: string | null
   load: () => Promise<void>
 }
+
+export const L3ConversationFindTarget = createContext<{ identity: string } | null>(null)
 
 const USER_MESSAGE_COLLAPSE_THRESHOLD_LINES = 6
 const THINKING_RENDER_CHARACTER_LIMIT = 5_000
@@ -143,13 +151,15 @@ interface ExpandableDetailState {
 
 function useExpandableDetail(
   message: L3ConversationDisplayMessage,
-  onLoadDetail: L3ConversationLoadDetail
+  onLoadDetail: L3ConversationLoadDetail,
+  hasLocalDetail = false
 ): ExpandableDetailState {
   const [open, setOpen] = useState(false)
   const { loading, error, load } = useDetailLoad(message, onLoadDetail)
   const expandable =
     !message.temporary &&
-    (message.summary.hasDetail ||
+    (hasLocalDetail ||
+      message.summary.hasDetail ||
       (message.summary.type === 'tool' && Boolean(message.summary.images?.length)))
 
   const handleOpenChange = (nextOpen: boolean): void => {
@@ -478,10 +488,30 @@ function MessageImages({
   )
 }
 
-function UserMessageText({ text }: { text: string }): React.JSX.Element {
+function useFindExpansion(
+  matches: boolean
+): [boolean, React.Dispatch<React.SetStateAction<boolean>>] {
+  const [expanded, setExpanded] = useState(matches)
+  const [previous, setPrevious] = useState(matches)
+  if (matches !== previous) {
+    setPrevious(matches)
+    if (matches) setExpanded(true)
+  }
+  return [expanded, setExpanded]
+}
+
+function UserMessageText({
+  text,
+  identity
+}: {
+  text: string
+  identity: string
+}): React.JSX.Element {
   const { t } = useTranslation('conversation')
   const textRef = useRef<HTMLParagraphElement>(null)
-  const [expanded, setExpanded] = useState(false)
+  const [expanded, setExpanded] = useFindExpansion(
+    useContext(L3ConversationFindTarget)?.identity === identity
+  )
   const [collapsible, setCollapsible] = useState<boolean | null>(null)
 
   useLayoutEffect(() => {
@@ -503,14 +533,14 @@ function UserMessageText({ text }: { text: string }): React.JSX.Element {
 
   const handleToggle = useCallback((): void => {
     setExpanded((current) => !current)
-  }, [])
+  }, [setExpanded])
 
   return (
     <div className="min-w-0">
       <div
         className={cn('relative', !expanded && collapsible !== false && styles.userTextCollapsed)}
       >
-        <p ref={textRef} className="whitespace-pre-wrap break-words">
+        <p ref={textRef} data-chat-find-body={identity} className="whitespace-pre-wrap break-words">
           {text}
         </p>
         {collapsible && !expanded ? (
@@ -570,7 +600,9 @@ function UserMessage({
             onAcquireImage={onAcquireImage}
           />
         ) : null}
-        {message.summary.text ? <UserMessageText text={message.summary.text} /> : null}
+        {message.summary.text ? (
+          <UserMessageText text={message.summary.text} identity={message.identity} />
+        ) : null}
       </MessageContent>
       {message.timestampMs === null ? null : (
         <MessageToolbar className="mt-0 justify-end gap-1 text-xs text-muted-foreground">
@@ -613,7 +645,7 @@ function AssistantText({
       data-chat-scroll-anchor={`${message.identity}:text`}
       className={cn(styles.copyableMessage, 'max-w-full gap-1')}
     >
-      <MessageContent className="w-full">
+      <MessageContent className="w-full" data-chat-find-body={message.identity}>
         <L3ConversationMarkdown isAnimating={streaming} mode={streaming ? 'streaming' : 'static'}>
           {text}
         </L3ConversationMarkdown>
@@ -957,6 +989,53 @@ function BashToolElapsedTime({
   return <>{formatL3ConversationBashToolDuration(elapsedMs)}</>
 }
 
+function ToolActivity({
+  summary
+}: {
+  summary: Extract<L3ConversationDisplayMessage['summary'], { type: 'tool' }>
+}): ReactNode {
+  const { t } = useTranslation('conversation')
+  const { kind, activity } = summary
+  if (!activity) return null
+
+  // activity 是已有摘要中的展示文本；未知格式保留原文。
+  if (kind === 'read') {
+    const range = /^(\d+)-(\d*)$/.exec(activity)
+    if (range) {
+      const [, start, end] = range
+      const lines = end ? t('readLines', { start, end }) : t('readFrom', { start })
+      return (
+        <>
+          <span>{t('readRange')}</span>
+          <span className="text-foreground">
+            {start === end ? t('readLine', { start }) : lines}
+          </span>
+        </>
+      )
+    }
+  }
+  if (kind === 'edit') {
+    const edits = /^([\d,]+)(?: · (-[\d,]+)? ?(\+[\d,]+)?)?$/.exec(activity)
+    if (edits) {
+      const [, total, removed, added] = edits
+      return (
+        <>
+          <span>{t('editReplacements', { total })}</span>
+          {removed && <span className="font-mono text-red-800 dark:text-red-200">{removed}</span>}
+          {added && (
+            <span className="font-mono text-emerald-800 dark:text-emerald-200">{added}</span>
+          )}
+        </>
+      )
+    }
+  }
+  if (kind === 'write') {
+    const size = /^([\d,]+) · L([\d,]+)$/.exec(activity)
+    if (size) return t('writeSize', { characters: size[1], lines: size[2] })
+  }
+  return activity
+}
+
 function ToolCardShell({
   message,
   onLoadDetail,
@@ -979,19 +1058,9 @@ function ToolCardShell({
   const onAcquireImage = useContext(L3ConversationImageContext)
   const hasImages =
     !message.temporary && message.summary.type === 'tool' && Boolean(message.summary.images?.length)
-  const { open, expandable, loading, error, handleOpenChange } = useExpandableDetail(
-    message,
-    onLoadDetail
-  )
   const display =
     message.summary.type === 'tool'
-      ? {
-          name: message.summary.name,
-          reasoning: message.summary.reasoning,
-          inputPreview: message.summary.inputPreview,
-          activity: message.summary.activity,
-          usage: message.summary.usage
-        }
+      ? message.summary
       : {
           name: 'bash',
           reasoning: null,
@@ -1003,8 +1072,74 @@ function ToolCardShell({
   const bashSummary =
     message.summary.type === 'tool' && message.summary.kind === 'bash' ? message.summary : null
   const failed = message.summary.status === 'error'
-  const previewable = !message.temporary && previewPath !== null && onPreviewFile !== undefined
+  const openFile =
+    !message.temporary && previewPath && onPreviewFile ? () => onPreviewFile(previewPath) : null
   const filePathDisplay = previewPath ? toolFilePathDisplay(previewPath, cwd) : null
+  const hasLocalDetail = Boolean(filePathDisplay || activity || usage)
+  const { open, expandable, loading, error, handleOpenChange } = useExpandableDetail(
+    message,
+    onLoadDetail,
+    hasLocalDetail
+  )
+  const trigger = (
+    <CollapsibleTrigger
+      disabled={!expandable}
+      className={cn(
+        'grid min-h-14 w-full items-center gap-x-2 px-3 py-1.5 text-left',
+        bashSummary?.timing
+          ? 'grid-cols-[auto_minmax(0,1fr)_auto]'
+          : 'grid-cols-[auto_minmax(0,1fr)]',
+        expandable &&
+          'cursor-pointer hover:bg-accent focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring'
+      )}
+      aria-label={
+        expandable ? t(open ? 'collapseTool' : 'expandTool', { name }) : t('tool', { name })
+      }
+    >
+      <ToolIcon
+        name={name}
+        filePath={previewPath}
+        className="col-start-1 row-start-1 size-4 text-muted-foreground"
+      />
+      <span className="col-start-2 row-start-1 flex min-h-7 min-w-0 items-center gap-2">
+        <span className="shrink-0 font-mono font-medium">{name}</span>
+        {reasoning ? (
+          <span className="min-w-0 flex-1 truncate text-foreground">{reasoning}</span>
+        ) : null}
+      </span>
+      {filePathDisplay ? (
+        <span
+          className={cn(
+            styles.toolFilePath,
+            'col-start-2 row-start-2 flex min-w-0 items-baseline overflow-hidden font-mono text-xs'
+          )}
+          title={filePathDisplay.fullPath}
+        >
+          <span className="flex min-w-0 max-w-full shrink-0 items-baseline text-foreground">
+            <span className="min-w-0 truncate">{filePathDisplay.fileStem}</span>
+            <span className="shrink-0">{filePathDisplay.fileExtension}</span>
+          </span>
+          {filePathDisplay.directory ? (
+            <span
+              className={cn(styles.toolFileDirectory, 'min-w-0 truncate text-muted-foreground')}
+            >
+              {' · '}
+              {filePathDisplay.directory}
+            </span>
+          ) : null}
+        </span>
+      ) : inputPreview ? (
+        <span className="col-start-2 row-start-2 truncate font-mono text-xs text-muted-foreground">
+          {inputPreview}
+        </span>
+      ) : null}
+      {bashSummary?.timing ? (
+        <span className="col-start-3 row-start-2 text-right font-mono text-xs tabular-nums whitespace-nowrap text-muted-foreground">
+          <BashToolElapsedTime status={bashSummary.status} timing={bashSummary.timing} />
+        </span>
+      ) : null}
+    </CollapsibleTrigger>
+  )
 
   return (
     <Collapsible
@@ -1018,112 +1153,59 @@ function ToolCardShell({
       data-message-id={message.identity}
       data-chat-scroll-anchor={`${message.identity}:tool`}
     >
-      <div className="relative">
-        <CollapsibleTrigger
-          disabled={!expandable}
-          className={cn(
-            'relative grid min-h-14 w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 px-3 py-1.5 text-left',
-            expandable &&
-              'cursor-pointer hover:bg-accent focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring'
-          )}
-          aria-label={
-            expandable ? t(open ? 'collapseTool' : 'expandTool', { name }) : t('tool', { name })
-          }
-        >
-          <ToolIcon
-            name={name}
-            filePath={previewPath}
-            className="col-start-1 row-start-1 size-4 text-muted-foreground"
-          />
-          <span className="col-start-2 row-start-1 flex min-h-7 min-w-0 items-center gap-2">
-            <span className="shrink-0 font-mono font-medium">{name}</span>
-            {reasoning ? (
-              <span className="min-w-0 flex-1 truncate text-foreground">{reasoning}</span>
-            ) : null}
-            {usage ? <ChatUsageText usage={usage} compactOnly /> : null}
-          </span>
-          <span className="col-start-3 row-start-1 flex min-h-7 items-center justify-end gap-2">
-            {/* 预览按钮独立于折叠触发器，此处只保留它在首行的位置。 */}
-            {previewable ? <span className="size-7" aria-hidden="true" /> : null}
-            {expandable ? (
-              <span className="flex size-7 items-center justify-center" aria-hidden="true">
-                <ChevronDownIcon
-                  data-tool-disclosure=""
-                  className={cn(
-                    'size-4 text-muted-foreground transition-transform',
-                    open && 'rotate-180'
-                  )}
-                />
-              </span>
-            ) : null}
-          </span>
-          {filePathDisplay ? (
-            <span
-              className={cn(
-                styles.toolFilePath,
-                'col-start-2 row-start-2 flex min-w-0 items-baseline overflow-hidden font-mono text-xs'
-              )}
-              title={filePathDisplay.fullPath}
-            >
-              <span className="flex min-w-0 max-w-full shrink-0 items-baseline text-foreground">
-                <span className="min-w-0 truncate">{filePathDisplay.fileStem}</span>
-                <span className="shrink-0">{filePathDisplay.fileExtension}</span>
-              </span>
-              {filePathDisplay.directory ? (
-                <span
-                  className={cn(styles.toolFileDirectory, 'min-w-0 truncate text-muted-foreground')}
-                >
-                  {' · '}
-                  {filePathDisplay.directory}
-                </span>
-              ) : null}
-            </span>
-          ) : inputPreview ? (
-            <span className="col-start-2 row-start-2 truncate font-mono text-xs text-muted-foreground">
-              {inputPreview}
-            </span>
-          ) : null}
-          {bashSummary?.timing ? (
-            <span className="col-start-3 row-start-2 text-right font-mono text-xs tabular-nums whitespace-nowrap text-muted-foreground">
-              <BashToolElapsedTime status={bashSummary.status} timing={bashSummary.timing} />
-            </span>
-          ) : activity ? (
-            <span
-              className="col-start-3 row-start-2 max-w-36 truncate text-right font-mono text-xs tabular-nums text-muted-foreground"
-              title={activity}
-            >
-              {activity}
-            </span>
-          ) : null}
-        </CollapsibleTrigger>
-        {previewable ? (
-          <button
-            type="button"
-            title={t('previewFile')}
-            aria-label={t('previewFilePath', { path: previewPath })}
-            onClick={() => onPreviewFile(previewPath)}
-            className={cn(
-              'absolute top-1.5 flex size-7 cursor-pointer items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
-              expandable ? 'right-12' : 'right-3'
-            )}
-          >
-            <ExternalLinkIcon className="size-4" aria-hidden="true" />
-          </button>
-        ) : null}
-      </div>
+      {openFile ? (
+        <ContextMenu>
+          <ContextMenuTrigger>{trigger}</ContextMenuTrigger>
+          <ContextMenuContent>
+            <ContextMenuItem onClick={openFile}>
+              <ExternalLinkIcon />
+              {t('previewFile')}
+            </ContextMenuItem>
+            <ContextMenuItem onClick={() => handleOpenChange(!open)}>
+              <FileTextIcon />
+              {t(open ? 'collapseDetail' : 'showDetail')}
+            </ContextMenuItem>
+          </ContextMenuContent>
+        </ContextMenu>
+      ) : (
+        trigger
+      )}
       <CollapsibleContent className={COLLAPSIBLE_PANEL_MOTION_CLASS}>
         <div className="border-t">
-          {filePathDisplay ? (
-            <p className="border-b px-3 py-2 font-mono text-xs text-muted-foreground [overflow-wrap:anywhere]">
-              {filePathDisplay.fullPath}
-            </p>
+          {hasLocalDetail ? (
+            <div className="space-y-1 border-b px-3 py-2 text-xs text-muted-foreground">
+              {activity || usage || openFile ? (
+                <div className="flex items-center gap-2">
+                  <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 tabular-nums [overflow-wrap:anywhere]">
+                    {message.summary.type === 'tool' ? (
+                      <ToolActivity summary={message.summary} />
+                    ) : null}
+                    {usage ? <ChatUsageText usage={usage} compactOnly /> : null}
+                  </div>
+                  {openFile ? (
+                    <button
+                      type="button"
+                      aria-label={t('previewFilePath', { path: previewPath })}
+                      onClick={openFile}
+                      className="-mr-2 flex min-h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-2 font-medium text-foreground hover:bg-accent focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                    >
+                      <ExternalLinkIcon className="size-4" aria-hidden="true" />
+                      {t('previewFile')}
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
+              {filePathDisplay ? (
+                <p className="font-mono [overflow-wrap:anywhere]">{filePathDisplay.fullPath}</p>
+              ) : null}
+            </div>
           ) : null}
           {open && hasImages && onAcquireImage ? (
             <div className="px-3 pt-3">
               <MessageImages message={message} onAcquireImage={onAcquireImage} />
             </div>
           ) : null}
-          {renderDetail({ loading, error })}
+          {message.summary.hasDetail ? renderDetail({ loading, error }) : null}
         </div>
       </CollapsibleContent>
     </Collapsible>
@@ -1692,6 +1774,11 @@ function ProcessItemWindow({
   const [capacity, setCapacity] = useState(() => Math.min(PROCESS_ITEM_BATCH_SIZE, items.length))
   const startIndex = Math.max(0, items.length - capacity)
   const hasEarlier = startIndex > 0
+  const target = useContext(L3ConversationFindTarget)
+  if (target && hasEarlier) {
+    const index = items.findIndex((item) => item.message.identity === target.identity)
+    if (index >= 0 && index < startIndex) setCapacity(items.length - index)
+  }
 
   const loadEarlier = useCallback((): void => {
     if (!hasEarlier) return
@@ -1794,7 +1881,6 @@ function ProcessGroupComponent({
   onPreviewFile?: L3ConversationPreviewFile
 }): React.JSX.Element | null {
   const { t } = useTranslation('conversation')
-  const [manualOpen, setManualOpen] = useState(false)
   const runtime = useL4PluginHost()
   useL4PluginRegistry()
   // 只有内置助手视图能拆分正文和过程；插件视图及其错误只在最终回复位置展示一次。
@@ -1804,13 +1890,20 @@ function ProcessGroupComponent({
       (item.message.viewKey === 'pi-desk/assistant' &&
         runtime.getMessageViewResolution(item.message.viewKey) === null)
   )
+  const target = useContext(L3ConversationFindTarget)
+  const [manualOpen, setManualOpen] = useFindExpansion(
+    target !== null &&
+      processItems.some(
+        (item) => !item.hideAssistantText && item.message.identity === target.identity
+      )
+  )
   const open = turn.running || manualOpen
   const handleOpenChange = useCallback(
     (nextOpen: boolean): void => {
       if (turn.running) return
       setManualOpen(nextOpen)
     },
-    [turn.running]
+    [setManualOpen, turn.running]
   )
 
   if (processItems.length === 0) return null

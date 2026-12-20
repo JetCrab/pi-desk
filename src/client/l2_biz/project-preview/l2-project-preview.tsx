@@ -64,6 +64,7 @@ export function L2ProjectPreview({
     width,
     changeRowHeight,
     openGit,
+    refreshing,
     refresh
   } = useL2ProjectPreview(clientId, cwd, onUnauthorized)
   const { directoryOpen, gitOpen, gitMaximized } = global
@@ -176,7 +177,8 @@ export function L2ProjectPreview({
             setPage('code')
             updateGlobal({ gitMaximized: false })
           }}
-          onRefresh={() => history.refresh()}
+          refreshingPreview={refreshing}
+          onRefresh={() => void history.refresh()}
           onCopy={(text) => {
             void copyL4BrowserText(text).then((ok) => {
               if (!ok) toast.error(t('copyFailed'))
@@ -257,8 +259,15 @@ export function L2ProjectPreview({
           <GitBranchIcon className="size-4" />
           <span className="max-sm:hidden">{t('gitRecords')}</span>
         </Button>
-        <Button size="icon-sm" variant="ghost" aria-label={t('refreshPreview')} onClick={refresh}>
-          <RefreshCwIcon className="size-4" />
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          aria-label={t('refreshPreview')}
+          aria-busy={refreshing}
+          disabled={refreshing}
+          onClick={() => void refresh()}
+        >
+          <RefreshCwIcon className={refreshing ? 'size-4 motion-safe:animate-spin' : 'size-4'} />
         </Button>
         {actions}
       </header>

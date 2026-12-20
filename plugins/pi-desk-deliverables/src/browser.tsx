@@ -268,11 +268,12 @@ function DeliverablesView({
           content:
             '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11a9 9 0 0 1 15.4-6.4L21 7M21 3v4h-4M21 13a9 9 0 0 1-15.4 6.4L3 17M7 17H3v4"/></svg>'
         },
-        busy: loading || reloading,
+        disabled: loading || reloading,
+        busy: loading && deliveries.length > 0 && !reloading,
         onSelect: loadSnapshot
       }
     ])
-  }, [loadSnapshot, loading, reloading, target])
+  }, [deliveries.length, loadSnapshot, loading, reloading, target])
 
   useEffect(() => {
     let active = true
@@ -447,7 +448,7 @@ function DeliverablesView({
         ) : null}
         {reloadError ? <PluginAlert tone="error">重载失败：{reloadError}</PluginAlert> : null}
         {loading && deliveries.length === 0 ? (
-          <PluginLoadingState loading loadingLabel="正在读取交付物…">
+          <PluginLoadingState className="pi-desk-wait" loading loadingLabel="正在读取交付物…">
             {null}
           </PluginLoadingState>
         ) : deliveries.length === 0 ? (

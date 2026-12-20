@@ -21,6 +21,7 @@ interface AuthSettingsState {
   error: string | null
   password: string
   setPassword: (value: string) => void
+  resetPassword: () => void
   retry: () => void
   save: () => Promise<void>
   saveSource: (value: L2LoginSource) => Promise<boolean>
@@ -133,6 +134,16 @@ export function useL2AuthSettings(): AuthSettingsState {
   const logout = async (): Promise<void> => {
     if (pending.current || !settings?.enabled) return
     pending.current = true
+    const confirmed = await confirm({
+      title: t('logoutTitle'),
+      description: t('logoutDescription'),
+      confirmLabel: t('logout'),
+      confirmVariant: 'default'
+    })
+    if (!confirmed) {
+      pending.current = false
+      return
+    }
     setSigningOut(true)
     setError(null)
     try {
@@ -152,6 +163,10 @@ export function useL2AuthSettings(): AuthSettingsState {
     error,
     password,
     setPassword,
+    resetPassword: () => {
+      setPassword('')
+      setError(null)
+    },
     save,
     generatePassword,
     saveSource,
