@@ -1,5 +1,5 @@
 {
-  "checks": "6f1c8f91d12142ad5c898be7c6d3e318167d1df5",
+  "checks": "965b4b74c196cfe044e8a5a4333637f938cc6446",
   "units": {
     "windows": {
       "version": "1.1.41",
@@ -17,9 +17,9 @@
       "runId": "50637049244"
     },
     "ios": {
-      "version": "1.1.0",
-      "source": "d6f09cab0436943c550e749c2fc5c1bb3764a0db",
-      "runId": "37920264833"
+      "version": "1.1.2",
+      "source": "965b4b74c196cfe044e8a5a4333637f938cc6446",
+      "runId": "50643361253"
     },
     "tunnel": {
       "version": "1.2.7",
