@@ -1,6 +1,17 @@
 'use client'
 
-import { ArrowLeftIcon, CheckIcon, GlobeIcon, SaveIcon } from 'lucide-react'
+import {
+  ArrowLeftIcon,
+  BotIcon,
+  CheckIcon,
+  FolderIcon,
+  FolderOpenIcon,
+  GlobeIcon,
+  InfoIcon,
+  LayersIcon,
+  MessagesSquareIcon,
+  SearchIcon
+} from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { L3CapabilityModeNames } from '@common/l3_modules/capability-modes/l3-capability-modes-contract'
@@ -12,6 +23,7 @@ import { Input } from '@client/l4_foundation/ui/shadcn/input'
 import { L4ChoiceGroup } from '@client/l4_foundation/ui/l4-choice-group'
 import type { L2ProjectModelDefaultSettingsState } from '../hooks/l2-use-project-model-default-settings'
 import { Field, FixedSelect } from './l2-model-settings-form'
+import styles from './l2-project-default.module.css'
 
 const THINKING_LABELS = {
   off: 'thinkingOff',
@@ -27,13 +39,15 @@ function modelKey(provider: string, modelId: string): string {
   return JSON.stringify([provider, modelId])
 }
 
-function projectName(cwd: string): string {
-  return (
-    cwd
-      .replace(/[\\/]+$/, '')
-      .split(/[\\/]/)
-      .at(-1) || cwd
-  )
+function projectPath(cwd: string): { name: string; parent: string } {
+  const path = cwd.replace(/[\\/]+$/, '')
+  const split = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'))
+  if (split < 0) return { name: cwd, parent: '' }
+  const parent = path.slice(0, split)
+  return {
+    name: path.slice(split + 1),
+    parent: !parent || /^[a-z]:$/i.test(parent) ? path.slice(0, split + 1) : parent
+  }
 }
 
 function RequestError({
@@ -82,9 +96,12 @@ export function L2ProjectModelDefaultSettings({
         model.thinkingLevels.includes(preset.thinkingLevel)
     )
   )
+  const search = query.trim().toLocaleLowerCase()
   const visibleDirectories = state.directories.filter((directory) =>
-    directory.cwd.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())
+    directory.cwd.toLocaleLowerCase().includes(search)
   )
+  const modeLabel = global ? t('projectGlobalDefaultMode') : t('projectDefaultMode')
+  const ScopeIcon = global ? GlobeIcon : FolderOpenIcon
   const modelOptions = state.models.map((model) => ({
     value: modelKey(model.provider, model.modelId),
     label: model.name || model.modelId,
@@ -116,41 +133,48 @@ export function L2ProjectModelDefaultSettings({
   return (
     <section
       aria-label={t('projectDefault')}
-      className="@container/project-default h-full min-h-0 overflow-hidden bg-card"
+      className="@container/project-default h-full min-h-0 overflow-hidden"
     >
-      <div className="grid h-full min-h-0 grid-cols-1 @[48rem]/project-default:grid-cols-[18rem_minmax(0,1fr)]">
-        <aside
-          aria-label={t('projectList')}
-          className={cn(
-            'min-h-0 min-w-0 flex-col bg-sidebar @[48rem]/project-default:flex @[48rem]/project-default:border-r',
-            mobileDetail ? 'hidden' : 'flex'
-          )}
-        >
-          <div className="shrink-0 space-y-3 p-3">
-            <h3 className="text-sm font-semibold">{t('projectList')}</h3>
+      <div className={styles.workspace} data-detail={mobileDetail || undefined}>
+        <aside aria-label={t('projectList')} className={styles.list}>
+          <div className="relative mb-2 shrink-0 @[33rem]/project-default:mx-3 @[33rem]/project-default:mt-3">
+            <SearchIcon
+              aria-hidden="true"
+              className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
+            />
             <Input
+              type="search"
               value={query}
               aria-label={t('projectSearch')}
               placeholder={t('projectSearch')}
+              className="h-9 border-border bg-background pl-8.5"
               onChange={(event) => setQuery(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key !== 'Enter' || event.nativeEvent.isComposing || state.saving) return
+                const first = visibleDirectories[0]
+                if (first) void selectProject(first.cwd)
+              }}
             />
           </div>
-          <div className="pi-desk-chat-scrollbar min-h-0 flex-1 overflow-y-auto px-2 pb-3">
-            <Button
-              type="button"
-              variant="ghost"
-              aria-current={global ? 'true' : undefined}
-              disabled={state.saving}
-              className={cn(
-                'mb-3 h-auto min-h-14 w-full justify-start whitespace-normal px-3 py-2 text-left',
-                global && 'bg-accent text-accent-foreground ring-1 ring-border ring-inset'
-              )}
-              onClick={() => void selectProject(null)}
-            >
-              <GlobeIcon aria-hidden="true" className="size-4 shrink-0" />
-              <span className="min-w-0 flex-1">{t('projectGlobalReference')}</span>
-              {global ? <CheckIcon aria-hidden="true" className="size-4 shrink-0" /> : null}
-            </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            aria-current={global ? 'true' : undefined}
+            disabled={state.saving}
+            className="min-h-10 justify-start gap-2.5 px-3 text-left whitespace-normal @[33rem]/project-default:mx-2"
+            onClick={() => void selectProject(null)}
+          >
+            <GlobeIcon aria-hidden="true" />
+            <span className="min-w-0 flex-1">{t('projectGlobalReference')}</span>
+            {global && <CheckIcon aria-hidden="true" />}
+          </Button>
+          <h3 className="mt-2 mb-1 flex shrink-0 items-center gap-2 border-t px-3 pt-3.5 pb-1 text-xs text-muted-foreground @[33rem]/project-default:mx-3.5 @[33rem]/project-default:px-1.5">
+            {t('project')}
+            {!state.directoriesLoading && !state.directoriesError && (
+              <span className="tabular-nums">{visibleDirectories.length}</span>
+            )}
+          </h3>
+          <div className="pi-desk-chat-scrollbar min-h-0 flex-1 overflow-y-auto pb-2 @[33rem]/project-default:px-2">
             {state.directoriesLoading && state.directories.length === 0 ? (
               <div
                 aria-busy="true"
@@ -166,40 +190,50 @@ export function L2ProjectModelDefaultSettings({
               </div>
             ) : visibleDirectories.length === 0 ? (
               <p className="px-3 py-6 text-center text-sm text-muted-foreground">
-                {t('projectEmpty')}
+                {search ? t('projectNoMatches') : t('projectEmpty')}
               </p>
             ) : (
               <div className="space-y-1">
-                {visibleDirectories.map((directory) => {
-                  const selected = directory.cwd === state.cwd
+                {visibleDirectories.map(({ cwd, sessionCount }) => {
+                  const selected = cwd === state.cwd
+                  const Folder = selected ? FolderOpenIcon : FolderIcon
+                  const { name, parent } = projectPath(cwd)
+                  const sessions = t('projectSessionCount', { count: sessionCount })
                   return (
                     <Button
-                      key={directory.cwd}
+                      key={cwd}
                       type="button"
                       variant="ghost"
+                      title={cwd}
+                      aria-label={`${name} · ${cwd} · ${sessions}`}
                       aria-current={selected ? 'true' : undefined}
                       disabled={state.saving}
-                      className={cn(
-                        'h-auto min-h-14 w-full items-start justify-start gap-2 whitespace-normal px-3 py-2 text-left',
-                        selected && 'bg-accent text-accent-foreground ring-1 ring-border ring-inset'
-                      )}
-                      onClick={() => void selectProject(directory.cwd)}
+                      className="flex min-h-14 w-full items-start justify-start gap-2.5 px-3 py-2 text-left focus-visible:-outline-offset-2"
+                      onClick={() => void selectProject(cwd)}
                     >
+                      <Folder
+                        aria-hidden="true"
+                        className={cn('mt-0.5', !selected && 'text-muted-foreground')}
+                      />
                       <span className="min-w-0 flex-1">
-                        <span className="flex items-start gap-2">
-                          <span className="min-w-0 flex-1 break-all text-sm font-medium">
-                            {projectName(directory.cwd)}
+                        <span className="flex items-center gap-2">
+                          <span className="min-w-0 flex-1 truncate">{name}</span>
+                          <span
+                            title={sessions}
+                            className="flex items-center gap-1 text-xs font-normal text-muted-foreground tabular-nums"
+                          >
+                            <MessagesSquareIcon aria-hidden="true" className="size-3.5" />
+                            {sessionCount}
                           </span>
-                          {selected ? (
-                            <CheckIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-                          ) : null}
                         </span>
-                        <span className="mt-1 block break-all text-xs font-normal text-muted-foreground">
-                          {directory.cwd}
-                        </span>
-                        <span className="mt-1 block text-xs font-normal text-muted-foreground">
-                          {t('projectSessionCount', { count: directory.sessionCount })}
-                        </span>
+                        {parent && (
+                          <span
+                            dir="rtl"
+                            className="mt-0.5 block truncate text-left text-xs font-normal text-muted-foreground"
+                          >
+                            <bdi dir="ltr">{parent}</bdi>
+                          </span>
+                        )}
                       </span>
                     </Button>
                   )
@@ -208,165 +242,184 @@ export function L2ProjectModelDefaultSettings({
             )}
           </div>
         </aside>
-        <section
-          aria-label={global ? t('projectGlobalReference') : t('projectDefault')}
-          className={cn(
-            'min-h-0 min-w-0 flex-col @[48rem]/project-default:flex',
-            mobileDetail ? 'flex' : 'hidden'
-          )}
-        >
-          <div className="shrink-0 border-b px-4 py-2 @[48rem]/project-default:hidden">
-            <Button type="button" variant="ghost" size="sm" onClick={() => setMobileDetail(false)}>
-              <ArrowLeftIcon aria-hidden="true" />
-              {t('backProjectList')}
-            </Button>
-          </div>
-          <div className="pi-desk-chat-scrollbar min-h-0 flex-1 overflow-y-auto p-4 @[48rem]/project-default:p-6">
-            <div className="max-w-[40rem] space-y-6">
-              <header className="space-y-1" aria-busy={reading}>
-                <div className="relative flex items-center gap-2 pr-6">
-                  <h3 className="break-all text-lg font-semibold">
-                    {state.cwd === null ? t('projectGlobalReference') : projectName(state.cwd)}
-                  </h3>
-                  {reading && (
-                    <L4LoadingSpinner
-                      className="pi-desk-wait absolute right-0 size-4 text-muted-foreground"
-                      aria-label={t('projectLoading')}
-                    />
-                  )}
-                </div>
-                {!global ? (
-                  <p className="break-all text-sm text-muted-foreground">{state.cwd}</p>
-                ) : null}
-              </header>
-              <section className="space-y-3" aria-label={t('projectDefaultModel')}>
-                <h4 className="text-sm font-semibold">{t('projectDefaultModel')}</h4>
+        <section aria-labelledby="project-default-heading" className={styles.editor}>
+          <div className="pi-desk-chat-scrollbar min-h-0 flex-1 overflow-y-auto">
+            <header className="flex items-center gap-3.5 pt-2.5 pb-6" aria-busy={reading}>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                aria-label={t('backProjectList')}
+                className="-ml-2 @[33rem]/project-default:hidden"
+                onClick={() => setMobileDetail(false)}
+              >
+                <ArrowLeftIcon aria-hidden="true" className="size-5" />
+              </Button>
+              <span className="hidden size-11 shrink-0 place-items-center rounded-lg bg-muted @[33rem]/project-default:grid">
+                <ScopeIcon aria-hidden="true" className="size-5.5" />
+              </span>
+              <div className="min-w-0 flex-1 wrap-anywhere">
+                <h3 id="project-default-heading" className="text-lg font-semibold">
+                  {state.cwd === null ? t('projectGlobalReference') : projectPath(state.cwd).name}
+                </h3>
+                <p className="mt-0.5 text-[0.8125rem] text-muted-foreground">
+                  {state.cwd ?? t('projectGlobalDescription')}
+                </p>
+              </div>
+              {reading && (
+                <L4LoadingSpinner
+                  className="pi-desk-wait size-4 text-muted-foreground"
+                  aria-label={t('projectLoading')}
+                />
+              )}
+            </header>
+            <section
+              className={cn(styles.section, 'space-y-3')}
+              aria-label={t('projectDefaultModel')}
+            >
+              <div className={styles.row}>
+                <h4>
+                  <BotIcon aria-hidden="true" />
+                  {t('projectDefaultModel')}
+                </h4>
                 {global ? (
-                  <p className="text-sm text-muted-foreground">{t('projectModelManagedByPi')}</p>
+                  <span className="text-sm text-muted-foreground">
+                    {t('projectModelManagedByPi')}
+                  </span>
                 ) : (
-                  <>
-                    <RequestError
-                      message={state.projectError}
-                      onRetry={state.retryProject}
-                      disabled={state.projectLoading || state.saving}
-                    />
+                  <L4ChoiceGroup
+                    label={t('projectDefaultSource')}
+                    value={!state.modelKnown ? '' : state.fixed ? 'fixed' : 'global'}
+                    layout="segmented"
+                    disabled={modelDisabled}
+                    options={[
+                      { value: 'global', label: t('projectFollowGlobal') },
+                      { value: 'fixed', label: t('projectFixed') }
+                    ]}
+                    onChange={(value) => state.changeFixed(value === 'fixed')}
+                  />
+                )}
+              </div>
+              {!global && (
+                <>
+                  <RequestError
+                    message={state.projectError}
+                    onRetry={state.retryProject}
+                    disabled={state.projectLoading || state.saving}
+                  />
+                  {state.modelKnown && !state.fixed && (
+                    <p className="text-sm text-muted-foreground">
+                      {t('projectFollowGlobalDescription')}
+                    </p>
+                  )}
+                  {state.fixed && (
                     <fieldset
                       disabled={modelDisabled}
                       aria-busy={state.projectLoading}
-                      className="min-w-0 space-y-4"
+                      className="mt-5 min-w-0 space-y-5"
                     >
-                      <L4ChoiceGroup
-                        label={t('projectDefaultSource')}
-                        value={!state.modelKnown ? '' : state.fixed ? 'fixed' : 'global'}
-                        layout="segmented"
-                        disabled={modelDisabled}
-                        options={[
-                          { value: 'global', label: t('projectFollowGlobal') },
-                          { value: 'fixed', label: t('projectFixed') }
-                        ]}
-                        onChange={(value) => state.changeFixed(value === 'fixed')}
-                      />
-                      {state.fixed ? (
-                        <div className="space-y-3">
-                          <Field label={t('projectDefaultModel')}>
-                            <L4SearchSelect
-                              value={
-                                state.selection
-                                  ? modelKey(state.selection.provider, state.selection.modelId)
-                                  : ''
-                              }
-                              options={modelOptions}
-                              ariaLabel={t('projectDefaultModel')}
-                              searchPlaceholder={t('modelSearch')}
-                              disabled={modelDisabled || state.models.length === 0}
-                              onChange={(value) => {
-                                const model = state.models.find(
-                                  (item) => modelKey(item.provider, item.modelId) === value
-                                )
-                                if (model) state.selectModel(model)
-                              }}
-                            />
-                          </Field>
-                          <Field label={t('thinkingLevel')}>
-                            <FixedSelect
-                              value={state.selection?.thinkingLevel ?? ''}
-                              options={(selectedModel?.thinkingLevels ?? []).map((level) => ({
-                                value: level,
-                                label: t(THINKING_LABELS[level])
-                              }))}
-                              ariaLabel={t('projectDefaultThinking')}
-                              allowEmpty={false}
-                              onChange={state.selectThinking}
-                            />
-                          </Field>
-                          {applicablePresets.length > 0 ? (
-                            <div>
-                              <p className="text-sm font-medium">{t('fromPreset')}</p>
-                              <div className="mt-2 flex flex-wrap gap-2">
-                                {applicablePresets.map((preset, index) => {
-                                  const model = state.models.find(
-                                    (item) =>
-                                      item.provider === preset.provider &&
-                                      item.modelId === preset.modelId
-                                  )
-                                  return (
-                                    <Button
-                                      key={`${preset.provider}/${preset.modelId}/${preset.thinkingLevel}/${index}`}
-                                      type="button"
-                                      variant="outline"
-                                      size="xs"
-                                      disabled={modelDisabled}
-                                      className="h-auto min-h-7 max-w-full whitespace-normal text-left"
-                                      onClick={() => state.applyPreset(preset)}
-                                    >
-                                      <span
-                                        className="size-2 shrink-0 rounded-full bg-current"
-                                        style={preset.color ? { color: preset.color } : undefined}
-                                      />
-                                      <span className="min-w-0 break-all">
-                                        {model?.name || preset.modelId} ·{' '}
-                                        {t(THINKING_LABELS[preset.thinkingLevel])}
-                                      </span>
-                                    </Button>
-                                  )
-                                })}
-                              </div>
-                            </div>
-                          ) : null}
+                      <div className={styles.fields}>
+                        <Field label={t('projectModel')}>
+                          <L4SearchSelect
+                            value={
+                              state.selection
+                                ? modelKey(state.selection.provider, state.selection.modelId)
+                                : ''
+                            }
+                            options={modelOptions}
+                            ariaLabel={t('projectDefaultModel')}
+                            searchPlaceholder={t('modelSearch')}
+                            disabled={modelDisabled || state.models.length === 0}
+                            onChange={(value) => {
+                              const model = state.models.find(
+                                (item) => modelKey(item.provider, item.modelId) === value
+                              )
+                              if (model) state.selectModel(model)
+                            }}
+                          />
+                        </Field>
+                        <Field label={t('thinkingLevel')}>
+                          <FixedSelect
+                            value={state.selection?.thinkingLevel ?? ''}
+                            options={(selectedModel?.thinkingLevels ?? []).map((level) => ({
+                              value: level,
+                              label: t(THINKING_LABELS[level])
+                            }))}
+                            ariaLabel={t('projectDefaultThinking')}
+                            allowEmpty={false}
+                            onChange={state.selectThinking}
+                          />
+                        </Field>
+                      </div>
+                      {applicablePresets.length > 0 ? (
+                        <div>
+                          <p className="text-sm font-medium">{t('modelPresets')}</p>
+                          <div className="mt-2 flex flex-wrap gap-2">
+                            {applicablePresets.map((preset, index) => {
+                              const model = state.models.find(
+                                (item) =>
+                                  item.provider === preset.provider &&
+                                  item.modelId === preset.modelId
+                              )
+                              const active =
+                                model === selectedModel &&
+                                state.selection?.thinkingLevel === preset.thinkingLevel
+                              return (
+                                <Button
+                                  key={`${preset.provider}/${preset.modelId}/${preset.thinkingLevel}/${index}`}
+                                  type="button"
+                                  variant="secondary"
+                                  aria-pressed={active}
+                                  disabled={modelDisabled}
+                                  className="min-h-8 max-w-full gap-1.5 px-2.5 text-left text-[0.8125rem] whitespace-normal aria-pressed:border-ring aria-pressed:bg-card"
+                                  onClick={() => state.applyPreset(preset)}
+                                >
+                                  <span
+                                    className="size-2 shrink-0 rounded-full bg-current"
+                                    style={preset.color ? { color: preset.color } : undefined}
+                                  />
+                                  <span className="min-w-0 break-all">
+                                    {model?.name || preset.modelId} ·{' '}
+                                    {t(THINKING_LABELS[preset.thinkingLevel])}
+                                  </span>
+                                  {active && <CheckIcon aria-hidden="true" className="size-3.5" />}
+                                </Button>
+                              )
+                            })}
+                          </div>
                         </div>
                       ) : null}
                     </fieldset>
-                    <RequestError
-                      message={state.presetsError}
-                      onRetry={state.retryPresets}
-                      disabled={state.saving}
-                    />
-                  </>
-                )}
-                {state.saveErrors.model ? (
-                  <p role="alert" className="break-words text-sm text-destructive">
-                    {t('projectOwnerSaveFailed', {
-                      owner: t('projectDefaultModel'),
-                      message: state.saveErrors.model
-                    })}
-                  </p>
-                ) : null}
-              </section>
-              <section
-                className={cn(
-                  'space-y-3 border-t pt-6',
-                  state.projectLoading && !state.modelKnown && 'invisible'
-                )}
-                aria-label={t('projectDefaultMode')}
-              >
-                <h4 className="text-sm font-semibold">
-                  {global ? t('projectGlobalDefaultMode') : t('projectDefaultMode')}
+                  )}
+                  <RequestError
+                    message={state.presetsError}
+                    onRetry={state.retryPresets}
+                    disabled={state.saving}
+                  />
+                </>
+              )}
+              {state.saveErrors.model ? (
+                <p role="alert" className="break-words text-sm text-destructive">
+                  {t('projectOwnerSaveFailed', {
+                    owner: t('projectDefaultModel'),
+                    message: state.saveErrors.model
+                  })}
+                </p>
+              ) : null}
+            </section>
+            <section
+              className={cn(
+                styles.section,
+                'space-y-3',
+                state.projectLoading && !state.modelKnown && 'invisible'
+              )}
+              aria-label={modeLabel}
+            >
+              <div className={styles.row}>
+                <h4>
+                  <LayersIcon aria-hidden="true" />
+                  {modeLabel}
                 </h4>
-                <RequestError
-                  message={state.modeError}
-                  onRetry={state.retryMode}
-                  disabled={state.modeLoading || state.saving}
-                />
                 <L4SearchSelect
                   placeholder="—"
                   value={
@@ -381,7 +434,7 @@ export function L2ProjectModelDefaultSettings({
                           : `mode:${state.defaultMode}`
                   }
                   options={modeOptions}
-                  ariaLabel={global ? t('projectGlobalDefaultMode') : t('projectDefaultMode')}
+                  ariaLabel={modeLabel}
                   searchPlaceholder={t('projectModeSearch')}
                   disabled={modeDisabled}
                   onChange={(value) =>
@@ -390,26 +443,32 @@ export function L2ProjectModelDefaultSettings({
                     )
                   }
                 />
-                {missingMode ? (
-                  <p role="status" className="text-sm text-muted-foreground">
-                    {t('projectModeMissingDescription')}
-                  </p>
-                ) : null}
-                <p className="text-sm text-muted-foreground">
-                  {t('projectDefaultsApplyDescription')}
+              </div>
+              <RequestError
+                message={state.modeError}
+                onRetry={state.retryMode}
+                disabled={state.modeLoading || state.saving}
+              />
+              {missingMode ? (
+                <p role="status" className="text-sm text-muted-foreground">
+                  {t('projectModeMissingDescription')}
                 </p>
-                {state.saveErrors.mode ? (
-                  <p role="alert" className="break-words text-sm text-destructive">
-                    {t('projectOwnerSaveFailed', {
-                      owner: t('projectDefaultMode'),
-                      message: state.saveErrors.mode
-                    })}
-                  </p>
-                ) : null}
-              </section>
-            </div>
+              ) : null}
+              {state.saveErrors.mode ? (
+                <p role="alert" className="break-words text-sm text-destructive">
+                  {t('projectOwnerSaveFailed', {
+                    owner: t('projectDefaultMode'),
+                    message: state.saveErrors.mode
+                  })}
+                </p>
+              ) : null}
+            </section>
+            <p className="flex items-start gap-2 pb-5 text-[0.8125rem] leading-relaxed text-muted-foreground">
+              <InfoIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+              {t('projectDefaultsApplyDescription')}
+            </p>
           </div>
-          <footer className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t px-4 py-3 @[48rem]/project-default:px-6">
+          <footer className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t pt-4">
             <div role="status" className="min-w-0 text-sm text-muted-foreground">
               {state.savedOwners.length > 0 ? (
                 <p>{t('projectOwnersSaved', { owners: state.savedOwners.join(', ') })}</p>
@@ -422,15 +481,12 @@ export function L2ProjectModelDefaultSettings({
             </div>
             <Button
               type="button"
+              className="ml-auto min-h-9 px-4"
               onClick={state.save}
               disabled={!state.canSave}
               aria-busy={state.saving}
             >
-              {state.saving ? (
-                <L4LoadingSpinner aria-hidden="true" />
-              ) : (
-                <SaveIcon aria-hidden="true" />
-              )}
+              {state.saving && <L4LoadingSpinner aria-hidden="true" />}
               {t('saveProjectDefault')}
             </Button>
           </footer>

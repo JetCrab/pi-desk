@@ -1,32 +1,26 @@
 'use client'
 
-import { CheckIcon, ChevronsUpDownIcon } from 'lucide-react'
-import { L4LoadingSpinner } from '@client/l4_foundation/ui/loading/l4-loading-spinner'
-import { L4LoadingState } from '@client/l4_foundation/ui/loading/l4-loading-state'
-import { useId, useState } from 'react'
+import { BrainIcon, ChevronRightIcon, ScanTextIcon, SlidersHorizontalIcon } from 'lucide-react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type {
   L2ModelConfig,
   L2ModelProviderConfig
 } from '@common/l2_biz/model-settings/l2-model-settings-contract'
+import {
+  L4AppDialogRoot,
+  L4AppDialogContent,
+  L4AppDialogHeader,
+  L4AppDialogTitle,
+  L4AppDialogBody,
+  L4AppDialogFooter
+} from '@client/l4_foundation/ui/l4-app-dialog'
 import { Button } from '@client/l4_foundation/ui/shadcn/button'
-import {
-  Command,
-  CommandEmpty,
-  CommandGroup,
-  CommandItem,
-  CommandList,
-  CommandInput
-} from '@client/l4_foundation/ui/shadcn/command'
+import { Checkbox } from '@client/l4_foundation/ui/shadcn/checkbox'
 import { Input } from '@client/l4_foundation/ui/shadcn/input'
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupInput
-} from '@client/l4_foundation/ui/shadcn/input-group'
-import { Popover, PopoverContent, PopoverTrigger } from '@client/l4_foundation/ui/shadcn/popover'
+import { Switch } from '@client/l4_foundation/ui/shadcn/switch'
 import type { L2ModelSettingsBiz } from '../l2-model-settings-biz'
-import { useL2ModelCatalog, type ModelCatalogCandidate } from '../hooks/l2-use-model-catalog'
+import { L2ModelCatalogField } from './l2-model-catalog'
 import {
   Field,
   FixedSelect,
@@ -37,6 +31,15 @@ import {
   kToTokens,
   tokensToK
 } from './l2-model-settings-form'
+import {
+  ModelRow,
+  ModelDisclosure,
+  ModelPrice,
+  ModelCapacity,
+  invalidPrice,
+  type CapacityDraft,
+  type PriceDraft
+} from './l2-model-parameters'
 
 const THINKING_LEVELS = [
   ['off', 'thinkingOff'],
@@ -47,15 +50,84 @@ const THINKING_LEVELS = [
   ['xhigh', 'thinkingXhigh'],
   ['max', 'thinkingMax']
 ] as const
-const PRICE_FIELDS = [
-  ['input', 'inputPrice'],
-  ['output', 'outputPrice'],
-  ['cacheRead', 'cacheReadPrice'],
-  ['cacheWrite', 'cacheWritePrice']
-] as const
 
-type CapacityDraft = { contextWindow: string; maxTokens: string }
-type PriceDraft = Record<(typeof PRICE_FIELDS)[number][0], string>
+type Levels = L2ModelConfig['thinkingLevels']
+
+function ThinkingDialog({
+  levels,
+  onApply,
+  onClose
+}: {
+  levels: Levels
+  onApply: (levels: Levels) => void
+  onClose: () => void
+}): React.JSX.Element {
+  const { t } = useTranslation('settings')
+  const [draft, setDraft] = useState(levels)
+  return (
+    <L4AppDialogRoot
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose()
+      }}
+    >
+      <L4AppDialogContent finalFocus>
+        <L4AppDialogHeader className="border-b p-4 pr-12">
+          <L4AppDialogTitle>{t('thinkingMapping')}</L4AppDialogTitle>
+        </L4AppDialogHeader>
+        <L4AppDialogBody>
+          <div className="space-y-3 p-4">
+            {THINKING_LEVELS.map(([level, label]) => {
+              const selected = draft.find((item) => item.level === level)
+              return (
+                <div
+                  key={level}
+                  className="grid grid-cols-[minmax(6rem,1fr)_minmax(0,2fr)] items-center gap-3"
+                >
+                  <label className="flex min-h-8 cursor-pointer items-center gap-2">
+                    <Checkbox
+                      checked={!!selected}
+                      disabled={!!selected && draft.length === 1}
+                      onCheckedChange={(checked) =>
+                        setDraft(
+                          checked
+                            ? [...draft, { level, providerValue: level === 'off' ? null : level }]
+                            : draft.filter((item) => item.level !== level)
+                        )
+                      }
+                    />
+                    {t(label)}
+                  </label>
+                  <Input
+                    aria-label={t('providerMapping', { level: t(label) })}
+                    disabled={!selected || level === 'off'}
+                    value={level === 'off' ? t('noMapping') : (selected?.providerValue ?? '')}
+                    placeholder={level}
+                    onChange={(event) =>
+                      setDraft(
+                        draft.map((item) =>
+                          item.level === level
+                            ? { ...item, providerValue: event.target.value || null }
+                            : item
+                        )
+                      )
+                    }
+                  />
+                </div>
+              )
+            })}
+          </div>
+        </L4AppDialogBody>
+        <L4AppDialogFooter>
+          <Button variant="ghost" onClick={onClose}>
+            {t('cancel', { ns: 'common' })}
+          </Button>
+          <Button onClick={() => onApply(draft)}>{t('applyServiceDraft')}</Button>
+        </L4AppDialogFooter>
+      </L4AppDialogContent>
+    </L4AppDialogRoot>
+  )
+}
 
 function priceDraft(model: L2ModelConfig): PriceDraft {
   return {
@@ -69,9 +141,7 @@ function priceDraft(model: L2ModelConfig): PriceDraft {
 function invalidInputs(capacity: CapacityDraft, prices: PriceDraft): boolean {
   return (
     Object.values(capacity).some((value) => kToTokens(value) === null) ||
-    Object.values(prices).some(
-      (value) => value !== '' && (!Number.isFinite(Number(value)) || Number(value) < 0)
-    )
+    Object.values(prices).some(invalidPrice)
   )
 }
 
@@ -79,42 +149,45 @@ export function L2ModelEditor({
   biz,
   provider,
   model,
+  existingIds,
   onChange,
   onInputState
 }: {
   biz: L2ModelSettingsBiz
   provider: L2ModelProviderConfig
   model: L2ModelConfig
+  existingIds: string[]
   onChange: (model: L2ModelConfig) => void
   onInputState: (state: { dirty: boolean; invalid: boolean }) => void
 }): React.JSX.Element {
   const { t } = useTranslation('settings')
-  const modelIdInputId = useId()
   const [capacity, setCapacity] = useState<CapacityDraft>({
     contextWindow: tokensToK(model.contextWindow),
     maxTokens: tokensToK(model.maxTokens)
   })
   const [prices, setPrices] = useState<PriceDraft>(() => priceDraft(model))
-  const {
-    searchText,
-    setSearchText,
-    catalogOpen,
-    setCatalogOpen,
-    loadingCatalog,
-    candidates,
-    visibleCandidates,
-    showAllCandidates,
-    setShowAllCandidates,
-    selectedCandidateKey,
-    setSelectedCandidateKey
-  } = useL2ModelCatalog(biz, model.modelId)
-  const selectedLevels = new Map(model.thinkingLevels.map((item) => [item.level, item]))
+  const [thinkingOpen, setThinkingOpen] = useState(false)
+  const [lastLevels, setLastLevels] = useState<Levels>([{ level: 'high', providerValue: null }])
   const inheritedApi = MODEL_APIS.find((api) => api.value === provider.api)?.label ?? provider.api
-
+  const overridden =
+    model.api ||
+    model.baseUrl ||
+    Object.keys(model.headers).length ||
+    Object.values(model.compat ?? {}).some((val) => val !== null)
   function patch(changes: Partial<L2ModelConfig>): void {
     onChange({ ...model, ...changes })
   }
-
+  function patchCompat(changes: Partial<NonNullable<L2ModelConfig['compat']>>): void {
+    patch({
+      compat: {
+        supportsDeveloperRole: null,
+        thinkingFormat: null,
+        requiresReasoningContentOnAssistantMessages: null,
+        ...model.compat,
+        ...changes
+      }
+    })
+  }
   function changeCapacity(field: keyof CapacityDraft, value: string): void {
     const next = { ...capacity, [field]: value }
     setCapacity(next)
@@ -123,7 +196,6 @@ export function L2ModelEditor({
     const tokens = kToTokens(value)
     if (tokens !== null) patch({ [field]: tokens })
   }
-
   function changePrice(field: keyof PriceDraft, value: string): void {
     const next = { ...prices, [field]: value }
     setPrices(next)
@@ -133,447 +205,185 @@ export function L2ModelEditor({
       patch({ cost: null })
       return
     }
-    const parsed = Number(value)
-    if (!Number.isFinite(parsed) || parsed < 0) return
-    patch({
-      cost: {
-        input: model.cost?.input ?? 0,
-        output: model.cost?.output ?? 0,
-        cacheRead: model.cost?.cacheRead ?? 0,
-        cacheWrite: model.cost?.cacheWrite ?? 0,
-        [field]: parsed
-      }
-    })
+    if (!invalidPrice(value))
+      patch({
+        cost: {
+          input: 0,
+          output: 0,
+          cacheRead: 0,
+          cacheWrite: 0,
+          ...model.cost,
+          [field]: Number(value)
+        }
+      })
   }
-
-  function applySource(candidate: ModelCatalogCandidate): void {
-    const { item, source } = candidate
-    const nextModel = { ...model, modelId: source.modelId, name: item.name, ...source.defaults }
-    onChange(nextModel)
+  function applySource(next: L2ModelConfig): void {
+    onChange(next)
     setCapacity({
-      contextWindow: tokensToK(nextModel.contextWindow),
-      maxTokens: tokensToK(nextModel.maxTokens)
+      contextWindow: tokensToK(next.contextWindow),
+      maxTokens: tokensToK(next.maxTokens)
     })
-    setPrices(priceDraft(nextModel))
+    setPrices(priceDraft(next))
+    setLastLevels([{ level: 'high', providerValue: null }])
     onInputState({ dirty: false, invalid: false })
-    setSearchText(source.modelId)
-    setSelectedCandidateKey(candidate.key)
-    setShowAllCandidates(false)
-    setCatalogOpen(false)
   }
-
   return (
-    <div className="@container/model-editor space-y-6">
-      <div className="grid max-w-[40rem] gap-3 @[32rem]/model-editor:grid-cols-2">
-        <div className="grid gap-1 text-sm @[32rem]/model-editor:col-span-2">
-          <label htmlFor={modelIdInputId} className="font-medium">
-            {t('modelId')}
-          </label>
-          <Command
-            shouldFilter={false}
-            loop
-            className="h-auto w-full overflow-visible rounded-none bg-transparent p-0 [&_[data-slot=command-input-wrapper]]:p-0 [&_[data-slot=input-group-addon]]:hidden"
-            onKeyDown={(event) => {
-              if (event.key === 'Escape' && catalogOpen) {
-                event.preventDefault()
-                event.stopPropagation()
-                setCatalogOpen(false)
-              }
-            }}
-          >
-            <div className="relative">
-              <CommandInput
-                id={modelIdInputId}
-                value={searchText}
-                onValueChange={(value) => {
-                  setSearchText(value)
-                  patch({ modelId: value })
-                  setSelectedCandidateKey(null)
-                  setShowAllCandidates(false)
-                  setCatalogOpen(true)
-                }}
-                placeholder={t('modelIdSearch')}
-                aria-label={t('modelId')}
-                aria-autocomplete="list"
-                className="pr-9"
-              />
-              <Popover
-                open={catalogOpen}
-                onOpenChange={(open) => {
-                  setCatalogOpen(open)
-                  if (open) setShowAllCandidates(false)
-                }}
-              >
-                <PopoverTrigger
-                  render={
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-sm"
-                      title={t('chooseModel')}
-                      aria-label={t('chooseModel')}
-                      aria-busy={loadingCatalog}
-                      className="absolute top-0.5 right-0.5 z-10"
-                    >
-                      {loadingCatalog ? <L4LoadingSpinner /> : <ChevronsUpDownIcon />}
-                    </Button>
-                  }
-                />
-                <PopoverContent
-                  align="end"
-                  sideOffset={4}
-                  initialFocus={false}
-                  finalFocus={false}
-                  positionerClassName="z-[120]"
-                  className="w-[min(32rem,calc(100vw-2rem))] gap-0 p-0"
-                >
-                  <CommandList className="max-h-[min(24rem,var(--available-height))] p-1">
-                    {loadingCatalog && candidates.length === 0 ? (
-                      <L4LoadingState compact className="px-3 py-6">
-                        {t('matchingCatalog')}
-                      </L4LoadingState>
-                    ) : candidates.length === 0 ? (
-                      <CommandEmpty className="py-6 text-sm">{t('noCatalogMatches')}</CommandEmpty>
-                    ) : (
-                      <>
-                        <CommandGroup className="p-0">
-                          {visibleCandidates.map((candidate) => (
-                            <CommandItem
-                              key={candidate.key}
-                              value={candidate.key}
-                              data-checked={
-                                selectedCandidateKey === candidate.key ? 'true' : undefined
-                              }
-                              className="px-3 py-2"
-                              onSelect={() => applySource(candidate)}
-                            >
-                              <span className="min-w-0 flex-1">
-                                <span className="flex flex-wrap items-center justify-between gap-2">
-                                  <span className="break-all font-mono text-sm font-semibold">
-                                    {candidate.source.modelId}
-                                  </span>
-                                  <span className="text-xs text-muted-foreground">
-                                    {candidate.source.providerName}
-                                  </span>
-                                </span>
-                                <span className="mt-1 block text-xs text-muted-foreground">
-                                  {candidate.item.name} ·{' '}
-                                  {t('contextAndOutput', {
-                                    context: `${tokensToK(candidate.source.defaults.contextWindow)}K`,
-                                    output: `${tokensToK(candidate.source.defaults.maxTokens)}K`
-                                  })}
-                                </span>
-                                <span className="mt-1 block text-xs text-muted-foreground">
-                                  {candidate.source.defaults.cost
-                                    ? `${t('priceInput', { price: `$${candidate.source.defaults.cost.input}` })} · ${t('priceOutput', { price: `$${candidate.source.defaults.cost.output}` })}${t('perMillionTokens')}`
-                                    : t('priceMissing')}
-                                </span>
-                              </span>
-                            </CommandItem>
-                          ))}
-                        </CommandGroup>
-                        {!showAllCandidates && candidates.length > visibleCandidates.length ? (
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            className="w-full"
-                            onClick={() => setShowAllCandidates(true)}
-                          >
-                            {t('moreConfigurations', {
-                              count: candidates.length - visibleCandidates.length
-                            })}
-                          </Button>
-                        ) : null}
-                      </>
-                    )}
-                  </CommandList>
-                </PopoverContent>
-              </Popover>
-            </div>
-          </Command>
-          {!model.modelId.trim() ? (
-            <span className="text-xs text-destructive">{t('modelIdRequired')}</span>
-          ) : null}
-        </div>
-        <Field label={t('modelName')} className="@[32rem]/model-editor:col-span-2">
-          <Input value={model.name} onChange={(event) => patch({ name: event.target.value })} />
-          {!model.name.trim() ? (
-            <span className="text-xs text-destructive">{t('modelNameRequired')}</span>
-          ) : null}
-        </Field>
-        {(
-          [
-            ['contextWindow', 'contextLength'],
-            ['maxTokens', 'maximumOutput']
-          ] as const
-        ).map(([field, label]) => {
-          const invalid = kToTokens(capacity[field]) === null
-          return (
-            <Field key={field} label={t(label)}>
-              <InputGroup>
-                <InputGroupInput
-                  aria-label={t(label)}
-                  inputMode="decimal"
-                  value={capacity[field]}
-                  aria-invalid={invalid}
-                  aria-describedby={invalid ? `${modelIdInputId}-${field}-error` : undefined}
-                  onChange={(event) => changeCapacity(field, event.target.value)}
-                />
-                <InputGroupAddon align="inline-end">K</InputGroupAddon>
-              </InputGroup>
-              {invalid ? (
-                <span
-                  id={`${modelIdInputId}-${field}-error`}
-                  role="alert"
-                  className="text-xs text-destructive"
-                >
-                  {t('capacityInvalid')}
-                </span>
-              ) : null}
-            </Field>
-          )
-        })}
-      </div>
-
-      <section>
-        <p className="text-sm font-semibold">{t('capabilities')}</p>
-        <div className="mt-2 flex flex-wrap gap-2 text-sm">
-          {model.input.map((input) => (
-            <span key={input} className="rounded-md bg-muted px-2 py-1">
-              {t(input === 'text' ? 'textInput' : 'imageInput')}
-            </span>
-          ))}
-          {model.reasoning ? (
-            <span className="rounded-md bg-muted px-2 py-1">{t('supportsThinking')}</span>
-          ) : null}
-        </div>
-      </section>
-
-      <details className="border-t pt-3">
-        <summary className="cursor-pointer text-sm font-semibold">{t('inputAndThinking')}</summary>
-        <div className="mt-3 flex flex-wrap gap-2">
-          {(['text', 'image'] as const).map((inputType) => {
-            const selected = model.input.includes(inputType)
-            return (
-              <Button
-                key={inputType}
-                type="button"
-                size="sm"
-                variant="outline"
-                aria-pressed={selected}
-                onClick={() => {
-                  if (selected && model.input.length === 1) return
-                  patch({
-                    input: selected
-                      ? model.input.filter((item) => item !== inputType)
-                      : [...model.input, inputType]
-                  })
-                }}
-              >
-                {selected ? <CheckIcon /> : null}
-                {t(inputType === 'text' ? 'textInput' : 'imageInput')}
-              </Button>
-            )
-          })}
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            aria-pressed={model.reasoning}
-            onClick={() =>
-              patch({
-                reasoning: !model.reasoning,
-                thinkingLevels: !model.reasoning
-                  ? [{ level: 'high', providerValue: null }]
-                  : [{ level: 'off', providerValue: null }]
-              })
-            }
-          >
-            {model.reasoning ? <CheckIcon /> : null}
-            {t('supportsThinking')}
-          </Button>
-        </div>
-        {model.reasoning ? (
-          <details className="mt-4 border-t pt-3">
-            <summary className="cursor-pointer text-sm font-medium">{t('thinkingMapping')}</summary>
-            <div className="mt-2 grid max-w-[40rem] gap-x-4 @[32rem]/model-editor:grid-cols-2">
-              {THINKING_LEVELS.map(([level, label]) => {
-                const selected = selectedLevels.get(level)
-                return (
-                  <div
-                    key={level}
-                    className="grid grid-cols-[6rem_minmax(0,1fr)] items-center gap-2 border-b py-2"
-                  >
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      aria-pressed={Boolean(selected)}
-                      className="justify-start"
-                      onClick={() => {
-                        const next = selected
-                          ? model.thinkingLevels.filter((item) => item.level !== level)
-                          : [
-                              ...model.thinkingLevels,
-                              { level, providerValue: level === 'off' ? null : level }
-                            ]
-                        if (next.length) patch({ thinkingLevels: next })
-                      }}
-                    >
-                      {selected ? <CheckIcon /> : null}
-                      {t(label)}
-                    </Button>
-                    <Input
-                      aria-label={t('providerMapping', { level: t(label) })}
-                      disabled={!selected || level === 'off'}
-                      value={level === 'off' ? t('noMapping') : (selected?.providerValue ?? '')}
-                      placeholder={level}
-                      onChange={(event) =>
-                        patch({
-                          thinkingLevels: model.thinkingLevels.map((current) =>
-                            current.level === level
-                              ? { ...current, providerValue: event.target.value || null }
-                              : current
-                          )
-                        })
-                      }
-                    />
-                  </div>
-                )
-              })}
-            </div>
-          </details>
+    <div className="@container/model-editor grid gap-4">
+      <L2ModelCatalogField
+        biz={biz}
+        model={model}
+        target={{ provider: provider.provider, existingIds }}
+        onChange={(modelId) => patch({ modelId })}
+        onApply={applySource}
+      />
+      <Field label={t('modelName')} className="gap-1.5">
+        <Input
+          className="min-h-[2.375rem]"
+          aria-label={t('modelName')}
+          maxLength={256}
+          value={model.name}
+          onChange={(event) => patch({ name: event.target.value })}
+        />
+        {!model.name.trim() ? (
+          <span className="text-xs text-destructive">{t('modelNameRequired')}</span>
         ) : null}
-      </details>
-
-      <details className="border-t pt-3">
-        <summary className="cursor-pointer text-sm font-semibold">{t('price')}</summary>
-        <div className="mt-3 grid max-w-[40rem] gap-3 @[32rem]/model-editor:grid-cols-2">
-          {PRICE_FIELDS.map(([field, label]) => {
-            const invalid =
-              prices[field] !== '' &&
-              (!Number.isFinite(Number(prices[field])) || Number(prices[field]) < 0)
+      </Field>
+      <ModelCapacity draft={capacity} onChange={changeCapacity} />
+      <div className="mt-2 min-w-0 divide-y rounded-xl border">
+        <ModelRow icon={ScanTextIcon} label={t('modelInputs')}>
+          {(['text', 'image'] as const).map((type) => {
+            const checked = model.input.includes(type)
             return (
-              <Field key={field} label={t(label)}>
-                <Input
-                  inputMode="decimal"
-                  value={prices[field]}
-                  aria-invalid={invalid}
-                  onChange={(event) => changePrice(field, event.target.value)}
+              <label key={type} className="flex min-h-8 cursor-pointer items-center gap-2">
+                <Checkbox
+                  checked={checked}
+                  onCheckedChange={(next) => {
+                    if (!next && model.input.length === 1) return
+                    patch({
+                      input: next
+                        ? [...model.input, type]
+                        : model.input.filter((item) => item !== type)
+                    })
+                  }}
                 />
-                {invalid ? (
-                  <span role="alert" className="text-xs text-destructive">
-                    {t('priceInvalid')}
-                  </span>
-                ) : null}
-              </Field>
+                {t(type === 'text' ? 'modelText' : 'modelImage')}
+              </label>
             )
           })}
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="justify-self-start"
-            onClick={() => {
-              const next = { input: '', output: '', cacheRead: '', cacheWrite: '' }
-              setPrices(next)
-              onInputState({ dirty: true, invalid: invalidInputs(capacity, next) })
-              patch({ cost: null })
+        </ModelRow>
+        <ModelRow icon={BrainIcon} label={t('modelReasoning')}>
+          {model.reasoning ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="gap-1 text-muted-foreground"
+              title={t('thinkingMapping')}
+              onClick={() => setThinkingOpen(true)}
+            >
+              {t('modelLevelCount', { count: model.thinkingLevels.length })}
+              <ChevronRightIcon className="size-3.5" />
+            </Button>
+          ) : null}
+          <Switch
+            aria-label={t('modelReasoning')}
+            checked={model.reasoning}
+            onCheckedChange={(reasoning) => {
+              if (!reasoning) setLastLevels(model.thinkingLevels)
+              patch({
+                reasoning,
+                thinkingLevels: reasoning ? lastLevels : [{ level: 'off', providerValue: null }]
+              })
             }}
-          >
-            {t('clearPrice')}
-          </Button>
-        </div>
-      </details>
-
-      <details className="border-t pt-3">
-        <summary className="cursor-pointer text-sm font-semibold">
-          {t('advancedCompatibility')}
-        </summary>
-        <div className="mt-3 grid max-w-[40rem] gap-3 @[32rem]/model-editor:grid-cols-2">
-          <Field label={t('apiOverride')} className="@[32rem]/model-editor:col-span-2">
-            <FixedSelect
-              value={model.api ?? ''}
-              ariaLabel={t('apiOverride')}
-              options={MODEL_APIS}
-              placeholder={
-                inheritedApi
-                  ? t('inheritServiceValue', { value: inheritedApi })
-                  : t('inheritService')
-              }
-              onChange={(value) => patch({ api: value || null })}
-            />
-          </Field>
-          <Field label={t('baseUrlOverride')} className="@[32rem]/model-editor:col-span-2">
-            <Input
-              value={model.baseUrl ?? ''}
-              aria-label={t('baseUrlOverride')}
-              placeholder={
-                provider.baseUrl
-                  ? t('inheritServiceValue', { value: provider.baseUrl })
-                  : t('inheritService')
-              }
-              onChange={(event) => patch({ baseUrl: event.target.value || null })}
-            />
-          </Field>
-          <Field label={t('modelHeaders')} className="@[32rem]/model-editor:col-span-2">
-            <HeaderTextarea
-              headers={model.headers}
-              onChange={(headers) => patch({ headers })}
-              placeholder={t('headerPlaceholder')}
-            />
-          </Field>
-          <Field label={t('developerRole')}>
-            <TriStateSelect
-              value={model.compat?.supportsDeveloperRole ?? null}
-              ariaLabel={t('developerRole')}
-              onChange={(value) =>
-                patch({
-                  compat: {
-                    supportsDeveloperRole: value,
-                    thinkingFormat: model.compat?.thinkingFormat ?? null,
-                    requiresReasoningContentOnAssistantMessages:
-                      model.compat?.requiresReasoningContentOnAssistantMessages ?? null
-                  }
-                })
-              }
-            />
-          </Field>
-          <Field label="Thinking Format">
-            <FixedSelect
-              value={model.compat?.thinkingFormat ?? ''}
-              ariaLabel="Thinking Format"
-              options={THINKING_FORMATS.map((format) => ({ value: format, label: format }))}
-              onChange={(value) =>
-                patch({
-                  compat: {
-                    supportsDeveloperRole: model.compat?.supportsDeveloperRole ?? null,
-                    thinkingFormat: value || null,
-                    requiresReasoningContentOnAssistantMessages:
-                      model.compat?.requiresReasoningContentOnAssistantMessages ?? null
-                  }
-                })
-              }
-            />
-          </Field>
-          <Field label={t('replayReasoning')}>
-            <TriStateSelect
-              value={model.compat?.requiresReasoningContentOnAssistantMessages ?? null}
-              ariaLabel={t('replayReasoning')}
-              onChange={(value) =>
-                patch({
-                  compat: {
-                    supportsDeveloperRole: model.compat?.supportsDeveloperRole ?? null,
-                    thinkingFormat: model.compat?.thinkingFormat ?? null,
-                    requiresReasoningContentOnAssistantMessages: value
-                  }
-                })
-              }
-            />
-          </Field>
-        </div>
-      </details>
+          />
+        </ModelRow>
+        <ModelPrice
+          cost={model.cost}
+          draft={prices}
+          onChange={changePrice}
+          onClear={() => {
+            const next = { input: '', output: '', cacheRead: '', cacheWrite: '' }
+            setPrices(next)
+            const invalid = invalidInputs(capacity, next)
+            onInputState({ dirty: invalid, invalid })
+            patch({ cost: null })
+          }}
+        />
+        <ModelDisclosure
+          icon={SlidersHorizontalIcon}
+          label={t('advancedCompatibility')}
+          summary={t(overridden ? 'modelOverrides' : 'inheritService')}
+        >
+          <div className="grid gap-3 @[29rem]/model-editor:grid-cols-2">
+            <Field label={t('apiOverride')} className="col-span-full">
+              <FixedSelect
+                value={model.api ?? ''}
+                ariaLabel={t('apiOverride')}
+                options={MODEL_APIS}
+                placeholder={
+                  inheritedApi
+                    ? t('inheritServiceValue', { value: inheritedApi })
+                    : t('inheritService')
+                }
+                onChange={(value) => patch({ api: value || null })}
+              />
+            </Field>
+            <Field label={t('baseUrlOverride')} className="col-span-full">
+              <Input
+                value={model.baseUrl ?? ''}
+                aria-label={t('baseUrlOverride')}
+                placeholder={
+                  provider.baseUrl
+                    ? t('inheritServiceValue', { value: provider.baseUrl })
+                    : t('inheritService')
+                }
+                onChange={(event) => patch({ baseUrl: event.target.value || null })}
+              />
+            </Field>
+            <Field label={t('modelHeaders')} className="col-span-full">
+              <HeaderTextarea
+                headers={model.headers}
+                onChange={(headers) => patch({ headers })}
+                placeholder={t('headerPlaceholder')}
+              />
+            </Field>
+            <Field label={t('developerRole')}>
+              <TriStateSelect
+                value={model.compat?.supportsDeveloperRole ?? null}
+                ariaLabel={t('developerRole')}
+                onChange={(value) => patchCompat({ supportsDeveloperRole: value })}
+              />
+            </Field>
+            <Field label="Thinking Format">
+              <FixedSelect
+                value={model.compat?.thinkingFormat ?? ''}
+                ariaLabel="Thinking Format"
+                options={THINKING_FORMATS.map((format) => ({ value: format, label: format }))}
+                onChange={(value) => patchCompat({ thinkingFormat: value || null })}
+              />
+            </Field>
+            <Field label={t('replayReasoning')}>
+              <TriStateSelect
+                value={model.compat?.requiresReasoningContentOnAssistantMessages ?? null}
+                ariaLabel={t('replayReasoning')}
+                onChange={(value) =>
+                  patchCompat({ requiresReasoningContentOnAssistantMessages: value })
+                }
+              />
+            </Field>
+          </div>
+        </ModelDisclosure>
+      </div>
+      {thinkingOpen ? (
+        <ThinkingDialog
+          levels={model.thinkingLevels}
+          onApply={(thinkingLevels) => {
+            patch({ thinkingLevels })
+            setThinkingOpen(false)
+          }}
+          onClose={() => setThinkingOpen(false)}
+        />
+      ) : null}
     </div>
   )
 }

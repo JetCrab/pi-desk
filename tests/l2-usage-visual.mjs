@@ -13,7 +13,9 @@ import { assertPortReleased, spawnE2eServer, stopE2eServerTree } from './l4-e2e-
 const execFileAsync = promisify(execFile)
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const edgePath = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'
-const testRoot = join(projectRoot, 'temp', 'pi', 'pi-desk-usage', 'visual', String(process.pid))
+const runId = `usage-visual-${process.pid}`
+const testRoot = join(projectRoot, 'temp', 'pi', 'pi-desk-usage', runId)
+const output = join(projectRoot, 'temp', 'run', 'usage-ui', runId)
 const agentDir = join(testRoot, 'agent')
 const projectDir = join(testRoot, '用量视觉项目')
 const usagePackageDir = join(projectRoot, 'plugins', 'pi-desk-usage')
@@ -21,47 +23,8 @@ let sessionsDir = ''
 const workSessionStorePath = join(agentDir, 'pi-desk', 'work-sessions.json')
 const workId = 'usage-visual-work'
 const password = 'Qq.445566'
-const finalOutputs = {
-  desktopDashboard: join(projectRoot, 'temp', '验收', '客户端_桌面', '模型用量__24小时总览.png'),
-  mobileDashboard: join(projectRoot, 'temp', '验收', '客户端_移动端', '模型用量__24小时总览.png'),
-  desktopSevenDayDashboard: join(
-    projectRoot,
-    'temp',
-    '验收',
-    '客户端_桌面',
-    '模型用量__7天日历.png'
-  ),
-  desktopMonthlyDashboard: join(
-    projectRoot,
-    'temp',
-    '验收',
-    '客户端_桌面',
-    '模型用量__本月月历.png'
-  ),
-  mobileSevenDayDashboard: join(
-    projectRoot,
-    'temp',
-    '验收',
-    '客户端_移动端',
-    '模型用量__7天日历.png'
-  ),
-  mobileMonthlyDashboard: join(
-    projectRoot,
-    'temp',
-    '验收',
-    '客户端_移动端',
-    '模型用量__本月月历.png'
-  ),
-  desktopTimeline: join(projectRoot, 'temp', '验收', '客户端_桌面', '模型用量__单会话时间剖析.png'),
-  mobileTimeline: join(
-    projectRoot,
-    'temp',
-    '验收',
-    '客户端_移动端',
-    '模型用量__单会话时间剖析.png'
-  ),
-  desktopActivity: join(projectRoot, 'temp', '验收', '客户端_桌面', '模型用量__单会话活动回顾.png')
-}
+const desktop = '桌面'
+const mobile = '窄屏'
 
 let appPort = 0
 let cdpPort = 0
@@ -689,7 +652,7 @@ async function main() {
       projectRoot,
       agentDir,
       port: appPort,
-      development: false,
+      development: true,
       onOutput: (output) => {
         serverOutput += output
       }
@@ -728,184 +691,196 @@ async function main() {
       `document.querySelectorAll('nextjs-portal').forEach((element)=>{element.style.display='none'})`
     )
     await clickShortcut(client, '用量')
+    const press = (text) => clickExactText(client, text)
+    const capture = async (device, name) => {
+      await evaluate(
+        client,
+        `(async()=>{await document.fonts.ready;await new Promise(requestAnimationFrame);await Promise.allSettled(document.getAnimations().filter(a=>a.effect.getComputedTiming().endTime<600).map(a=>a.finished));await new Promise(requestAnimationFrame)})()`
+      )
+      assert.ok(
+        await evaluate(
+          client,
+          `document.documentElement.scrollWidth <= innerWidth+1 && [...document.querySelectorAll('[aria-label="模型用量内容"],[aria-label="会话分析内容"]')].every(e=>e.scrollWidth<=e.clientWidth+1)`
+        ),
+        name + ' 横向溢出'
+      )
+      screenshots.set(join(output, device, name + '.png'), await screenshot(client))
+    }
+    const dashboard = `document.querySelector('[data-usage-application]')`
+    const ready = `${dashboard}?.querySelector('[aria-label="费用趋势"]') && document.querySelector('[data-usage-session="usage-visual-main"]') !== null`
+    await waitFor(client, ready, '用量总览加载')
+    await press('24 小时')
+    assert.ok(await evaluate(client, `${dashboard}.innerText.includes('全部模型')`))
+    await capture(desktop, '模型用量__24小时')
+    assert.ok(await evaluate(client, ready), '重复选择时间范围不能清空图表')
+    await clickText(client, '复杂上下文会话')
     await waitFor(
       client,
-      `document.querySelector('[data-usage-application]') && document.body.innerText.includes('消耗趋势')`,
-      '用量总览加载'
-    )
-    await waitFor(
-      client,
-      `document.querySelector('[aria-label="输入总量和缓存命中率趋势"]') !== null && document.querySelectorAll('[data-usage-session]').length >= 1`,
-      '趋势和父 Session 显示'
-    )
-    assert.equal(await evaluate(client, `document.body.innerText.includes('Cache Write')`), false)
-    assert.equal(
-      await evaluate(client, `document.body.innerText.includes('面积表示输入总量')`),
-      false
-    )
-    assert.equal(await evaluate(client, `document.body.innerText.includes('24 小时')`), true)
-    assert.equal(
-      await evaluate(client, `document.querySelector('[data-usage-calendar]') === null`),
-      true
-    )
-    assert.equal(
-      await evaluate(client, `document.querySelectorAll('.usage-chart-hit-zone').length`),
-      48
-    )
-    await evaluate(
-      client,
-      `document.querySelector('[data-usage-session] button[aria-expanded="false"]')?.click()`
-    )
-    await waitFor(
-      client,
-      `document.body.innerText.includes('实现 Front 传输 Runtime') && document.body.innerText.includes('实现 Node 传输 Runtime')`,
+      `${dashboard}.innerText.includes('实现 Front 传输 Runtime') && ${dashboard}.innerText.includes('实现 Node 传输 Runtime')`,
       '子代理折叠展开'
     )
-    screenshots.set(finalOutputs.desktopDashboard, await screenshot(client))
-
-    await clickText(client, '7 天')
+    await capture(desktop, '模型用量__展开代理')
+    await press('按模型')
+    await waitFor(client, `${dashboard}.innerText.includes('gpt-5.6-luna')`, '按模型展示')
+    await capture(desktop, '模型用量__按模型')
+    await press('按会话')
+    await press('今天')
     await waitFor(
       client,
-      `document.querySelector('[data-usage-calendar="range"]') !== null && document.querySelector('[aria-label="输入总量和缓存命中率趋势"]') !== null`,
-      '7 天趋势和日历加载'
+      `${dashboard}?.querySelector('[aria-label="费用趋势"]') != null && !${dashboard}.innerText.includes('正在加载')`,
+      '今天'
     )
-    assert.equal(
+    await capture(desktop, '模型用量__今天')
+
+    for (const device of [desktop, mobile]) {
+      if (device === mobile) {
+        await setViewport(client, 390, 844, true)
+        await waitFor(
+          client,
+          `${dashboard}?.getBoundingClientRect().width<=390 && ${dashboard}.querySelector('[aria-label="刷新"][aria-busy="false"]')!==null`,
+          '窄屏'
+        )
+        await press('24 小时')
+        await waitFor(client, ready, '恢复 24 小时')
+        await capture(device, '模型用量__24小时')
+      }
+      await press('7 天')
+      await waitFor(
+        client,
+        `${dashboard}.querySelectorAll('[aria-label="费用趋势"] button').length===7 && ${dashboard}.innerText.includes('月度大用量会话')`,
+        '七天数据'
+      )
+      await capture(device, '模型用量__7天')
+      await press('逐日读数')
+      await waitFor(client, `document.querySelectorAll('[data-usage-date]').length===7`, '逐日数据')
       await evaluate(
         client,
-        `document.querySelectorAll('[data-usage-calendar="range"] [data-usage-date]').length`
-      ),
-      7
-    )
-    await waitFor(client, `document.body.innerText.includes('亿')`, '7 天亿级用量显示')
-    assert.equal(
-      await evaluate(
+        `[...document.querySelectorAll('[data-usage-date]')].find(b=>b.innerText.includes('$18.40')).click()`
+      )
+      await waitFor(
         client,
-        `(() => { const chart=document.querySelector('.usage-chart-panel'); const calendar=document.querySelector('[data-usage-calendar="range"]'); return Boolean(chart && calendar && (chart.compareDocumentPosition(calendar) & 4)); })()`
-      ),
-      true
-    )
-    screenshots.set(finalOutputs.desktopSevenDayDashboard, await screenshot(client))
-    const selectedRangeDate = await evaluate(
-      client,
-      `(() => { const target=[...document.querySelectorAll('[data-usage-date]:not(:disabled)')].find((element) => element.textContent?.includes('亿')); if (!target) return false; target.click(); return true })()`
-    )
-    assert.equal(selectedRangeDate, true)
-    await waitFor(
-      client,
-      `document.querySelector('[data-usage-date][data-selected="true"]') !== null && document.body.innerText.includes('月度大用量会话')`,
-      '7 天日历日期筛选 Session'
-    )
-
-    await clickText(client, '30 天')
-    await waitFor(
-      client,
-      `document.querySelector('[data-usage-calendar="range"]') !== null && document.querySelectorAll('[data-usage-calendar="range"] [data-usage-date]').length === 30`,
-      '30 天日历加载'
-    )
-    await clickText(client, '本月')
-    await waitFor(
-      client,
-      `document.querySelector('[data-usage-calendar="month"]') !== null && document.querySelector('[aria-label="输入总量和缓存命中率趋势"]') !== null`,
-      '本月趋势和月历加载'
-    )
-    await waitFor(client, `document.body.innerText.includes('月度大用量会话')`, '月度 Session 显示')
-    screenshots.set(finalOutputs.desktopMonthlyDashboard, await screenshot(client))
-
-    await setViewport(client, 390, 844, true)
-    await clickText(client, '7 天')
-    await waitFor(
-      client,
-      `document.querySelector('[data-usage-application]')?.getBoundingClientRect().width <= 390 && document.querySelector('[data-usage-calendar="range"]') !== null`,
-      '移动端 7 天日历适配'
-    )
-    assert.equal(
-      await evaluate(
+        `${dashboard}.innerText.includes('月度大用量会话') && !${dashboard}.innerText.includes('复杂上下文会话')`,
+        '选日筛选会话'
+      )
+      await press('按模型')
+      await waitFor(
         client,
-        `document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1`
-      ),
-      true
-    )
-    screenshots.set(finalOutputs.mobileSevenDayDashboard, await screenshot(client))
-    await clickText(client, '本月')
-    await waitFor(
-      client,
-      `document.querySelector('[data-usage-calendar="month"]') !== null`,
-      '移动端本月日历适配'
-    )
-    screenshots.set(finalOutputs.mobileMonthlyDashboard, await screenshot(client))
-    await clickText(client, '24 小时')
-    await waitFor(
-      client,
-      `document.querySelector('[data-usage-calendar]') === null && document.querySelector('[aria-label="输入总量和缓存命中率趋势"]') !== null`,
-      '恢复 24 小时视图'
-    )
-    assert.equal(
-      await evaluate(client, `document.querySelectorAll('.usage-chart-hit-zone').length`),
-      48
-    )
-    screenshots.set(finalOutputs.mobileDashboard, await screenshot(client))
+        `${dashboard}.innerText.includes('gpt-5.6-sol') && !${dashboard}.innerText.includes('gpt-5.6-luna')`,
+        '模型与会话共用选段'
+      )
+      assert.ok(
+        await evaluate(
+          client,
+          `document.querySelector('[aria-label="用量明细"]').innerText.includes('$18.40')`
+        )
+      )
+      await press('30 天')
+      await waitFor(
+        client,
+        `${dashboard}.querySelectorAll('[aria-label="费用趋势"] button').length===30 && ${dashboard}.innerText.includes('月度大用量会话')`,
+        '30 天趋势'
+      )
+      await capture(device, '模型用量__30天')
+      await press('本月')
+      await waitFor(
+        client,
+        `document.querySelectorAll('[data-usage-calendar="month"] [data-usage-date]').length>=28 && !${dashboard}.innerText.includes('正在加载')`,
+        '本月月历'
+      )
+      await capture(device, '模型用量__本月')
+    }
+
+    await press('24 小时')
+    await waitFor(client, ready, '恢复 24 小时视图')
 
     await setViewport(client, 1440, 900, false)
     await clickAriaLabel(client, '关闭 模型用量')
     await clickAriaLabel(client, '更多操作')
     await waitFor(client, `document.body.innerText.includes('会话分析')`, '会话分析菜单')
     await clickText(client, '会话分析')
-    await waitFor(
-      client,
-      `document.querySelector('[data-usage-session-analysis]') && document.querySelector('[aria-label="Token/分趋势"]') !== null`,
-      '会话时间剖析加载'
-    )
-    await waitFor(
-      client,
-      `document.querySelectorAll('.usage-profiler-context-line').length >= 3 && document.querySelectorAll('.usage-profiler-marker').length === 3`,
-      '主子代理上下文和事件标记'
-    )
-    const selected = await evaluate(
-      client,
-      `(() => { const chart=document.querySelector('[aria-label="Token/分趋势"]'); if (!chart) return false; const rect=chart.getBoundingClientRect(); chart.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,clientX:rect.left+rect.width*.66,clientY:rect.top+rect.height/2,pointerId:1,pointerType:'mouse'})); return true })()`
-    )
-    assert.equal(selected, true)
-    await waitFor(
-      client,
-      `document.body.innerText.includes('选中时间段') && document.body.innerText.includes('运行完整使用量验证')`,
-      '选择时间段并回顾 Bash 活动'
-    )
-    assert.equal(
+    const trend = `document.querySelector('[aria-label="总 Token趋势"]')!==null && document.querySelectorAll('[data-usage-marker]').length===3`
+    const checkAnalysis = async (device) => {
+      await waitFor(client, trend, '上下文和活动标记')
+      await capture(device, '会话分析__趋势')
+      await press('命中率')
+      await waitFor(
+        client,
+        `document.querySelector('[aria-label="缓存命中率趋势"] button i')!==null`,
+        '孤立命中率点'
+      )
+      await capture(device, '会话分析__命中率')
+      await press('Token')
+      await waitFor(client, trend, '返回 Token 趋势')
       await evaluate(
         client,
-        `(() => { const detail=document.querySelector('[data-usage-selected="true"]'); if (!detail) return false; const rect=detail.getBoundingClientRect(); return rect.top < window.innerHeight && rect.bottom > 0; })()`
-      ),
-      true
-    )
-    assert.equal(
+        `document.querySelector('[aria-label="总 Token趋势"] button[aria-label*="536K"]').click()`
+      )
+      await waitFor(
+        client,
+        `document.querySelector('[data-usage-selected="true"]')?.innerText.includes('$1.68')`,
+        '选中时间段'
+      )
+      await clickText(client, '查看时段事件')
+      await waitFor(
+        client,
+        `document.querySelector('[aria-label="会话活动列表"]')?.innerText.includes('$1.68')`,
+        '仅查看选段事件'
+      )
+      await clickAriaLabel(client, '清除事件时段')
+      await waitFor(
+        client,
+        `document.querySelector('[aria-label="会话活动列表"]')?.innerText.includes('运行完整使用量验证')`,
+        '完整事件'
+      )
+      await capture(device, '会话分析__事件')
       await evaluate(
         client,
-        `document.querySelector('[aria-label="上下文大小趋势"]')?.getBoundingClientRect().height <= 120`
-      ),
-      true
-    )
-    screenshots.set(finalOutputs.desktopTimeline, await screenshot(client))
-    await clickExactText(client, '代理')
-    await waitFor(
-      client,
-      `document.querySelector('[aria-label="代理使用量"]') !== null`,
-      '代理用量列表'
-    )
-    assert.equal(
+        `[...document.querySelectorAll('[aria-label="会话分析视图"] button')].find(b=>b.textContent==='代理').click()`
+      )
+      await waitFor(
+        client,
+        `document.querySelector('[aria-label="代理使用量"]')?.innerText.includes('实现 Node 传输 Runtime')`,
+        '代理列表'
+      )
+      await capture(device, '会话分析__代理')
+      await press('趋势')
+      await waitFor(client, trend, '恢复全会话')
+      const fullDuration = await evaluate(
+        client,
+        `document.querySelector('[data-usage-session-analysis]').innerText.split('全会话 · ')[1].split('\\n')[0]`
+      )
       await evaluate(
         client,
-        `document.querySelectorAll('.usage-profiler-agent-metric').length >= 12`
-      ),
-      true
-    )
-    await clickExactText(client, '事件')
-    await waitFor(
-      client,
-      `document.body.innerText.includes('运行完整使用量验证') && document.querySelector('[aria-label="会话活动列表"]') !== null`,
-      '活动回顾列表'
-    )
-    screenshots.set(finalOutputs.desktopActivity, await screenshot(client))
-    await clickExactText(client, '趋势')
+        `document.querySelector('[aria-label="总 Token趋势"] button[aria-label*="536K"]').click()`
+      )
+      await press('放大此段')
+      await waitFor(client, `document.body.innerText.includes('返回全会话')`, '放大时段')
+      assert.ok(
+        await evaluate(
+          client,
+          `document.body.innerText.includes(${JSON.stringify('全会话 · ' + fullDuration)})`
+        )
+      )
+      await press('返回全会话')
+      await waitFor(client, trend, '退出放大')
+      await clickAriaLabel(client, '代理筛选：全部代理')
+      await waitFor(
+        client,
+        `(() => {
+        const box = document.querySelector('[aria-label="代理筛选"] input')
+        if (!box) return false
+        const rect = box.getBoundingClientRect()
+        const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)
+        return rect.width > 0 && rect.right <= innerWidth && hit?.closest('label')?.contains(box) === true
+      })()`,
+        '代理筛选弹层完整展开并可点击'
+      )
+      await evaluate(client, `document.querySelector('[aria-label="代理筛选"] input').click()`)
+      await waitFor(client, `document.body.innerText.includes('已选 2 个代理')`, '多选子代理')
+      await press('全部代理')
+      await clickAriaLabel(client, '代理筛选：全部代理')
+    }
+    await checkAnalysis(desktop)
 
     await setViewport(client, 390, 844, true)
     if (
@@ -915,46 +890,20 @@ async function main() {
       await waitFor(client, `document.body.innerText.includes('会话分析')`, '移动端会话分析菜单')
       await clickText(client, '会话分析')
     }
-    await waitFor(
-      client,
-      `document.querySelector('[data-usage-session-analysis]')?.getBoundingClientRect().width <= 390 && document.querySelector('[aria-label="Token/分趋势"]') !== null`,
-      '移动端时间轴适配'
-    )
-    const touchSelected = await evaluate(
-      client,
-      `(() => { const chart=document.querySelector('[aria-label="Token/分趋势"]'); if (!chart) return false; const rect=chart.getBoundingClientRect(); chart.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,clientX:rect.left+rect.width*.62,clientY:rect.top+rect.height/2,pointerId:2,pointerType:'touch'})); return true })()`
-    )
-    assert.equal(touchSelected, true)
-    await waitFor(
-      client,
-      `document.body.innerText.includes('选中时间段') && document.querySelector('[data-usage-selected="true"]') !== null`,
-      '移动端触摸选择时间段'
-    )
-    assert.equal(
-      await evaluate(
-        client,
-        `(() => { const detail=document.querySelector('[data-usage-selected="true"]'); if (!detail) return false; const rect=detail.getBoundingClientRect(); return rect.top < window.innerHeight && rect.bottom > 0; })()`
-      ),
-      true
-    )
-    screenshots.set(finalOutputs.mobileTimeline, await screenshot(client))
-    await clickExactText(client, '代理')
-    await waitFor(
-      client,
-      `document.querySelector('[aria-label="代理使用量"]') !== null`,
-      '移动端代理列表'
-    )
-    assert.equal(
-      await evaluate(
-        client,
-        `(() => { const metrics=[...document.querySelectorAll('.usage-profiler-agent-metric')]; return metrics.length >= 12 && metrics.every((element) => getComputedStyle(element).display !== 'none'); })()`
-      ),
-      true
-    )
-
+    await checkAnalysis(mobile)
     await publishScreenshots(screenshots)
+    console.log('用量与会话分析截图：', output)
   } catch (error) {
     failure = error
+    if (client) {
+      await mkdir(output, { recursive: true })
+      await publishScreenshots(screenshots).catch(console.error)
+      await Promise.race([
+        screenshot(client).then((image) => writeFile(join(output, 'failure.png'), image)),
+        delay(3000)
+      ]).catch(console.error)
+      console.error('截图现场：', output)
+    }
   } finally {
     const cleanupErrors = []
     try {

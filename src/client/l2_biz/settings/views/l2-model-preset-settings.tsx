@@ -5,7 +5,6 @@ import {
   KeyboardSensor,
   PointerSensor,
   closestCenter,
-  type DragEndEvent,
   useSensor,
   useSensors
 } from '@dnd-kit/core'
@@ -17,33 +16,44 @@ import {
   verticalListSortingStrategy
 } from '@dnd-kit/sortable'
 import {
+  ArrowDownIcon,
+  ArrowUpIcon,
   ChevronDownIcon,
-  ChevronUpIcon,
+  ChevronsUpDownIcon,
   CircleOffIcon,
+  EllipsisIcon,
   GripVerticalIcon,
   PlusIcon,
   Trash2Icon
 } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { TFunction } from 'i18next'
 import type {
   L2ModelOption,
   L2ModelPreset
 } from '@common/l2_biz/model-settings/l2-model-settings-contract'
-import { L4SearchSelect } from '@client/l4_foundation/ui/l4-search-select'
+import {
+  L4AppDialogRoot,
+  L4AppDialogContent,
+  L4AppDialogHeader,
+  L4AppDialogTitle,
+  L4AppDialogBody,
+  L4AppDialogFooter
+} from '@client/l4_foundation/ui/l4-app-dialog'
+import { useL4AppToast } from '@client/l4_foundation/ui/l4-app-toast'
 import { Button } from '@client/l4_foundation/ui/shadcn/button'
 import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue
-} from '@client/l4_foundation/ui/shadcn/select'
+  Command,
+  CommandEmpty,
+  CommandInput,
+  CommandItem,
+  CommandList
+} from '@client/l4_foundation/ui/shadcn/command'
+import { Popover, PopoverContent, PopoverTrigger } from '@client/l4_foundation/ui/shadcn/popover'
 import { cn } from '@client/l4_foundation/lib/l4-utils'
 import { L2_MODEL_PRESET_COLORS, pickL2ModelPresetColor } from '../l2-model-preset-colors'
-import { Field, FixedSelect } from './l2-model-settings-form'
+import { Field, FixedSelect, formatModelCapacity } from './l2-model-settings-form'
+import { L2ModelProviderMark } from './l2-model-provider-mark'
 
 const THINKING_LABELS = {
   off: 'thinkingOff',
@@ -61,60 +71,272 @@ interface Props {
   onChange: (presets: L2ModelPreset[]) => void
 }
 
-function modelKey(provider: string, modelId: string): string {
-  return JSON.stringify([provider, modelId])
+function modelKey(model: L2ModelOption | L2ModelPreset): string {
+  return JSON.stringify([model.provider, model.modelId])
+}
+function presetKey(preset: L2ModelPreset): string {
+  return JSON.stringify([preset.provider, preset.modelId, preset.thinkingLevel])
+}
+function presetFor(model: L2ModelOption, presets: L2ModelPreset[]): L2ModelPreset {
+  const levels = model.thinkingLevels.filter(
+    (level) => !presets.some((p) => modelKey(p) === modelKey(model) && p.thinkingLevel === level)
+  )
+  return {
+    provider: model.provider,
+    modelId: model.modelId,
+    thinkingLevel: levels.includes('high') ? 'high' : (levels[0] ?? model.thinkingLevels[0]),
+    color: pickL2ModelPresetColor(presets)
+  }
 }
 
-function presetKey(preset: L2ModelPreset, index: number): string {
-  return JSON.stringify([preset.provider, preset.modelId, preset.thinkingLevel, index])
-}
-
-function modelOptions(models: L2ModelOption[]): Array<{
-  value: string
-  label: string
-  description: string
-}> {
-  return models.map((model) => ({
-    value: modelKey(model.provider, model.modelId),
-    label: model.name || model.modelId,
-    description: model.provider
-  }))
-}
-
-function thinkingOptions(
-  model: L2ModelOption | undefined,
-  t: TFunction<'settings'>
-): Array<{ value: string; label: string }> {
-  return (model?.thinkingLevels ?? []).map((level) => ({
-    value: level,
-    label: t(THINKING_LABELS[level])
-  }))
-}
-
-function SortablePreset({
-  id,
-  preset,
+function ModelName({
   model,
-  models,
-  canMoveUp,
-  canMoveDown,
-  onChange,
-  onDelete,
-  onMoveUp,
-  onMoveDown
+  preset
 }: {
-  id: string
+  model?: L2ModelOption
   preset: L2ModelPreset
-  model: L2ModelOption | undefined
+}): React.JSX.Element {
+  return (
+    <span className="flex min-w-0 items-center gap-2.5 text-left">
+      <L2ModelProviderMark provider={preset.provider} />
+      <span className="grid min-w-0 gap-0.5 whitespace-normal wrap-anywhere">
+        <span className="font-medium">{model?.name || preset.modelId}</span>
+        <span className="text-xs font-normal text-muted-foreground">{preset.provider}</span>
+      </span>
+    </span>
+  )
+}
+
+function ModelChoice({
+  models,
+  preset,
+  onChange,
+  newPreset = false
+}: {
   models: L2ModelOption[]
-  canMoveUp: boolean
-  canMoveDown: boolean
-  onChange: (preset: L2ModelPreset) => void
-  onDelete: () => void
-  onMoveUp: () => void
-  onMoveDown: () => void
+  preset: L2ModelPreset
+  onChange: (model: L2ModelOption) => void
+  newPreset?: boolean
 }): React.JSX.Element {
   const { t } = useTranslation('settings')
+  const [open, setOpen] = useState(false)
+  const search = useRef<HTMLInputElement>(null)
+  const model = models.find((m) => modelKey(m) === modelKey(preset))
+  return (
+    <>
+      <Button
+        type="button"
+        variant={newPreset ? 'outline' : 'ghost'}
+        className={cn(
+          'min-w-0 justify-between px-2 py-1.5',
+          !newPreset && 'col-span-2 @[34rem]/presets:col-span-1'
+        )}
+        onClick={() => setOpen(true)}
+        aria-label={`${t(newPreset ? 'presetModelNew' : 'presetModel')}：${model?.name ?? preset.modelId}`}
+      >
+        <ModelName model={model} preset={preset} />
+        <ChevronsUpDownIcon className="text-muted-foreground" />
+      </Button>
+      <L4AppDialogRoot open={open} onOpenChange={setOpen}>
+        <L4AppDialogContent
+          initialFocus={search}
+          backdropClassName="z-[110]"
+          finalFocus
+          className="h-[31rem] max-w-[30rem]"
+        >
+          <L4AppDialogHeader className="px-4 pt-4 pr-12 pb-2">
+            <L4AppDialogTitle>{t('modelPresetPick')}</L4AppDialogTitle>
+          </L4AppDialogHeader>
+          <Command
+            label={t('modelSearch')}
+            loop
+            className="min-h-0 flex-1 gap-2 bg-transparent px-2 pb-2"
+          >
+            <CommandInput
+              ref={search}
+              placeholder={t('modelLibrarySearch')}
+              aria-label={t('modelSearch')}
+              className="min-h-9"
+            />
+            <CommandList className="min-h-0 max-h-none flex-1">
+              <CommandEmpty>{t('accountNoModels')}</CommandEmpty>
+              {models.map((item) => (
+                <CommandItem
+                  key={modelKey(item)}
+                  value={modelKey(item)}
+                  keywords={[item.name, item.modelId, item.provider]}
+                  data-checked={model === item}
+                  onSelect={() => {
+                    setOpen(false)
+                    onChange(item)
+                  }}
+                  className="min-h-14 px-3 py-2 [&>svg:last-child]:ml-0"
+                >
+                  <L2ModelProviderMark provider={item.provider} />
+                  <span className="grid min-w-0 flex-1 wrap-anywhere">
+                    <span className="font-medium">{item.name}</span>
+                    <span className="text-xs text-muted-foreground">
+                      {item.provider} · {item.modelId}
+                    </span>
+                  </span>
+                  <span className="text-xs text-muted-foreground tabular-nums">
+                    {formatModelCapacity(item.contextWindow)}
+                  </span>
+                </CommandItem>
+              ))}
+            </CommandList>
+          </Command>
+        </L4AppDialogContent>
+      </L4AppDialogRoot>
+    </>
+  )
+}
+
+function ColorOptions({
+  value,
+  onChange,
+  inline = false
+}: {
+  value: string | null
+  onChange: (color: string | null) => void
+  inline?: boolean
+}): React.JSX.Element {
+  const { t } = useTranslation('settings')
+  const colors: Array<{ value: L2ModelPreset['color']; label: string }> = [
+    ...L2_MODEL_PRESET_COLORS.map((c) => ({ value: c.value, label: t(c.label) })),
+    { value: null, label: t('presetColorNone') }
+  ]
+  if (value && !colors.some((c) => c.value === value.toLowerCase()))
+    colors.unshift({ value, label: t('presetColorCustom') })
+  return (
+    <div className={inline ? 'flex flex-wrap gap-1' : 'grid grid-cols-3 gap-1'}>
+      {colors.map((c) => (
+        <Button
+          key={c.value ?? 'none'}
+          type="button"
+          size="icon"
+          variant="ghost"
+          aria-label={c.label}
+          title={c.label}
+          aria-pressed={(value?.toLowerCase() ?? null) === (c.value?.toLowerCase() ?? null)}
+          onClick={() => onChange(c.value)}
+        >
+          {c.value ? (
+            <span className="size-4 rounded-full" style={{ backgroundColor: c.value }} />
+          ) : (
+            <CircleOffIcon />
+          )}
+        </Button>
+      ))}
+    </div>
+  )
+}
+
+export function ModelPresetDialog({
+  models,
+  presets,
+  fixed = false,
+  onClose,
+  onAdd
+}: {
+  models: L2ModelOption[]
+  presets: L2ModelPreset[]
+  fixed?: boolean
+  onClose: () => void
+  onAdd: (preset: L2ModelPreset) => void
+}): React.JSX.Element {
+  const { t } = useTranslation('settings')
+  const [draft, setDraft] = useState(() => presetFor(models[0], presets))
+  const model = models.find((item) => modelKey(item) === modelKey(draft))
+  const duplicate = presets.some((p) => presetKey(p) === presetKey(draft))
+  return (
+    <L4AppDialogRoot
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose()
+      }}
+    >
+      <L4AppDialogContent finalFocus>
+        <L4AppDialogHeader className="border-b px-5 py-4 pr-12">
+          <L4AppDialogTitle>{t('addModelPreset')}</L4AppDialogTitle>
+        </L4AppDialogHeader>
+        <L4AppDialogBody>
+          <div className="grid gap-4 p-5">
+            {fixed ? (
+              <ModelName model={model} preset={draft} />
+            ) : (
+              <div className="grid gap-1.5">
+                <span className="font-medium">{t('modelsHeading')}</span>
+                <ModelChoice
+                  models={models}
+                  preset={draft}
+                  newPreset
+                  onChange={(next) => setDraft({ ...presetFor(next, presets), color: draft.color })}
+                />
+              </div>
+            )}
+            <Field label={t('thinkingLevel')}>
+              <FixedSelect
+                allowEmpty={false}
+                ariaLabel={t('presetThinkingNew')}
+                value={draft.thinkingLevel}
+                options={(model?.thinkingLevels ?? []).map((level) => ({
+                  value: level,
+                  label: t(THINKING_LABELS[level])
+                }))}
+                onChange={(value) =>
+                  setDraft({ ...draft, thinkingLevel: value as L2ModelPreset['thinkingLevel'] })
+                }
+              />
+            </Field>
+            <div className="grid gap-1.5">
+              <span className="font-medium">{t('presetColor')}</span>
+              <ColorOptions
+                inline
+                value={draft.color}
+                onChange={(color) => setDraft({ ...draft, color })}
+              />
+            </div>
+            {duplicate ? (
+              <p role="alert" className="text-sm text-destructive">
+                {t('modelPresetExists')}
+              </p>
+            ) : null}
+          </div>
+        </L4AppDialogBody>
+        <L4AppDialogFooter>
+          <Button variant="ghost" onClick={onClose}>
+            {t('cancel', { ns: 'common' })}
+          </Button>
+          <Button disabled={!model || duplicate} onClick={() => onAdd(draft)}>
+            {t('presetAdd')}
+          </Button>
+        </L4AppDialogFooter>
+      </L4AppDialogContent>
+    </L4AppDialogRoot>
+  )
+}
+
+const columns =
+  'grid min-w-0 items-center gap-x-1 grid-cols-[1.75rem_minmax(0,1fr)_auto_2rem] @[34rem]/presets:grid-cols-[2rem_minmax(0,1fr)_7rem_4.5rem_2rem] @[42rem]/presets:gap-x-3 @[42rem]/presets:px-2'
+
+function SortablePreset({
+  presets,
+  models,
+  index,
+  onChange
+}: {
+  presets: L2ModelPreset[]
+  models: L2ModelOption[]
+  index: number
+  onChange: Props['onChange']
+}): React.JSX.Element {
+  const { t } = useTranslation('settings')
+  const toast = useL4AppToast()
+  const preset = presets[index]
+  const model = models.find((m) => modelKey(m) === modelKey(preset))
+  const [colorsOpen, setColorsOpen] = useState(false)
+  const [menuOpen, setMenuOpen] = useState(false)
   const {
     attributes,
     listeners,
@@ -123,299 +345,221 @@ function SortablePreset({
     transform,
     transition,
     isDragging
-  } = useSortable({ id })
-  const transformStyle = transform
-    ? `translate3d(${transform.x}px, ${transform.y}px, 0) scaleX(${transform.scaleX ?? 1}) scaleY(${transform.scaleY ?? 1})`
-    : undefined
-  const colorValue = preset.color?.toLowerCase() ?? 'none'
-  const knownColor = L2_MODEL_PRESET_COLORS.find((color) => color.value === colorValue)
-  const colorLabel = knownColor
-    ? t(knownColor.label)
-    : t(preset.color ? 'presetColorCustom' : 'presetColorNone')
-  const colorOptions = [
-    { value: 'none', color: null, label: t('presetColorNone') },
-    ...(preset.color && !knownColor
-      ? [{ value: colorValue, color: preset.color, label: t('presetColorCustom') }]
-      : []),
-    ...L2_MODEL_PRESET_COLORS.map((color) => ({
-      value: color.value,
-      color: color.value,
-      label: t(color.label)
-    }))
-  ]
-
+  } = useSortable({ id: presetKey(preset) })
+  function change(next: L2ModelPreset): void {
+    if (presets.some((item, i) => i !== index && presetKey(item) === presetKey(next))) {
+      toast.error(t('modelPresetExists'))
+      return
+    }
+    onChange(presets.map((item, i) => (i === index ? next : item)))
+  }
   return (
     <div
       ref={setNodeRef}
-      style={{ transform: transformStyle, transition }}
+      style={{
+        transform: transform ? `translate3d(${transform.x}px, ${transform.y}px, 0)` : undefined,
+        transition
+      }}
       className={cn(
-        'grid min-w-0 items-center gap-3 border-b bg-card py-3 @[48rem]/presets:grid-cols-[auto_minmax(0,1fr)_7.5rem_4rem_auto]',
-        isDragging && 'z-10 opacity-70 shadow-lg'
+        columns,
+        'relative border-b bg-background py-2',
+        isDragging && 'z-10 opacity-80 shadow-lg'
       )}
     >
-      <div className="flex items-center gap-2">
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          ref={setActivatorNodeRef}
-          type="button"
-          title={t('presetDrag')}
-          aria-label={t('presetDrag')}
-          className="touch-none cursor-grab text-muted-foreground active:cursor-grabbing"
-          {...attributes}
-          {...listeners}
-        >
-          <GripVerticalIcon className="size-4" />
-        </Button>
-        <div className="flex gap-2">
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            type="button"
-            title={t('presetMoveUp')}
-            aria-label={t('presetMoveUp')}
-            disabled={!canMoveUp}
-            onClick={onMoveUp}
-          >
-            <ChevronUpIcon className="size-4" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            type="button"
-            title={t('presetMoveDown')}
-            aria-label={t('presetMoveDown')}
-            disabled={!canMoveDown}
-            onClick={onMoveDown}
-          >
-            <ChevronDownIcon className="size-4" />
-          </Button>
-        </div>
-      </div>
-      <Field label={t('modelsHeading')}>
-        <L4SearchSelect
-          value={modelKey(preset.provider, preset.modelId)}
-          options={modelOptions(models)}
-          ariaLabel={t('presetModel')}
-          searchPlaceholder={t('modelSearch')}
-          onChange={(value) => {
-            const next = models.find((item) => modelKey(item.provider, item.modelId) === value)
-            if (!next) return
-            onChange({
-              ...preset,
-              provider: next.provider,
-              modelId: next.modelId,
-              thinkingLevel: next.thinkingLevels.includes(preset.thinkingLevel)
-                ? preset.thinkingLevel
-                : next.thinkingLevels[0]
-            })
-          }}
-        />
-      </Field>
-      <Field label={t('thinkingLevel')}>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        ref={setActivatorNodeRef}
+        title={t('presetDrag')}
+        aria-label={t('presetDrag')}
+        className="row-span-2 touch-none cursor-grab text-muted-foreground active:cursor-grabbing @[34rem]/presets:row-span-1"
+        {...attributes}
+        {...listeners}
+      >
+        <GripVerticalIcon />
+      </Button>
+      <ModelChoice
+        models={models}
+        preset={preset}
+        onChange={(item) =>
+          change({
+            ...preset,
+            provider: item.provider,
+            modelId: item.modelId,
+            thinkingLevel: item.thinkingLevels.includes(preset.thinkingLevel)
+              ? preset.thinkingLevel
+              : item.thinkingLevels[0]
+          })
+        }
+      />
+      <div className="col-start-2 flex min-w-0 items-center pl-2 @[34rem]/presets:col-auto @[34rem]/presets:pl-0">
+        <span className="shrink-0 text-xs text-muted-foreground @[34rem]/presets:hidden">
+          {t('thinkingLevel')}
+        </span>
         <FixedSelect
+          className="max-w-28 border-transparent bg-transparent shadow-none hover:bg-muted"
           value={preset.thinkingLevel}
-          options={thinkingOptions(model, t)}
+          options={(model?.thinkingLevels ?? []).map((level) => ({
+            value: level,
+            label: t(THINKING_LABELS[level])
+          }))}
           ariaLabel={t('presetThinking')}
           allowEmpty={false}
           onChange={(value) =>
-            onChange({ ...preset, thinkingLevel: value as L2ModelPreset['thinkingLevel'] })
+            change({ ...preset, thinkingLevel: value as L2ModelPreset['thinkingLevel'] })
           }
         />
-      </Field>
-      <Field label={t('presetColor')}>
-        <Select
-          value={colorValue}
-          onValueChange={(value) => {
-            if (value !== null) onChange({ ...preset, color: value === 'none' ? null : value })
-          }}
-        >
-          <SelectTrigger aria-label={t('presetColorLabel')} className="w-16">
-            <SelectValue>
+      </div>
+      <Popover open={colorsOpen} onOpenChange={setColorsOpen}>
+        <PopoverTrigger
+          render={
+            <Button
+              type="button"
+              variant="ghost"
+              aria-label={t('presetColorLabel')}
+              className="justify-self-start px-1 @[34rem]/presets:px-2"
+            >
               {preset.color ? (
-                <span
-                  aria-hidden="true"
-                  className="size-4 shrink-0 rounded-full"
-                  style={{ backgroundColor: preset.color }}
-                />
+                <span className="size-4 rounded-full" style={{ backgroundColor: preset.color }} />
               ) : (
-                <CircleOffIcon aria-hidden="true" className="size-4 text-muted-foreground" />
+                <CircleOffIcon />
               )}
-              <span className="sr-only">{colorLabel}</span>
-            </SelectValue>
-          </SelectTrigger>
-          <SelectContent
-            positionerClassName="z-[120]"
-            className="w-40 min-w-40"
-            align="end"
-            alignItemWithTrigger={false}
+              <ChevronDownIcon className="text-muted-foreground" />
+            </Button>
+          }
+        />
+        <PopoverContent positionerClassName="z-[120]" className="w-auto gap-0 p-2">
+          <ColorOptions
+            value={preset.color}
+            onChange={(color) => {
+              setColorsOpen(false)
+              change({ ...preset, color })
+            }}
+          />
+        </PopoverContent>
+      </Popover>
+      <Popover open={menuOpen} onOpenChange={setMenuOpen}>
+        <PopoverTrigger
+          render={
+            <Button
+              variant="ghost"
+              size="icon"
+              className="col-start-4 row-span-2 row-start-1 text-muted-foreground @[34rem]/presets:col-auto @[34rem]/presets:row-auto"
+              aria-label={t('modelPresetActions', { name: model?.name || preset.modelId })}
+            >
+              <EllipsisIcon />
+            </Button>
+          }
+        />
+        <PopoverContent positionerClassName="z-[120]" align="end" className="w-48 gap-1 p-1">
+          <Button
+            variant="ghost"
+            className="justify-start"
+            disabled={index === 0}
+            onClick={() => {
+              setMenuOpen(false)
+              onChange(arrayMove(presets, index, index - 1))
+            }}
           >
-            <SelectGroup className="grid grid-cols-4 gap-1 p-2">
-              {colorOptions.map((option) => (
-                <SelectItem
-                  key={option.value}
-                  value={option.value}
-                  label={option.label}
-                  aria-label={option.label}
-                  className="size-8 justify-center p-0 data-selected:bg-accent data-selected:ring-1 data-selected:ring-ring data-selected:ring-inset [&>span:first-child]:justify-center [&>span:last-child]:hidden"
-                >
-                  {option.color ? (
-                    <span
-                      aria-hidden="true"
-                      className="size-4 shrink-0 self-center rounded-full"
-                      style={{ backgroundColor: option.color }}
-                    />
-                  ) : (
-                    <CircleOffIcon aria-hidden="true" className="size-4 text-muted-foreground" />
-                  )}
-                </SelectItem>
-              ))}
-            </SelectGroup>
-          </SelectContent>
-        </Select>
-      </Field>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-sm"
-        title={t('presetDelete')}
-        aria-label={t('presetDelete')}
-        onClick={onDelete}
-      >
-        <Trash2Icon />
-      </Button>
+            <ArrowUpIcon />
+            {t('presetMoveUp')}
+          </Button>
+          <Button
+            variant="ghost"
+            className="justify-start"
+            disabled={index === presets.length - 1}
+            onClick={() => {
+              setMenuOpen(false)
+              onChange(arrayMove(presets, index, index + 1))
+            }}
+          >
+            <ArrowDownIcon />
+            {t('presetMoveDown')}
+          </Button>
+          <Button
+            variant="ghost"
+            className="justify-start text-destructive hover:text-destructive"
+            onClick={() => onChange(presets.filter((_, i) => i !== index))}
+          >
+            <Trash2Icon />
+            {t('presetDelete')}
+          </Button>
+        </PopoverContent>
+      </Popover>
     </div>
   )
 }
 
 export function L2ModelPresetSettings({ presets, models, onChange }: Props): React.JSX.Element {
   const { t } = useTranslation('settings')
-  const [newModelKey, setNewModelKey] = useState(() =>
-    models[0] ? modelKey(models[0].provider, models[0].modelId) : ''
-  )
-  const selectedNewModel = models.find(
-    (model) => modelKey(model.provider, model.modelId) === newModelKey
-  )
-  const [newThinkingLevel, setNewThinkingLevel] = useState<L2ModelPreset['thinkingLevel']>(
-    selectedNewModel?.thinkingLevels[0] ?? 'off'
-  )
+  const [adding, setAdding] = useState(false)
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
   )
-  const ids = useMemo(() => presets.map(presetKey), [presets])
-
-  function addPreset(): void {
-    const model = models.find((item) => modelKey(item.provider, item.modelId) === newModelKey)
-    if (!model) return
-    const thinkingLevel = model.thinkingLevels.includes(newThinkingLevel)
-      ? newThinkingLevel
-      : model.thinkingLevels[0]
-    if (
-      presets.some(
-        (preset) =>
-          preset.provider === model.provider &&
-          preset.modelId === model.modelId &&
-          preset.thinkingLevel === thinkingLevel
-      )
-    ) {
-      return
-    }
-    onChange([
-      ...presets,
-      {
-        provider: model.provider,
-        modelId: model.modelId,
-        thinkingLevel,
-        color: pickL2ModelPresetColor(presets)
-      }
-    ])
-  }
-
-  function handleDragEnd(event: DragEndEvent): void {
-    if (!event.over || event.active.id === event.over.id) return
-    const from = ids.indexOf(String(event.active.id))
-    const to = ids.indexOf(String(event.over.id))
-    if (from >= 0 && to >= 0) onChange(arrayMove(presets, from, to))
-  }
-
+  const ids = presets.map(presetKey)
   return (
-    <div className="@container/presets space-y-4 p-4 sm:p-6">
-      <p className="text-sm text-muted-foreground">{t('presetDescription')}</p>
-
-      <div className="grid gap-3 border-b pb-4 @[32rem]/presets:grid-cols-[minmax(0,1fr)_7.5rem_auto]">
-        <Field label={t('modelsHeading')}>
-          <L4SearchSelect
-            value={newModelKey}
-            options={modelOptions(models)}
-            ariaLabel={t('presetModelNew')}
-            searchPlaceholder={t('modelSearch')}
-            disabled={models.length === 0}
-            onChange={(value) => {
-              setNewModelKey(value)
-              const model = models.find((item) => modelKey(item.provider, item.modelId) === value)
-              if (model) setNewThinkingLevel(model.thinkingLevels[0])
-            }}
-          />
-        </Field>
-        <Field label={t('thinkingLevel')}>
-          <FixedSelect
-            value={newThinkingLevel}
-            options={thinkingOptions(selectedNewModel, t)}
-            ariaLabel={t('presetThinkingNew')}
-            allowEmpty={false}
-            onChange={(value) => setNewThinkingLevel(value as L2ModelPreset['thinkingLevel'])}
-          />
-        </Field>
-        <Button
-          type="button"
-          variant="outline"
-          className="self-end justify-self-start"
-          onClick={addPreset}
-          disabled={!selectedNewModel}
-        >
-          <PlusIcon /> {t('presetAdd')}
+    <div className="@container/presets p-4 sm:px-7 sm:py-6">
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <h3 className="text-base font-semibold">{t('modelPresets')}</h3>
+        <span className="rounded-md bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
+          {presets.length}
+        </span>
+        <Button className="ml-auto" disabled={!models.length} onClick={() => setAdding(true)}>
+          <PlusIcon />
+          {t('modelPresetNew')}
         </Button>
       </div>
-
-      {presets.length === 0 ? (
-        <p className="px-4 py-6 text-center text-sm text-muted-foreground">{t('presetEmpty')}</p>
+      {!presets.length ? (
+        <p className="py-6 text-center text-sm text-muted-foreground">{t('presetEmpty')}</p>
       ) : (
-        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-          <SortableContext items={ids} strategy={verticalListSortingStrategy}>
-            <div className="space-y-2">
-              {presets.map((preset, index) => {
-                const model = models.find(
-                  (item) => item.provider === preset.provider && item.modelId === preset.modelId
-                )
-                return (
-                  <SortablePreset
-                    key={ids[index]}
-                    id={ids[index]}
-                    preset={preset}
-                    model={model}
-                    models={models}
-                    canMoveUp={index > 0}
-                    canMoveDown={index < presets.length - 1}
-                    onChange={(nextPreset) =>
-                      onChange(
-                        presets.map((item, presetIndex) =>
-                          presetIndex === index ? nextPreset : item
-                        )
-                      )
-                    }
-                    onDelete={() =>
-                      onChange(presets.filter((_, presetIndex) => presetIndex !== index))
-                    }
-                    onMoveUp={() => onChange(arrayMove(presets, index, index - 1))}
-                    onMoveDown={() => onChange(arrayMove(presets, index, index + 1))}
-                  />
-                )
-              })}
-            </div>
-          </SortableContext>
-        </DndContext>
+        <>
+          <div
+            className={cn(
+              columns,
+              'hidden min-h-8 rounded-t-lg border-b bg-muted text-xs text-muted-foreground @[34rem]/presets:grid [&>span]:pl-2'
+            )}
+          >
+            <span />
+            <span>{t('modelsHeading')}</span>
+            <span>{t('thinkingLevel')}</span>
+            <span>{t('presetColor')}</span>
+          </div>
+          <DndContext
+            sensors={sensors}
+            collisionDetection={closestCenter}
+            onDragEnd={({ active, over }) => {
+              if (!over || active.id === over.id) return
+              const from = ids.indexOf(String(active.id)),
+                to = ids.indexOf(String(over.id))
+              if (from >= 0 && to >= 0) onChange(arrayMove(presets, from, to))
+            }}
+          >
+            <SortableContext items={ids} strategy={verticalListSortingStrategy}>
+              {ids.map((id, index) => (
+                <SortablePreset
+                  key={id}
+                  presets={presets}
+                  models={models}
+                  index={index}
+                  onChange={onChange}
+                />
+              ))}
+            </SortableContext>
+          </DndContext>
+        </>
       )}
+      {adding && models.length > 0 ? (
+        <ModelPresetDialog
+          models={models}
+          presets={presets}
+          onClose={() => setAdding(false)}
+          onAdd={(preset) => {
+            onChange([...presets, preset])
+            setAdding(false)
+          }}
+        />
+      ) : null}
     </div>
   )
 }

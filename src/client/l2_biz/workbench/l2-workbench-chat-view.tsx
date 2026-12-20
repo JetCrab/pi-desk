@@ -1,6 +1,14 @@
 'use client'
 
-import { memo, useCallback, useMemo, useState, useSyncExternalStore } from 'react'
+import {
+  memo,
+  useCallback,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+  type Ref,
+  type RefObject
+} from 'react'
 import { useTranslation } from 'react-i18next'
 import { L2ChatSourceSchema, type L2ChatSource } from '@common/l2_biz/chat/l2-chat-contract'
 import type { L2WorkSessionListItem } from '@common/l2_biz/work-session/l2-work-session-contract'
@@ -27,6 +35,8 @@ import { L2WorkbenchChatViewportManager } from './hooks/l2-workbench-chat-viewpo
 
 interface L2WorkbenchChatViewProps {
   findHost: HTMLElement | null
+  openFindRef: Ref<() => void>
+  composerMenuRef: RefObject<HTMLButtonElement | null>
   focused: boolean
   active: boolean
   visible: boolean
@@ -40,6 +50,8 @@ interface L2WorkbenchChatViewProps {
 
 function L2WorkbenchChatViewComponent({
   findHost,
+  openFindRef,
+  composerMenuRef,
   focused,
   active,
   visible,
@@ -172,6 +184,8 @@ function L2WorkbenchChatViewComponent({
             <>
               <L2WorkbenchChatFind
                 host={findHost}
+                openRef={openFindRef}
+                menuTriggerRef={composerMenuRef}
                 focused={focused && visible}
                 open={finding}
                 onOpenChange={(open) => setFindAt(open ? latestUserAnchor : undefined)}

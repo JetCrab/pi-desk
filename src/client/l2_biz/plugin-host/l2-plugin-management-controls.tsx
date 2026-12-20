@@ -29,6 +29,7 @@ interface L2PluginManagementControlsProps {
   displayName: string
   disabled: boolean
   pending: boolean
+  showUpdate?: boolean
   onDetail?: () => void
   onAction: (action: L2PluginManagementControlAction) => void
 }
@@ -38,6 +39,7 @@ export function L2PluginManagementControls({
   displayName,
   disabled,
   pending,
+  showUpdate = true,
   onDetail,
   onAction
 }: L2PluginManagementControlsProps): React.JSX.Element {
@@ -45,7 +47,7 @@ export function L2PluginManagementControls({
   const [open, setOpen] = useState(false)
   const enabled = plugin.status !== 'disabled'
   const blocked = disabled || pending
-  const canUpdate = plugin.kind !== 'extension' && plugin.updateAvailable
+  const canUpdate = showUpdate && plugin.kind !== 'extension' && plugin.updateAvailable
   const updateLabel = plugin.availableVersion
     ? `${t('update')} v${plugin.availableVersion}`
     : t('update')
@@ -145,7 +147,6 @@ export function L2PluginManagementControls({
         <PopoverContent
           align="end"
           positionerClassName="z-[120]"
-          finalFocus
           className="w-fit min-w-40 gap-0.5 p-1 [&_button]:justify-start"
         >
           <Button
@@ -175,9 +176,11 @@ export function L2PluginManagementFeedback({
   plugin,
   requestError,
   browserError,
+  compactUpdate,
   onRetry
 }: {
   plugin: L2PluginManagementItem
+  compactUpdate?: boolean
   requestError?: string
   browserError: string | null
   onRetry?: () => void
@@ -194,7 +197,7 @@ export function L2PluginManagementFeedback({
   ].filter(
     (message, index, all): message is string => Boolean(message) && all.indexOf(message) === index
   )
-  if (!messages.length && !phase && plugin.status !== 'failed') return null
+  if (!messages.length && (!phase || compactUpdate) && plugin.status !== 'failed') return null
   return (
     <div className="space-y-1">
       {messages.length ? (
@@ -221,7 +224,7 @@ export function L2PluginManagementFeedback({
               disabled={Boolean(phase && phase !== 'failed')}
               onClick={onRetry}
             >
-              {t(plugin.updateError && !phase ? 'checkUpdates' : 'retry')}
+              {t('retry')}
             </Button>
           ) : null}
         </div>
@@ -229,7 +232,7 @@ export function L2PluginManagementFeedback({
       {!messages.length && plugin.status === 'failed' ? (
         <p className="text-sm text-destructive">{t('notLoaded')}</p>
       ) : null}
-      {phase && phase !== 'failed' ? (
+      {!compactUpdate && phase && phase !== 'failed' ? (
         <p
           role="status"
           className="flex items-start gap-2 text-sm text-muted-foreground [overflow-wrap:anywhere]"

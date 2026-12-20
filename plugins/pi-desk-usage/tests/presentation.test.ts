@@ -9,6 +9,7 @@ import {
   zonedHourStart
 } from '../src/l4-usage-calendar.js'
 import { formatTokens } from '../src/l4-usage-format.js'
+import { metricValue, modelsFor, reportPoints, sumUsage } from '../src/browser-metrics.js'
 import type { UsageSeriesPoint, UsageTotals } from '../src/protocol.js'
 
 const ZONE = 'Asia/Shanghai'
@@ -64,6 +65,43 @@ function point(
           ]
   }
 }
+
+test('日期与模型叠加后汇总、趋势和模型明细使用同一范围，命中率按输入加权', () => {
+  const start = dateStart('2026-08-01')
+  const next = dateStart('2026-08-02')
+  const a = totals({ input: 10, cacheRead: 90, cost: 3 })
+  const b = totals({ input: 50, cacheRead: 0, cost: 2 })
+  const points = [
+    point(start, start + 1800000, a, a),
+    point(start + 1800000, start + 3600000, b, b),
+    point(next, next + 3600000, a, a)
+  ]
+  points[0]!.models.push({
+    ...points[0]!.models[0]!,
+    key: 'model-b',
+    totals: totals({ input: 500, cost: 12 })
+  })
+  const days = reportPoints(points, 'model-a', true, ZONE)
+  const slice = modelsFor(points, 'model-a', days[0])
+  assert.equal(days.length, 2)
+  assert.equal(days[0]!.totals.cost, 5)
+  assert.equal(metricValue('rate', days[0]!), 0.6)
+  assert.deepEqual(
+    slice.map((row) => [row.key, row.totals.cost, row.calls]),
+    [['model-a', 5, 2]]
+  )
+  assert.deepEqual(sumUsage(slice).totals, days[0]!.totals)
+  assert.deepEqual(
+    modelsFor(points, '', days[0]).map((m) => m.key),
+    ['model-b', 'model-a']
+  )
+  assert.equal(reportPoints(points, 'model-a', false, ZONE)[0]!.endAt, start + 3600000)
+})
+
+test('无输入与有效输入未命中是不同的图表值', () => {
+  assert.equal(metricValue('rate', { totals: totals({}), calls: 0 }), null)
+  assert.equal(metricValue('rate', { totals: totals({ input: 100 }), calls: 1 }), 0)
+})
 
 test('Token 在亿级切换为中文单位', () => {
   assert.equal(formatTokens(999), '999')

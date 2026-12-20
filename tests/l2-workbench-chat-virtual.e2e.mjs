@@ -138,13 +138,30 @@ async function verifyChatFind(client) {
       })
     }
   }
-  await evaluate(client, `document.querySelector('[data-pane="chat"] textarea').focus()`)
-  await key('f', 'KeyF', 70, 2)
+  const searchFocused = `document.activeElement.matches('input[aria-label="查找对话"]')`
+  assert.equal(
+    await evaluate(client, `!!document.querySelector('header button[aria-label="查找对话"]')`),
+    false,
+    '标题栏不应常驻查找按钮'
+  )
+  await clickAriaLabel(client, '更多操作')
   await waitFor(
     client,
-    `document.activeElement.matches('input[aria-label="查找对话"]')`,
-    'Ctrl+F 聚焦对话查找'
+    `!!document.querySelector('[role="menuitem"][aria-label="查找对话"]')`,
+    '更多操作中显示查找对话'
   )
+  await clickAriaLabel(client, '查找对话')
+  await waitFor(client, searchFocused, '从菜单打开查找并聚焦搜索框')
+  await key('Escape', 'Escape', 27)
+  await waitFor(
+    client,
+    `!document.querySelector('[role="search"]') && document.activeElement.matches('button[aria-label="更多操作"]')`,
+    '从菜单打开的查找关闭后恢复菜单按钮焦点'
+  )
+
+  await evaluate(client, `document.querySelector('[data-pane="chat"] textarea').focus()`)
+  await key('f', 'KeyF', 70, 2)
+  await waitFor(client, searchFocused, 'Ctrl+F 聚焦对话查找')
   await client.send('Input.insertText', { text: '长会话 3 回答' })
   const visible = `(() => {
     const root = document.querySelector('[role="log"]')

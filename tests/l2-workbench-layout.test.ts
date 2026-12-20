@@ -7,7 +7,11 @@ import {
   parseL2WorkbenchLayout,
   reconcileL2WorkbenchLayout
 } from '../src/client/l2_biz/workbench/l2-workbench-layout'
-import { calculateL2SidebarShortcutLayout } from '../src/client/l2_biz/workbench/l2-work-session-sidebar-layout'
+import {
+  calculateL2SidebarShortcutLayout,
+  getL2SidebarPinnedRows,
+  getL2SidebarVisibleTabs
+} from '../src/client/l2_biz/workbench/l2-work-session-sidebar-layout'
 import {
   getL2WorkSessionVisualSortableIds,
   L2_WORK_SESSION_PIN_BOUNDARY_ID,
@@ -105,42 +109,44 @@ test('被动删除或替换只清理当前设备 primary', () => {
   })
 })
 
-test('侧栏快捷入口先按总数计算行数，再均衡分配每一行', () => {
-  assert.deepEqual(calculateL2SidebarShortcutLayout(0, 5, 2), {
-    visibleApplicationCount: 0,
-    rowItemCounts: [1]
+test('侧栏全部入口含设置能放下时不预留更多按钮，图文不足时整组切换为图标', () => {
+  assert.deepEqual(calculateL2SidebarShortcutLayout(64, [64]), {
+    iconsOnly: false,
+    visibleApplicationCount: 0
   })
-  assert.deepEqual(calculateL2SidebarShortcutLayout(1, 5, 2), {
-    visibleApplicationCount: 1,
-    rowItemCounts: [2]
+  assert.deepEqual(calculateL2SidebarShortcutLayout(152, [90, 60]), {
+    iconsOnly: false,
+    visibleApplicationCount: 1
   })
-  assert.deepEqual(calculateL2SidebarShortcutLayout(5, 5, 2), {
-    visibleApplicationCount: 5,
-    rowItemCounts: [3, 3]
+  assert.deepEqual(calculateL2SidebarShortcutLayout(151, [90, 60]), {
+    iconsOnly: true,
+    visibleApplicationCount: 1
   })
-  assert.deepEqual(calculateL2SidebarShortcutLayout(6, 5, 2), {
-    visibleApplicationCount: 6,
-    rowItemCounts: [4, 3]
+  const widths = Array<number>(8).fill(80)
+  assert.deepEqual(calculateL2SidebarShortcutLayout(270, widths), {
+    iconsOnly: true,
+    visibleApplicationCount: 7
   })
-  assert.deepEqual(calculateL2SidebarShortcutLayout(8, 5, 2), {
-    visibleApplicationCount: 8,
-    rowItemCounts: [5, 4]
-  })
-  assert.deepEqual(calculateL2SidebarShortcutLayout(12, 8, 3), {
-    visibleApplicationCount: 12,
-    rowItemCounts: [7, 6]
+  assert.deepEqual(calculateL2SidebarShortcutLayout(269, widths), {
+    iconsOnly: true,
+    visibleApplicationCount: 5
   })
 })
 
-test('侧栏快捷入口超出最大行数时为最后一个更多入口预留位置', () => {
-  assert.deepEqual(calculateL2SidebarShortcutLayout(12, 5, 2), {
-    visibleApplicationCount: 8,
-    rowItemCounts: [5, 5]
-  })
-  assert.deepEqual(calculateL2SidebarShortcutLayout(12, 4, 3), {
-    visibleApplicationCount: 10,
-    rowItemCounts: [4, 4, 4]
-  })
+test('页签不足时会话、文件和当前插件可见，足宽时所有插件可见', () => {
+  assert.deepEqual(getL2SidebarVisibleTabs(90, [28, 28], 0), [0, 1])
+  assert.deepEqual(getL2SidebarVisibleTabs(248, [28, 28, 54, 100], 2), [0, 1, 2, 3])
+  assert.deepEqual(getL2SidebarVisibleTabs(218, [28, 28, 54, 100], 3), [0, 1, 3])
+  assert.deepEqual(getL2SidebarVisibleTabs(210, [28, 28, 54, 300], 3), [0, 1, 3])
+})
+
+test('固定区连标题不超过可用高度三分之一，按实际行高展示零至四个完整行', () => {
+  assert.equal(getL2SidebarPinnedRows(227, 38), 0)
+  assert.equal(getL2SidebarPinnedRows(228, 38), 1)
+  assert.equal(getL2SidebarPinnedRows(455, 38), 2)
+  assert.equal(getL2SidebarPinnedRows(456, 38), 3)
+  assert.equal(getL2SidebarPinnedRows(456, 45.125), 2)
+  assert.equal(getL2SidebarPinnedRows(1500, 38), 4)
 })
 
 test('固定按钮追加固定区尾部，取消固定进入未固定区底部', () => {

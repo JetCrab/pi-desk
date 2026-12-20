@@ -23,7 +23,7 @@ interface SkillsEditor {
   wrapLines: boolean
   setWrapLines: (value: boolean) => void
   change: (content: string) => void
-  open: (target: L2SkillFileGetRequest) => Promise<boolean>
+  open: (target: L2SkillFileGetRequest | null) => Promise<boolean>
   save: () => Promise<boolean>
   beforeLeave: () => Promise<boolean>
   decide: (choice: 'save' | 'discard' | 'cancel') => Promise<void>
@@ -137,11 +137,15 @@ export function useL2SkillsEditor(
   )
 
   const open = useCallback(
-    async (target: L2SkillFileGetRequest): Promise<boolean> => {
+    async (target: L2SkillFileGetRequest | null): Promise<boolean> => {
       if (navigatePending.current) return false
       navigatePending.current = true
       try {
         if (!(await beforeLeave()) || !mounted.current) return false
+        if (!target) {
+          apply(null)
+          return true
+        }
         controller.current?.abort()
         const request = new AbortController()
         controller.current = request

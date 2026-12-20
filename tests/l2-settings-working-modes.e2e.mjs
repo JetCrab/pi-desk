@@ -400,19 +400,22 @@ async function scenario() {
   assert.equal((await api('/api/capability-mode-defaults/replace', { cwd })).status, 200)
   assert.deepEqual((await api('/api/capability-mode-defaults/get', { cwd })).body.data, {})
   await click('设置分类：项目默认')
-  await wait(`document.body.textContent.includes('Pi 全局参照')`, '独立项目默认')
-  await wait(
-    `document.querySelector('[aria-label="项目列表"]')?.textContent.includes(${JSON.stringify(cwd)})`,
-    '项目列表读取完成'
-  )
+  await wait(`document.body.textContent.includes('Pi 全局默认')`, '独立项目默认')
+  const projectRow = `[...document.querySelectorAll('[aria-label="项目列表"] button')].find(e=>${visible} && e.title===${JSON.stringify(cwd)})`
+  await wait(projectRow, '项目列表读取完成')
   await click('project', true)
-  await wait(
-    `!!document.querySelector('button[aria-label="模式"]:not([disabled])')`,
-    '项目模式选择就绪'
+  const projectMode = `document.querySelector('button[aria-label="工作模式"]:not([disabled])')`
+  await wait(projectMode, '项目模式选择就绪')
+  assert.equal(
+    await js(
+      `(${projectRow})?.getBoundingClientRect().right < (${projectMode}).getBoundingClientRect().left`
+    ),
+    true,
+    '桌面项目列表和模式选择应左右并排'
   )
-  await click('模式')
+  await click('工作模式')
   await click('代码审阅')
-  await click('保存默认配置')
+  await click('保存修改')
   await wait(
     `[...document.querySelectorAll('[aria-label="项目默认"] footer [role=status]')].some(e=>e.textContent.includes('已保存：'))`,
     '项目保存结束'
@@ -433,7 +436,13 @@ async function scenario() {
     '插件维护列表'
   )
   const pluginRows = `[...document.querySelectorAll('article[aria-label$="-layout-fixture"]')].filter(e=>${visible})`
-  await wait(`${pluginRows}.length === 3`, '受控插件列表状态')
+  await wait(
+    `${pluginRows}.length === 3 && window.__pluginChecks > 0 && document.body.innerText.includes('全部更新（1）')`,
+    '自动检查并显示可用更新'
+  )
+  assert.equal(await js(`document.body.innerText.includes('检查更新')`), false)
+  const dialogColors = `Array.from(document.querySelectorAll('[role="dialog"],[data-slot="app-dialog-footer"]')).filter(e=>${visible}).map(e=>getComputedStyle(e).backgroundColor)`
+  const background = await js(`getComputedStyle(document.body).backgroundColor`)
   const rows = await js(`${pluginRows}.map(row => ({
     name: row.getAttribute('aria-label'),
     text: row.innerText,
@@ -448,8 +457,9 @@ async function scenario() {
     rows.every((row) => Math.abs(row.toggle - rows[0].toggle) < 1),
     '不同类型插件的开关应对齐'
   )
+  await wait(`!!document.querySelector('footer [aria-busy="false"]')`, '插件下载源就绪')
   await capture('plugins-layout-fixture-dark')
-  await click('可更新', true)
+  await click('更新')
   await wait(
     `${pluginRows}.length === 1 && ${pluginRows}[0].innerText.includes('update-layout-fixture')`,
     '只显示可更新插件'
@@ -460,6 +470,12 @@ async function scenario() {
   await wait(detailVisible, '详情显示完整插件来源')
   await click('卸载 current-layout-fixture')
   await wait(`document.body.innerText.includes('确认卸载插件')`, '详情内二次确认')
+  const colors = await js(dialogColors)
+  assert.ok(
+    colors.length >= 3 && colors.every((color) => color === background),
+    `嵌套弹窗和底栏使用页面底色：${colors} / ${background}`
+  )
+  await capture('plugins-confirm-dark')
   await click('取消')
   await wait(
     `!document.body.innerText.includes('确认卸载插件') && ${detailVisible}`,
@@ -478,6 +494,65 @@ async function scenario() {
     windowsVirtualKeyCode: 27
   })
   await wait(`!${detailVisible} && ${pluginRows}.length === 3`, '关闭详情后返回插件列表')
+  await click('设置分类：通用偏好')
+  await js(`window.__pluginPhase = 'cached'`)
+  await click('设置分类：插件')
+  await wait(
+    `!!window.__finishPluginCheck && document.body.innerText.includes('全部更新（1）')`,
+    '先显示上次的更新提示，不等待检查'
+  )
+  assert.equal(
+    await js(`${pluginRows}.some(row=>row.querySelector('[role="switch"]').disabled)`),
+    false
+  )
+  await js('window.__finishPluginCheck()')
+  await wait(`document.body.innerText.includes('全部更新（2）')`, '后台检查更新按钮数量')
+  await click('设置分类：通用偏好')
+  await js(`window.__pluginPhase = 'slow'; window.__finishPluginCheck = null`)
+  await click('设置分类：插件')
+  await wait(
+    `!!window.__finishPluginCheck && document.body.innerText.includes('全部更新（2）')`,
+    '无服务端标记也能按本地缓存更新'
+  )
+  const rowHeight = await js(`${pluginRows}[0].getBoundingClientRect().height`)
+  await click('全部更新（2）')
+  await wait(
+    `document.body.innerText.includes('更新中 0/2') && document.body.innerText.includes('准备中')`,
+    '维护被接受后显示真实阶段'
+  )
+  assert.ok(Math.abs((await js(`${pluginRows}[0].getBoundingClientRect().height`)) - rowHeight) < 1)
+  assert.equal(await js(`document.body.innerText.includes('正在确认插件版本和下载源')`), false)
+  await js('window.__finishPluginCheck()')
+  await wait(`window.__slowCheckFinished`, '迟到的检查已返回')
+  await capture('plugins-updating-dark')
+  assert.ok(await js(`document.body.innerText.includes('更新中 0/2')`))
+  await setViewport(page, 390, 844, true)
+  await wait(
+    `!!document.querySelector('button[aria-label="设置分类"]')?.offsetWidth`,
+    '移动端插件管理'
+  )
+  await capture('plugins-updating-mobile')
+  await setViewport(page, 1440, 900, false)
+  await click('更新')
+  await wait(`${pluginRows}.length === 2`, '更新中保留批次成员')
+  for (const [phase, label] of [
+    ['partial', '更新中 1/2'],
+    ['failed', '重试失败项（1）']
+  ]) {
+    await click('设置分类：通用偏好')
+    await js(`window.__pluginPhase = '${phase}'`)
+    await click('设置分类：插件')
+    await wait(`document.body.innerText.includes('${label}')`, `重新打开显示${label}`)
+  }
+  await click('重试失败项（1）')
+  await wait(
+    `window.__pluginBatches.length===2 && !document.body.innerText.includes('重试失败项') && !document.body.innerText.includes('更新中') && !document.body.innerText.includes('全部更新')`,
+    '重试完成后隐藏按钮'
+  )
+  assert.deepEqual(await js('window.__pluginBatches'), [
+    ['npm:update-layout-fixture@1.0.0', 'npm:current-layout-fixture@2.0.0'],
+    ['npm:current-layout-fixture@2.0.0']
+  ])
   await js('window.__settingsMockPluginRows = false')
   await click('Tibo 动态')
   await wait(
@@ -502,6 +577,18 @@ async function scenario() {
   await click('设置', false)
   await wait(`document.body.textContent.includes('保留动态（条）')`, 'Tibo独立设置')
   await capture('tibo-settings-dark')
+  await input('检查间隔（秒）', '120')
+  await click('设置分类：系统与数据')
+  await wait(`document.body.innerText.includes('放弃未保存的设置？')`, '插件确认弹窗')
+  const pluginColors = await js(dialogColors)
+  assert.ok(
+    pluginColors.length >= 2 && pluginColors.every((color) => color === background),
+    `插件弹窗与宿主底色一致：${pluginColors}`
+  )
+  await capture('tibo-confirm-dark')
+  await click('取消')
+  await wait(`!document.body.innerText.includes('放弃未保存的设置？')`, '保留插件草稿')
+  await input('检查间隔（秒）', '90')
   await click('取消')
   await click('设置分类：系统与数据')
   await capture('system-dark')
@@ -511,15 +598,9 @@ async function scenario() {
   await click('Tibo 动态')
   await capture('tibo-reading-light')
   await click('设置分类：项目默认')
-  await wait(
-    `document.querySelector('[aria-label="项目列表"]')?.textContent.includes(${JSON.stringify(cwd)})`,
-    '浅色项目列表'
-  )
+  await wait(projectRow, '浅色项目列表')
   await click('project', true)
-  await wait(
-    `!!document.querySelector('button[aria-label="模式"]:not([disabled])')`,
-    '浅色项目详情'
-  )
+  await wait(projectMode, '浅色项目详情')
   await capture('project-defaults-light')
   await click('设置分类：模式')
   await wait(`!!document.querySelector('textarea[aria-label="全局提示词"]')`, '浅色模式编辑')
@@ -650,6 +731,8 @@ try {
       window.__settingsCatalogRequests = 0
       window.__settingsFailCatalog = false
       window.__settingsMockPluginRows = false
+      window.__pluginChecks = 0
+      window.__pluginBatches = []
       const originalFetch = window.fetch.bind(window)
       window.fetch = (input, init) => {
         const url = typeof input === 'string' ? input : input.url
@@ -659,7 +742,17 @@ try {
             return Promise.resolve(new Response(JSON.stringify({ code: 500, msg: '候选目录暂不可用（受控测试）', data: null }), { status: 500, headers: { 'Content-Type': 'application/json' } }))
           }
         }
+        if (window.__settingsMockPluginRows && url.endsWith('/api/plugins/batch')) {
+          const {sources} = JSON.parse(init.body)
+          window.__pluginBatches.push(sources)
+          window.__pluginPhase = window.__pluginBatches.length === 1 ? 'running' : 'done'
+          return window.fetch('/api/plugins/list',{...init,body:'{}'}).then(async res=>{
+            const {data:snapshot}=await res.json()
+            return Response.json({code:0,msg:'',data:{snapshot,results:sources.map(source=>({source,error:null}))}})
+          })
+        }
         if (window.__settingsMockPluginRows && url.endsWith('/api/plugins/list')) {
+          const checking = JSON.parse(init.body).checkUpdates
           return originalFetch(input, init).then(async response => {
             const envelope = await response.clone().json()
             const base = envelope.data?.plugins?.[0]
@@ -669,6 +762,32 @@ try {
               { ...base, source: 'npm:current-layout-fixture@2.0.0', pluginName: 'current-layout-fixture', version: '2.0.0', availableVersion: null, updateAvailable: false, updateTag: 'latest' },
               { ...base, source: '/fixture/native-layout-fixture.ts', pluginName: 'native-layout-fixture', kind: 'extension', version: null, availableVersion: null, updateAvailable: false, updateTag: null }
             ]
+            const slow = window.__pluginPhase === 'slow'
+            if (checking) {
+              window.__pluginChecks++
+              if (slow) {
+                await new Promise(resolve=>{window.__finishPluginCheck=resolve})
+                window.__slowCheckFinished = true
+              }
+              if (window.__pluginPhase==='cached') {
+                await new Promise(resolve=>{window.__finishPluginCheck=resolve})
+                window.__pluginPhase='available'
+              }
+            }
+            const [first,second]=envelope.data.plugins
+            const phase=slow ? 'slow' : window.__pluginPhase
+            if ((!checking && !phase) || phase==='cached') first.updateAvailable=null
+            if (slow) {
+              for (const item of [first,second]) Object.assign(item,{availableVersion:null,updateAvailable:checking ? false : null})
+            }
+            if (phase==='available') Object.assign(second,{updateAvailable:true,availableVersion:'2.1.0'})
+            if (['running','partial','failed','done'].includes(phase)) {
+              for (const item of [first,second]) Object.assign(item,{availableVersion:null,updateAvailable:null})
+              if (phase==='running') first.operation={action:'update',phase:'checking',message:'正在确认插件版本和下载源'}
+              else Object.assign(first,{version:'1.1.0',source:'npm:update-layout-fixture@1.1.0'})
+              if (phase==='done') Object.assign(second,{version:'2.1.0',source:'npm:current-layout-fixture@2.1.0'})
+              else second.operation={action:'update',phase:phase==='failed'?'failed':phase==='partial'?'applying':'queued',message:phase==='failed'?'插件下载失败':null}
+            }
             return new Response(JSON.stringify(envelope), { status: response.status, headers: { 'Content-Type': 'application/json' } })
           })
         }

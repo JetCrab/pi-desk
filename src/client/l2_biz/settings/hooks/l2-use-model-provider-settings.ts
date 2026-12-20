@@ -27,7 +27,7 @@ export function emptyL2ModelProvider(): L2ModelProviderConfig {
   }
 }
 
-function emptyModel(): L2ModelConfig {
+export function emptyL2Model(): L2ModelConfig {
   return {
     modelId: '',
     name: '',
@@ -61,7 +61,7 @@ export function useL2ModelProviderSettings(
   closeService: () => void
   applyService: (provider: L2ModelProviderConfig) => void
   deleteService: () => void
-  addModel: (providerIndex: number) => void
+  addModel: (providerIndex: number, model: L2ModelConfig) => void
   selectModel: (providerIndex: number, modelIndex: number) => void
   backToList: () => void
   updateModel: (providerIndex: number, modelIndex: number, model: L2ModelConfig) => void
@@ -218,14 +218,12 @@ export function useL2ModelProviderSettings(
       setMobileDetail(false)
       closeService()
     },
-    addModel: (providerIndex) => {
+    addModel: (providerIndex, model) => {
       const provider = providers[providerIndex]
       const key = `new-${++nextKey.current}`
       changeProviders(
         providers.map((current, index) =>
-          index === providerIndex
-            ? { ...current, models: [...current.models, emptyModel()] }
-            : current
+          index === providerIndex ? { ...current, models: [...current.models, model] } : current
         ),
         modelKeys.map((current, index) => (index === providerIndex ? [...current, key] : current))
       )
@@ -242,7 +240,6 @@ export function useL2ModelProviderSettings(
     },
     backToList: () => {
       setMobileDetail(false)
-      setQuery('')
     },
     updateModel,
     deleteModel: (providerIndex, modelIndex) => {

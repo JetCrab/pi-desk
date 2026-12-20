@@ -1,6 +1,6 @@
 import { useId } from 'react'
 import { ChevronRight, RotateCcw } from 'lucide-react'
-import { PluginButton, PluginSpinner } from '@jetcrab/pi-desk-sdk/react/base'
+import { PluginButton } from '@jetcrab/pi-desk-sdk/react/base'
 import {
   formatCompactCountdown,
   formatTimestamp,
@@ -280,9 +280,7 @@ export function QuotaRecordRow({
             ? '异常'
             : stale
               ? '已过期'
-              : source.refreshing
-                ? '刷新中'
-                : null
+              : null
   return (
     <section
       className="quota-record"
@@ -308,11 +306,7 @@ export function QuotaRecordRow({
             <div className="quota-record-tags quota-meta">
               {subtitle ? <span>{subtitle}</span> : null}
               {status ? (
-                <span
-                  className={
-                    status === '刷新中' || status === '已停用' ? undefined : 'quota-warning'
-                  }
-                >
+                <span className={status === '已停用' ? undefined : 'quota-warning'}>
                   {t(status)}
                 </span>
               ) : null}
@@ -338,22 +332,16 @@ export function QuotaRecordRow({
               )
             )
           ) : status === '已停用' ? null : (
-            <span
-              className="quota-meta quota-metrics-empty"
-              style={{ display: 'inline-flex', alignItems: 'center', gap: '.5rem' }}
-            >
-              {detail.resources.length === 0 && !account?.resources.length && source.refreshing ? (
-                <PluginSpinner />
-              ) : null}
+            <span className="quota-meta quota-metrics-empty">
               {t(
                 detail.resources.length > 0
                   ? '更多额度见详情'
                   : account?.resources.length
                     ? '当前额度已全部隐藏'
-                    : source.refreshing
-                      ? '正在查询…'
-                      : account?.error || source.error
-                        ? '未取得额度数据'
+                    : account?.error || source.error
+                      ? '未取得额度数据'
+                      : !account && source.observedAt === null
+                        ? '尚未取得数据'
                         : '暂无额度数据'
               )}
             </span>

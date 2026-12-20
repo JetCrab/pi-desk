@@ -1,77 +1,476 @@
-:global(:root:not(.dark)) .sidebarAction {
-  color: oklch(0.31 0 0);
+.tabs,
+.footer {
+  flex: none;
+  min-width: 0;
+  padding-inline: 8px;
+  font-size: 0.875rem;
 }
-
-:global(:root:not(.dark)) .rowMetadata {
-  color: oklch(0.49 0 0);
+.tabs {
+  border-bottom: 1px solid var(--border);
 }
-
-.sessionRow {
-  --row-background: var(--sidebar);
-  background-color: var(--row-background);
+.footer {
+  padding-block: 8px;
+  border-top: 1px solid var(--border);
 }
-
-.runningBorder {
+.tabBar,
+.shortcuts {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  overflow: hidden;
+}
+.tabBar {
+  justify-content: space-between;
+  min-height: 3rem;
+}
+.shortcuts {
+  justify-content: center;
+}
+.ruler {
   position: absolute;
-  inset: -1px;
-  width: calc(100% + 2px);
-  height: calc(100% + 2px);
+  inset-inline-start: 0;
+  top: 0;
+  display: flex;
+  width: max-content;
+  visibility: hidden;
   pointer-events: none;
-  color: var(--pi-desk-project-color);
+  white-space: nowrap;
 }
-
-.runningBorder rect {
-  rx: calc(var(--radius) - 0.5px);
-  width: calc(100% - 1px);
-  height: calc(100% - 1px);
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1;
-  stroke-dasharray: 6 6;
-}
-
-.sessionRow[aria-pressed='true'] {
-  --row-background: var(--accent);
-}
-
-.rowActions {
-  background-color: var(--row-background);
+.tab,
+.shortcut,
+.iconButton,
+.pinHeader button,
+.filterChip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  min-width: 0;
+  cursor: pointer;
+  color: var(--muted-foreground);
+  border-radius: 6px;
   transition:
     background-color 150ms ease-out,
-    opacity 150ms ease-out;
+    color 150ms ease-out;
 }
-
-@media (hover: hover) {
-  .sessionRow:hover {
-    --row-background: color-mix(in oklab, var(--sidebar), var(--accent) 50%);
-  }
-
-  .sessionRow[aria-pressed='true']:hover {
-    --row-background: color-mix(in oklab, var(--accent), var(--foreground) 4%);
-  }
+:is(.tab, .shortcut, .iconButton, .pinHeader button, .filterChip):disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
 }
-
+:is(
+  .tab,
+  .shortcut,
+  .iconButton,
+  .filterChip,
+  .pinHeader button,
+  .sessionRow,
+  .grip,
+  .rowMore
+):focus-visible,
+.search:focus-within {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+:is(.shortcut, .iconButton, .filterChip, .pinHeader button):is(
+  :hover:not(:disabled),
+  [data-popup-open],
+  [aria-pressed='true']
+) {
+  color: var(--foreground);
+  background-color: var(--accent);
+}
+.tab {
+  align-self: stretch;
+  padding-inline: 4px;
+  font-weight: 500;
+  position: relative;
+  border-radius: 0;
+}
+.tab:nth-of-type(n + 3) {
+  flex-shrink: 1;
+}
+.tabBar:has(> button:nth-of-type(2):last-child) .tab {
+  flex: 1;
+}
+.tab > span {
+  position: relative;
+  line-height: 3rem;
+  white-space: nowrap;
+}
+.tab:is(:hover, [aria-pressed='true']) {
+  color: var(--foreground);
+}
+.tab[aria-pressed='true'] {
+  font-weight: 600;
+}
+.tab[aria-pressed='true'] > span::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  inset-inline: 0;
+  height: 2px;
+  background: currentColor;
+  border-radius: 2px;
+}
+.iconButton {
+  width: 32px;
+  height: 32px;
+}
+.iconButton svg {
+  width: 1rem;
+  height: 1rem;
+  flex: none;
+}
+.actions,
+.sessionTools {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  flex: none;
+  min-height: 3.5rem;
+  padding: 10px 12px;
+}
+.leadingAction {
+  width: auto;
+  max-width: 100%;
+  padding-inline: 6px;
+  gap: 6px;
+  flex-shrink: 1;
+  margin-inline-end: auto;
+  font-size: 0.875rem;
+  color: var(--foreground);
+}
+.sessionTools {
+  gap: 6px;
+}
+.sessionTools > .iconButton {
+  width: 34px;
+  height: 34px;
+  background: var(--muted);
+  border-radius: 8px;
+  color: var(--foreground);
+}
+.sessionTools > .iconButton:hover:not(:disabled) {
+  background: var(--accent);
+}
+.sessionTools > .create {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+.sessionTools > .create:hover:not(:disabled) {
+  background: color-mix(in oklab, var(--primary), var(--sidebar) 12%);
+  color: var(--primary-foreground);
+}
+.search {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  min-height: 34px;
+  border-radius: 8px;
+  background: var(--muted);
+  color: var(--muted-foreground);
+  padding-inline: 10px 3px;
+}
+.search input {
+  color: var(--foreground);
+  outline: none;
+}
+.search .iconButton {
+  width: 28px;
+  height: 28px;
+}
+.filterChip {
+  gap: 6px;
+  min-height: 28px;
+  padding-inline: 8px;
+  margin: 0 12px 6px;
+  align-self: flex-start;
+  background: var(--accent);
+  color: var(--foreground);
+  font-size: 0.8125rem;
+}
+.shortcut {
+  position: relative;
+  gap: 5px;
+  padding-inline: 5px;
+  min-height: 36px;
+  white-space: nowrap;
+  font-weight: 500;
+  color: var(--sidebar-foreground);
+}
+.shortcut svg {
+  color: var(--muted-foreground);
+}
+.shortcuts[data-icons='true'] > button {
+  flex: 0 1 44px;
+  min-width: 32px;
+  padding: 0;
+  height: 36px;
+}
+.shortcuts[data-icons='true'] > button svg {
+  color: var(--sidebar-foreground);
+}
+.sessionList {
+  --pin-row: 2.375rem;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+}
+.sessionViewport {
+  overflow-anchor: none;
+  overscroll-behavior: contain;
+  padding-inline: 8px;
+}
+.sessionViewport[data-has-overflow-y] {
+  padding-inline-end: 12px;
+}
+.pinHeader,
+.pinnedLabel {
+  height: var(--pin-row);
+  flex: none;
+  padding-inline: 10px;
+  font-size: 0.8125rem;
+  color: var(--muted-foreground);
+  box-shadow: inset 0 1px var(--border);
+}
+.pinHeader > div,
+.pinnedLabel {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.pinHeader > div {
+  height: 100%;
+}
+.pinHeader button {
+  gap: 6px;
+  min-height: 30px;
+  padding-inline: 8px;
+}
+.pinHeader button:first-child {
+  justify-content: flex-start;
+  flex: 1;
+  font-weight: 500;
+}
+.pinHeader svg,
+.pinnedLabel svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+.pinHeader [data-over] {
+  background: var(--accent);
+  color: var(--foreground);
+}
+.pinnedLabel:first-child {
+  box-shadow: none;
+}
+.sessionRow {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  align-content: center;
+  row-gap: 3px;
+  padding: 8px 6px 8px 11px;
+  min-height: 3.875rem;
+  margin-bottom: 1px;
+  cursor: pointer;
+  border-radius: 8px;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: color-mix(in oklab, var(--sidebar-foreground) 91%, var(--sidebar));
+  transition: background-color 150ms ease-out;
+}
+.sessionRow:is(:hover, [data-popup-open]) {
+  background: color-mix(in oklab, var(--sidebar), var(--accent) 65%);
+}
+.sessionRow[aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+.sessionRow[aria-pressed='true'] .rowTitle {
+  font-weight: 600;
+}
+.sessionRow[data-dragging] {
+  opacity: 0.4;
+}
+.sessionRow[data-insert='before'] {
+  box-shadow: inset 0 2px var(--ring);
+}
+.sessionRow[data-insert='after'] {
+  box-shadow: inset 0 -2px var(--ring);
+}
+.rowTitle {
+  grid-column: 1;
+  grid-row: 1;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.project,
+.rowMore {
+  min-width: 0;
+  font-size: 0.75rem;
+  line-height: 1.5;
+  color: var(--muted-foreground);
+}
+.project {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  grid-row: 2;
+  grid-column: 1;
+}
+.grip {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  width: 28px;
+  margin: -5px -11px;
+  touch-action: none;
+  cursor: grab;
+  border-radius: 6px;
+}
+.grip:disabled {
+  cursor: default;
+  pointer-events: none;
+}
+.grip:active {
+  cursor: grabbing;
+}
+.grip::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--pi-desk-project-color);
+}
+.grip svg {
+  display: none;
+}
+.rowMore {
+  display: grid;
+  grid-column: 2;
+  grid-row: 1/3;
+  min-width: 36px;
+  min-height: 32px;
+  grid-template-rows: 1.3125rem 1.125rem;
+  row-gap: 3px;
+  align-items: center;
+  justify-items: end;
+  border-radius: 6px;
+  cursor: pointer;
+  padding-inline: 6px 5px;
+}
+.time,
+.rowDots {
+  grid-area: 2/1;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.rowDots {
+  width: 18px;
+  height: 18px;
+  opacity: 0;
+}
+.running,
+.unread {
+  grid-area: 1/1;
+  margin-inline-end: 2px;
+}
+.running {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--chart-4);
+}
+.running i {
+  width: 2px;
+  height: 6px;
+  border-radius: 2px;
+  background: currentColor;
+}
+.running i:nth-child(2) {
+  height: 12px;
+}
+.running i:last-child {
+  height: 8px;
+}
+.unread {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #2469bd;
+  margin-inline-end: 4px;
+}
+:global(.dark) .running {
+  color: var(--chart-2);
+}
+:global(.dark) .unread {
+  background: #8bbdff;
+}
+.sessionRow[data-compact] {
+  grid-template-columns: 8px minmax(0, 1fr) auto;
+  padding-block: 0;
+  column-gap: 8px;
+  margin: 0;
+  min-height: var(--pin-row);
+}
+.sessionRow[data-compact] .rowTitle {
+  grid-column: 2;
+}
+.sessionRow[data-compact] .project {
+  grid-row: 1;
+}
+.sessionRow[data-compact] .rowMore {
+  grid-column: 3;
+  grid-row: 1;
+  grid-template-rows: auto;
+}
+.sessionRow[data-compact] .rowMore > :is(.time, .rowDots) {
+  grid-area: 1/1;
+}
+.sessionRow:is(:has(.rowMore:focus-visible), [data-popup-open]) .rowDots {
+  opacity: 1;
+}
+.sessionRow:is(:has(.rowMore:focus-visible), [data-popup-open]) .time,
+.sessionRow[data-compact]:is(:has(.rowMore:focus-visible), [data-popup-open])
+  :is(.unread, .running) {
+  opacity: 0;
+}
+.grip:focus-visible svg {
+  display: block;
+}
+.grip:focus-visible::before {
+  display: none;
+}
 @media (hover: hover) and (pointer: fine) {
-  .desktopRow .rowActions {
-    position: absolute;
-    inset-inline-end: 0;
+  .sessionRow:hover .grip:enabled svg {
+    display: block;
+  }
+  .sessionRow:hover .grip:enabled::before {
+    display: none;
+  }
+  .sessionRow:hover .time,
+  .sessionRow[data-compact]:hover :is(.unread, .running) {
     opacity: 0;
-    pointer-events: none;
   }
-
-  .desktopRow:is(:hover, :focus-visible, :has(:focus-visible)) .rowActions {
+  .sessionRow:hover .rowDots {
     opacity: 1;
-    pointer-events: auto;
-  }
-
-  .desktopRow:is(:hover, :focus-visible, :has(:focus-visible)) .rowTitle {
-    padding-inline-end: 3.75rem;
   }
 }
-
 @media (prefers-reduced-motion: reduce) {
   .sessionRow,
-  .rowActions {
+  .tab,
+  .shortcut,
+  .iconButton,
+  .filterChip,
+  .pinHeader button {
     transition: none;
   }
 }

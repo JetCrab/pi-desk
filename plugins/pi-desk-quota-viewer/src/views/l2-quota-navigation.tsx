@@ -8,7 +8,7 @@ import {
   PluginTab,
   PluginTabList
 } from '@jetcrab/pi-desk-sdk/react/base'
-import { groupChannels, QUOTA_PAGE_SIZE } from '../l2-quota-model.js'
+import { groupChannels } from '../l2-quota-model.js'
 import type { QuotaSourceSnapshot } from '../protocol.js'
 import { quotaText, type QuotaLocale } from '../l2-quota-locale.js'
 
@@ -113,53 +113,5 @@ export function QuotaFilters({
         {actions}
       </div>
     </div>
-  )
-}
-
-export function QuotaPagination({
-  locale,
-  page,
-  pageCount,
-  total,
-  onPage,
-  disabled = false
-}: {
-  locale: QuotaLocale
-  page: number
-  pageCount: number
-  total: number
-  onPage(page: number): void
-  disabled?: boolean
-}): React.JSX.Element | null {
-  if (pageCount <= 1) return null
-  const t = (text: string): string => quotaText(locale, text)
-  return (
-    <nav className="quota-pagination" aria-label={t('记录分页')}>
-      <span className="quota-meta">
-        {(page - 1) * QUOTA_PAGE_SIZE + 1}–{Math.min(page * QUOTA_PAGE_SIZE, total)} / {total}{' '}
-        {quotaText(locale, '条', 'records')}
-      </span>
-      <div className="quota-actions">
-        <PluginButton
-          size="sm"
-          variant="ghost"
-          disabled={disabled || page <= 1}
-          onClick={() => onPage(page - 1)}
-        >
-          {t('上一页')}
-        </PluginButton>
-        <span className="quota-meta">
-          {page} / {pageCount}
-        </span>
-        <PluginButton
-          size="sm"
-          variant="ghost"
-          disabled={disabled || page >= pageCount}
-          onClick={() => onPage(page + 1)}
-        >
-          {t('下一页')}
-        </PluginButton>
-      </div>
-    </nav>
   )
 }

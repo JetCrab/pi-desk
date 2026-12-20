@@ -1,14 +1,17 @@
 'use client'
 
-import { ArrowDownIcon, SearchIcon, Undo2Icon } from 'lucide-react'
+import { ArrowDownIcon, Undo2Icon } from 'lucide-react'
 import {
   useEffect,
   useEffectEvent,
+  useImperativeHandle,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
-  type ReactNode
+  type ReactNode,
+  type Ref,
+  type RefObject
 } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
@@ -36,6 +39,8 @@ interface FindOrigin {
 
 interface ChatFindProps {
   host: HTMLElement | null
+  openRef: Ref<() => void>
+  menuTriggerRef: RefObject<HTMLButtonElement | null>
   focused: boolean
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -49,6 +54,8 @@ interface ChatFindProps {
 
 export function L2WorkbenchChatFind({
   host,
+  openRef,
+  menuTriggerRef,
   focused,
   open,
   onOpenChange,
@@ -63,7 +70,6 @@ export function L2WorkbenchChatFind({
   const { scrollRef, scrollToBottom, state } = useStickToBottomContext()
   const inputRef = useRef<HTMLInputElement>(null)
   const returnFocus = useRef<HTMLElement | null>(null)
-  const trigger = useRef<HTMLButtonElement>(null)
   const [value, setValue] = useState('')
   const [choice, setChoice] = useState<number | null>(null)
   const [origin, setOrigin] = useState<FindOrigin | null>(null)
@@ -131,6 +137,7 @@ export function L2WorkbenchChatFind({
       inputRef.current?.select()
     }
   }
+  useImperativeHandle(openRef, () => begin)
 
   const close = (): void => {
     if (!moved && origin?.follow) pending.current = origin
@@ -139,7 +146,7 @@ export function L2WorkbenchChatFind({
     requestAnimationFrame(() => {
       if (!host?.isConnected || document.activeElement !== document.body || host.closest('[inert]'))
         return
-      const element = previous?.isConnected ? previous : trigger.current
+      const element = previous?.isConnected ? previous : menuTriggerRef.current
       element?.focus({ preventScroll: true })
     })
   }
@@ -225,37 +232,21 @@ export function L2WorkbenchChatFind({
       pending.current = origin
     }
   }
-  const label = t('chatFind')
   return (
     <>
       {host &&
+        open &&
         createPortal(
-          open ? (
-            <L2WorkbenchChatFindBar
-              inputRef={inputRef}
-              value={value}
-              hits={hits}
-              index={index}
-              syncing={syncing}
-              onChange={search}
-              onSelect={setChoice}
-              onClose={close}
-            />
-          ) : (
-            <Button
-              ref={trigger}
-              type="button"
-              variant="ghost"
-              size="icon"
-              aria-label={label}
-              title={`${label} (Ctrl+F)`}
-              aria-keyshortcuts="Control+f Meta+f"
-              className="text-muted-foreground"
-              onClick={begin}
-            >
-              <SearchIcon />
-            </Button>
-          ),
+          <L2WorkbenchChatFindBar
+            inputRef={inputRef}
+            value={value}
+            hits={hits}
+            index={index}
+            syncing={syncing}
+            onChange={search}
+            onSelect={setChoice}
+            onClose={close}
+          />,
           host
         )}
       <L3ConversationFindTarget.Provider value={target}>

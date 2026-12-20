@@ -9,6 +9,7 @@ import {
   PaperclipIcon,
   RefreshCwIcon,
   RotateCcwIcon,
+  SearchIcon,
   Trash2Icon,
   XIcon
 } from 'lucide-react'
@@ -26,7 +27,8 @@ import {
   type DragEvent,
   type FormEvent,
   type KeyboardEvent,
-  type ReactNode
+  type ReactNode,
+  type Ref
 } from 'react'
 import { L2ChatSourceSchema, type L2ChatSource } from '@common/l2_biz/chat/l2-chat-contract'
 import type { L2PiModelOption } from '@common/l2_biz/pi-model/l2-pi-model-contract'
@@ -107,6 +109,8 @@ export interface L2WorkbenchComposerSlots {
 interface L2WorkbenchChatComposerProps
   extends L2WorkbenchComposerSlots, L2WorkbenchPluginWidgetSlots {
   onOpenSettings?: (target?: 'model-presets') => void
+  menuTriggerRef: Ref<HTMLButtonElement>
+  onOpenFind: () => void
   workSession: L2WorkSessionListItem
   chatRuntime: L2WorkbenchChatRuntime
   inputRuntime: L2WorkbenchChatInputRuntime
@@ -154,6 +158,8 @@ function fileListFromClipboard(event: ClipboardEvent<HTMLTextAreaElement>): File
 
 function L2WorkbenchChatComposerComponent({
   onOpenSettings,
+  menuTriggerRef,
+  onOpenFind,
   workSession,
   chatRuntime,
   inputRuntime,
@@ -774,6 +780,7 @@ function L2WorkbenchChatComposerComponent({
             <PromptInputTools data-composer-tools="primary" className={styles.primaryTools}>
               <DropdownMenu>
                 <DropdownMenuTrigger
+                  ref={menuTriggerRef}
                   render={<PromptInputButton tooltip={t('more')} aria-label={t('moreActions')} />}
                 >
                   <EllipsisIcon className="size-4" />
@@ -796,6 +803,15 @@ function L2WorkbenchChatComposerComponent({
                   <DropdownMenuSeparator />
                   <DropdownMenuGroup>
                     <DropdownMenuLabel>{t('session')}</DropdownMenuLabel>
+                    <DropdownMenuItem
+                      aria-label={t('chatFind')}
+                      aria-keyshortcuts="Control+f Meta+f"
+                      onClick={onOpenFind}
+                    >
+                      <SearchIcon className="size-4" />
+                      {t('chatFind')}
+                      <span className="ml-auto text-xs text-muted-foreground">Ctrl+F</span>
+                    </DropdownMenuItem>
                     <DropdownMenuItem
                       aria-label={t('switchBranch')}
                       disabled={!chatReady || !inputState.loaded || inputState.loading}

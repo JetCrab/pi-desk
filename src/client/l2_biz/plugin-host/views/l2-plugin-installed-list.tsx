@@ -38,6 +38,7 @@ import {
   type L2PluginManagementControlAction
 } from '../l2-plugin-management-controls'
 import { pluginDisplayName, pluginRequestKey } from '../l2-use-plugin-management'
+import type { PluginUpdateRow } from '../l2-plugin-updates-biz'
 import {
   L2PluginStatus,
   L2PluginTile,
@@ -48,6 +49,9 @@ import {
 type StatusFilter = 'all' | L2PluginManagementItem['status']
 interface InstalledListProps {
   tab: string
+  updateRows: ReadonlyMap<string, PluginUpdateRow>
+  updateProgress: string | null
+  onDismissUpdates: () => void
   snapshot: L2PluginManagementSnapshot | null
   descriptors: ReadonlyMap<string, L4PluginBrowserDescriptor>
   loading: boolean
@@ -103,7 +107,11 @@ export function L2PluginInstalledList(props: InstalledListProps): React.JSX.Elem
   }
   const placeholder = t(current === 'updates' ? 'filterUpdates' : 'filterInstalled')
   const all = props.snapshot?.plugins ?? []
-  const updates = all.filter((plugin) => plugin.updateAvailable && plugin.kind !== 'extension')
+  const updates = all.filter(
+    (plugin) =>
+      plugin.kind !== 'extension' && (plugin.updateAvailable || props.updateRows.has(plugin.source))
+  )
+  const failures = [...props.updateRows.values()].filter((row) => row.phase === 'failed').length
   const browserError = (plugin: L2PluginManagementItem): string | null =>
     plugin.pluginName ? (props.browserErrors.get(plugin.pluginName) ?? null) : null
   const busy = (plugin: L2PluginManagementItem): boolean =>
@@ -113,7 +121,8 @@ export function L2PluginInstalledList(props: InstalledListProps): React.JSX.Elem
     if (status === 'all') return true
     if (
       status === 'failed' &&
-      (plugin.operation?.phase === 'failed' ||
+      (props.updateRows.get(plugin.source)?.phase === 'failed' ||
+        plugin.operation?.phase === 'failed' ||
         plugin.updateError ||
         props.errors[pluginRequestKey(plugin.source)])
     )
@@ -148,7 +157,9 @@ export function L2PluginInstalledList(props: InstalledListProps): React.JSX.Elem
         .toLocaleLowerCase()
         .includes(text)
     })
-    const available = plugins.filter((plugin) => !busy(plugin))
+    const available = plugins.filter(
+      (plugin) => plugin.updateAvailable && !props.updateRows.has(plugin.source) && !busy(plugin)
+    )
     const keys = plugins.map((plugin) => pluginRequestKey(plugin.source))
     const checked = keys.filter((key) => props.selected.has(key)).length
     const checkedAll = checked > 0 && checked === keys.length
@@ -216,22 +227,34 @@ export function L2PluginInstalledList(props: InstalledListProps): React.JSX.Elem
               </>
             ) : null}
           </div>
-        ) : view === 'updates' && plugins.length ? (
-          <div className="mx-4 mt-2 flex items-center justify-between gap-2 rounded-lg bg-foreground/5 px-3 py-1.5 @3xl/plugins:mx-6">
-            <span className="text-muted-foreground">
-              {t('updateAvailable')} · {plugins.length}
-            </span>
-            <Button
-              size="sm"
-              disabled={props.disabled || !available.length}
-              onClick={() => batch('update', available)}
-            >
-              {t(filtered ? 'updateFiltered' : 'updateAll', { count: available.length })}
-            </Button>
+        ) : view === 'updates' &&
+          (props.updateRows.size > 0 || (filtered && available.length > 0)) ? (
+          <div className="mx-4 mt-2 flex flex-wrap items-center gap-2 rounded-lg bg-foreground/5 px-3 py-1.5 @3xl/plugins:mx-6">
+            {props.updateRows.size ? (
+              <span role="status" className="mr-auto text-muted-foreground tabular-nums">
+                {props.updateProgress ??
+                  t('updateResult', { done: props.updateRows.size - failures, failed: failures })}
+              </span>
+            ) : null}
+            {!props.updateProgress && !failures && props.updateRows.size ? (
+              <Button size="sm" variant="ghost" onClick={props.onDismissUpdates}>
+                {t('finishSelection')}
+              </Button>
+            ) : null}
+            {filtered && available.length ? (
+              <Button
+                className="ml-auto"
+                size="sm"
+                disabled={props.disabled}
+                onClick={() => batch('update', available)}
+              >
+                {t('updateFiltered', { count: available.length })}
+              </Button>
+            ) : null}
           </div>
         ) : null}
         <div className="pi-desk-chat-scrollbar min-h-0 flex-1 overflow-y-auto px-4 @3xl/plugins:px-6">
-          {props.loading && !props.snapshot ? (
+          {props.loading && (!props.snapshot || (view === 'updates' && !updates.length)) ? (
             <L4LoadingState>{t('loading')}</L4LoadingState>
           ) : plugins.length ? (
             <div className="divide-y divide-foreground/[0.08]">
@@ -239,7 +262,23 @@ export function L2PluginInstalledList(props: InstalledListProps): React.JSX.Elem
                 const name = pluginDisplayName(plugin)
                 const key = pluginRequestKey(plugin.source)
                 const error = browserError(plugin)
-                const state = pluginRuntimeStatus(plugin, error)
+                const update = props.updateRows.get(plugin.source)
+                const phase = update?.phase
+                const version =
+                  view === 'updates' && update?.version ? update.version : plugin.version
+                const target =
+                  phase === 'done' ? plugin.version : (update?.target ?? plugin.availableVersion)
+                const state =
+                  phase && (view === 'updates' || phase !== 'done') ? (
+                    <span
+                      className={`inline-flex items-center gap-1.5 whitespace-nowrap ${phase === 'failed' ? 'text-destructive' : phase === 'done' ? 'text-status-success' : 'text-blue-700 dark:text-blue-300'}`}
+                    >
+                      {phase === 'done' ? <CheckIcon className="size-3.5" /> : null}
+                      {t(`update_${phase}`)}
+                    </span>
+                  ) : (
+                    <L2PluginStatus status={pluginRuntimeStatus(plugin, error)} />
+                  )
                 const description =
                   plugin.description && selectL4LocalizedText(plugin.description, locale)
                 const picked = props.batchMode && props.selected.has(key)
@@ -276,9 +315,12 @@ export function L2PluginInstalledList(props: InstalledListProps): React.JSX.Elem
                           />
                           <span className={styles.info}>
                             <span className={styles.name}>{name}</span>
-                            {plugin.version ? (
+                            {version ? (
                               <span className={styles.version} aria-label={t('version')}>
-                                v{plugin.version}
+                                v{version}
+                                {view === 'updates' && target && target !== version
+                                  ? ` → v${target}`
+                                  : null}
                               </span>
                             ) : null}
                             <span className={styles.meta}>
@@ -287,21 +329,18 @@ export function L2PluginInstalledList(props: InstalledListProps): React.JSX.Elem
                                 <span className={styles.description}>{description}</span>
                               ) : null}
                             </span>
-                            <span className={styles.compactStatus}>
-                              <L2PluginStatus status={state} />
-                            </span>
+                            <span className={styles.compactStatus}>{state}</span>
                           </span>
                         </Button>
                       </div>
-                      <span className={styles.status}>
-                        <L2PluginStatus status={state} />
-                      </span>
+                      <span className={styles.status}>{state}</span>
                       {!props.batchMode ? (
                         <L2PluginManagementControls
                           plugin={plugin}
                           displayName={name}
                           disabled={props.disabled}
                           pending={busy(plugin)}
+                          showUpdate={!update}
                           onDetail={() => props.onDetail(plugin.source)}
                           onAction={(action) => props.onAction(plugin, action)}
                         />
@@ -310,7 +349,8 @@ export function L2PluginInstalledList(props: InstalledListProps): React.JSX.Elem
                     <L2PluginManagementFeedback
                       plugin={plugin}
                       browserError={error}
-                      requestError={props.errors[key]}
+                      compactUpdate={Boolean(update)}
+                      requestError={update?.error ?? props.errors[key]}
                       onRetry={() => props.onRetry(plugin)}
                     />
                   </article>
@@ -344,7 +384,7 @@ export function L2PluginInstalledList(props: InstalledListProps): React.JSX.Elem
             {t('installedTab')}
             {props.snapshot ? <span className={styles.count}>{all.length}</span> : null}
           </TabsTrigger>
-          <TabsTrigger value="updates">
+          <TabsTrigger value="updates" aria-label={t('updatesTab')}>
             {t('updatesTab')}
             {props.snapshot ? (
               <span

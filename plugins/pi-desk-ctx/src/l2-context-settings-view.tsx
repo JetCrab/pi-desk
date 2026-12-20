@@ -4,444 +4,312 @@ import {
   PluginActionRow,
   PluginAlert,
   PluginButton,
-  PluginCheckbox,
   PluginConfirmDialog,
-  PluginInput,
   PluginLoadingState,
-  PluginPanelHeader,
   PluginScroll,
   PluginSpinner,
-  PluginSurface,
-  PluginTab,
-  PluginTabList
+  PluginSurface
 } from '@jetcrab/pi-desk-sdk/react/base'
 import {
   useContextSettings,
   type ContextSettingsController,
-  type ProfileDraft
+  type RuleDraft
 } from './l2-context-settings-biz.js'
+import {
+  AmountField,
+  Icon,
+  SectionHeading,
+  SettingRow,
+  Toggle,
+  type Editor,
+  type RowEditor
+} from './l2-context-settings-controls.js'
+import { ProfileRanges } from './l2-context-settings-ranges.js'
 import { CONTEXT_SETTINGS_STYLES } from './l2-context-settings-styles.js'
 
-const pages = [
-  { key: 'process', label: '过程忽略', icon: 'layers' },
-  { key: 'images', label: '图片整理', icon: 'image' }
-] as const
-
-type SettingsPage = (typeof pages)[number]['key']
-
-function Icon({
-  name
-}: {
-  name: 'layers' | 'image' | 'plus' | 'trash' | 'arrow'
-}): React.JSX.Element {
-  return (
-    <svg
-      className="pi-desk-ctx-icon"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.7"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      {name === 'layers' ? <path d="m12 3 10 5-10 5L2 8Zm-10 9 10 5 10-5M2 16l10 5 10-5" /> : null}
-      {name === 'image' ? (
-        <>
-          <rect x="3" y="3" width="18" height="18" rx="3" />
-          <circle cx="8" cy="8" r="1.5" />
-          <path d="m21 15-5-5L5 21" />
-        </>
-      ) : null}
-      {name === 'plus' ? <path d="M12 5v14M5 12h14" /> : null}
-      {name === 'trash' ? <path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7" /> : null}
-      {name === 'arrow' ? <path d="M4 12h16m-6-6 6 6-6 6" /> : null}
-    </svg>
-  )
-}
-
-function rangeLabel(profiles: ProfileDraft[], index: number): string {
-  const profile = profiles[index]!
-  if (profile.maxContextK === null) return '默认'
-  if (profile.maxContextK === '') return '新范围'
-  const previous = profiles[index - 1]?.maxContextK
-  return previous ? `${previous}k–${profile.maxContextK}k` : `≤ ${profile.maxContextK}k`
-}
-
-function nextTabIndex(key: string, index: number, count: number): number | null {
-  if (key === 'ArrowRight') return (index + 1) % count
-  if (key === 'ArrowLeft') return (index + count - 1) % count
-  if (key === 'Home') return 0
-  if (key === 'End') return count - 1
-  return null
-}
-
-function Toggle({
-  label,
-  checked,
-  disabled,
-  hideLabel = false,
-  onChange
-}: {
-  label: string
-  checked: boolean
-  disabled: boolean
-  hideLabel?: boolean
-  onChange(checked: boolean): void
-}): React.JSX.Element {
-  return (
-    <label className="pi-desk-ctx-toggle">
-      <span className={hideLabel ? 'pi-desk-ctx-hidden' : 'pi-desk-ctx-toggle-label'}>{label}</span>
-      <PluginCheckbox
-        role="switch"
-        className="pi-desk-ctx-switch"
-        checked={checked}
-        disabled={disabled}
-        aria-label={label}
-        onChange={(event) => onChange(event.target.checked)}
-      />
-    </label>
-  )
-}
-
-function AmountField({
-  label,
-  description,
-  value,
-  unit = 'k',
-  operator = '≤',
-  enabled = true,
-  disabled,
-  error,
-  onChange,
-  onBlur,
-  toggle
-}: {
-  label: string
-  description?: string
-  value: string
-  unit?: 'k' | '轮' | 'MiB'
-  operator?: string
-  enabled?: boolean
-  disabled: boolean
-  error?: string
-  onChange(value: string): void
-  onBlur?: () => void
-  toggle?: (enabled: boolean) => void
-}): React.JSX.Element {
-  const id = useId()
-  return (
-    <div className="pi-desk-ctx-field">
-      {toggle ? (
-        <label className="pi-desk-ctx-check">
-          <PluginCheckbox
-            checked={enabled}
-            disabled={disabled}
-            aria-label={`判断${label}`}
-            onChange={(event) => toggle(event.target.checked)}
-          />
-          {label}
-        </label>
-      ) : (
-        <label className="pi-desk-ctx-label" htmlFor={id}>
-          {label}
-        </label>
-      )}
-      {description ? (
-        <span className="pi-desk-ctx-field-description" id={`${id}-description`}>
-          {description}
-        </span>
-      ) : null}
-      <div className="pi-desk-ctx-amount">
-        {enabled && operator ? (
-          <span className="pi-desk-ctx-operator" aria-hidden="true">
-            {operator}
-          </span>
-        ) : null}
-        <PluginInput
-          id={id}
-          className="pi-desk-ctx-input"
-          type={enabled ? 'number' : 'text'}
-          inputMode={enabled ? (unit === '轮' ? 'numeric' : 'decimal') : undefined}
-          step={unit === '轮' ? 1 : 0.001}
-          value={enabled ? value : '不限'}
-          disabled={disabled || !enabled}
-          aria-label={`${label}（${unit}）`}
-          aria-invalid={Boolean(error)}
-          aria-describedby={error ? `${id}-error` : description ? `${id}-description` : undefined}
-          onChange={(event) => onChange(event.target.value)}
-          onBlur={onBlur}
-        />
-        {enabled ? (
-          <span className="pi-desk-ctx-unit" aria-hidden="true">
-            {unit}
-          </span>
-        ) : null}
-      </div>
-      {error ? (
-        <span className="pi-desk-ctx-error" id={`${id}-error`}>
-          {error}
-        </span>
-      ) : null}
-    </div>
-  )
-}
-
-function ImageBudgetFields({
-  settings
-}: {
-  settings: ContextSettingsController
-}): React.JSX.Element {
-  const { imageBudget } = settings.draft
-  const disabled = settings.saving || !imageBudget.enabled
-  const fieldError = (field: string): string | undefined =>
-    settings.issue?.profileKey === null && settings.issue.field === field
-      ? settings.issue.message
-      : undefined
-
+function RuleSummary({ rules }: { rules: RuleDraft[] }): React.JSX.Element {
+  if (!rules.length) return <span>暂无规则，不会自动忽略</span>
   return (
     <>
-      <div className="pi-desk-ctx-activation">
-        <div>
-          <h3>自动整理图片</h3>
-          <p className="pi-desk-ctx-note">限制发送给模型的图片总量，原图与聊天历史不变。</p>
-        </div>
-        <Toggle
-          label="自动整理图片"
-          hideLabel
-          checked={imageBudget.enabled}
-          disabled={settings.saving}
-          onChange={(enabled) => settings.updateImageBudget({ enabled })}
-        />
-      </div>
-      <div className="pi-desk-ctx-image-budget">
-        <AmountField
-          label="图片总量超过"
-          unit="MiB"
-          operator=">"
-          value={imageBudget.triggerMiB}
-          disabled={disabled}
-          error={fieldError('triggerMiB')}
-          onChange={(triggerMiB) => settings.updateImageBudget({ triggerMiB })}
-        />
-        <span className="pi-desk-ctx-image-arrow">
-          <Icon name="arrow" />
+      {rules.slice(0, 3).map(({ currentK, projectedK }, index) => (
+        <span className="ctx-condition" key={index}>
+          {currentK && (
+            <span>
+              当前用量 <b>≥ {currentK}k</b>
+            </span>
+          )}
+          {projectedK && (
+            <span>
+              {currentK && <span className="ctx-and">且</span>}忽略后预计 <b>≤ {projectedK}k</b>
+            </span>
+          )}
         </span>
-        <AmountField
-          label="收紧至不超过"
-          unit="MiB"
-          value={imageBudget.targetMiB}
-          disabled={disabled}
-          error={fieldError('targetMiB')}
-          onChange={(targetMiB) => settings.updateImageBudget({ targetMiB })}
-        />
-      </div>
-      <section className="pi-desk-ctx-section" aria-label="历史图片保留范围">
-        <h3>历史图片保留范围</h3>
-        <p className="pi-desk-ctx-note">先保留同时位于以下两个窗口内的图片，再按目标大小收紧。</p>
-        <div className="pi-desk-ctx-image-retain">
-          <AmountField
-            label="最近有效助手轮数"
-            description="包含正文或工具调用的助手回应"
-            unit="轮"
-            operator=""
-            value={imageBudget.keepAssistantTurns}
-            disabled={disabled}
-            error={fieldError('keepAssistantTurns')}
-            onChange={(keepAssistantTurns) => settings.updateImageBudget({ keepAssistantTurns })}
-          />
-          <AmountField
-            label="最近带正文的助手轮数"
-            description="仅计算有正文的回应，不含内部思考"
-            unit="轮"
-            operator=""
-            value={imageBudget.keepTextTurns}
-            disabled={disabled}
-            error={fieldError('keepTextTurns')}
-            onChange={(keepTextTurns) => settings.updateImageBudget({ keepTextTurns })}
-          />
-        </div>
-        <p className="pi-desk-ctx-note">错误、取消和空回应不计入轮数。</p>
-      </section>
-      <div className="pi-desk-ctx-image-notice">
-        <h3>新图片自身超限时，不会直接丢弃</h3>
-        <p className="pi-desk-ctx-note">
-          系统将停止本次发送，并提示分批提交。图片整理只影响发送给模型的内容，不修改原图或聊天历史。
-        </p>
-      </div>
+      ))}
+      {rules.length > 3 && <small>共 {rules.length} 条规则</small>}
     </>
   )
 }
 
-function ProfileFields({
-  settings,
-  onDelete
-}: {
-  settings: ContextSettingsController
-  onDelete(): void
-}): React.JSX.Element {
-  const { profile, saving, issue } = settings
-  const profileIndex = settings.draft.profiles.findIndex(
-    (candidate) => candidate.key === profile.key
-  )
-  const previous = settings.draft.profiles[profileIndex - 1]?.maxContextK
-  const fieldError = (field: string): string | undefined =>
-    issue?.profileKey === profile.key && issue.field === field ? issue.message : undefined
-
+function RuleFields({ settings }: { settings: ContextSettingsController }): React.JSX.Element {
+  const { rules } = settings.profile
+  const issue = settings.issue?.field
+  const list = useRef<HTMLDivElement>(null)
   return (
     <>
-      <div className="pi-desk-ctx-range">
-        {profile.maxContextK === null ? (
-          <p className="pi-desk-ctx-note">未匹配到以上范围的模型使用此配置。</p>
-        ) : (
-          <>
-            <div className="pi-desk-ctx-range-expression">
-              <span>{previous ? `${previous}k < 模型容量` : '模型容量'}</span>
-              <div className="pi-desk-ctx-range-field" data-range-input="">
-                <AmountField
-                  label="模型容量上限"
-                  value={profile.maxContextK}
-                  disabled={saving}
-                  error={fieldError('maxContextK')}
-                  onChange={(maxContextK) => settings.updateProfile({ maxContextK })}
-                  onBlur={settings.sortProfiles}
-                />
-              </div>
-            </div>
+      <div className="ctx-rules" ref={list}>
+        {!rules.length && <p>没有触发规则，此范围不会自动忽略过程。</p>}
+        {rules.map((rule, index) => (
+          <div className="ctx-rule" key={index}>
+            <AmountField
+              label="当前用量"
+              name={`规则 ${index + 1} 当前用量`}
+              operator="≥"
+              value={rule.currentK}
+              invalid={issue === `current-${index}` || issue === `rule-${index}`}
+              onChange={(currentK) => settings.updateRule(index, { currentK })}
+            />
+            <span>{rule.currentK && rule.projectedK ? '且' : ''}</span>
+            <AmountField
+              label="忽略后预计"
+              name={`规则 ${index + 1} 忽略后预计用量`}
+              operator="≤"
+              value={rule.projectedK}
+              invalid={issue === `projected-${index}`}
+              onChange={(projectedK) => settings.updateRule(index, { projectedK })}
+            />
             <PluginButton
               variant="ghost"
-              className="pi-desk-ctx-delete"
-              disabled={saving}
-              onClick={onDelete}
+              className="ctx-trash"
+              aria-label={`移除规则 ${index + 1}`}
+              onClick={() => settings.removeRule(index)}
             >
-              删除范围
+              <Icon name="trash" />
             </PluginButton>
-          </>
-        )}
-      </div>
-      <section className="pi-desk-ctx-section" aria-label="触发条件">
-        <div className="pi-desk-ctx-heading">
-          <div className="pi-desk-ctx-heading-copy">
-            <h3>触发条件</h3>
-            <span className="pi-desk-ctx-note">满足任一规则即可触发</span>
           </div>
+        ))}
+      </div>
+      <PluginActionRow align="between">
+        <PluginButton
+          variant="ghost"
+          disabled={rules.length >= 50}
+          onClick={() => {
+            settings.addRule()
+            requestAnimationFrame(() =>
+              list.current?.lastElementChild?.querySelector('input')?.focus()
+            )
+          }}
+        >
+          <Icon name="plus" />
+          添加规则
+        </PluginButton>
+        <small>留空表示不限 · 1k = 1,000 tokens</small>
+      </PluginActionRow>
+    </>
+  )
+}
+
+interface SectionProps {
+  settings: ContextSettingsController
+  editor: RowEditor
+  finish(): boolean
+}
+
+function ProcessSettings({ settings, editor, finish }: SectionProps): React.JSX.Element {
+  const { profile, draft } = settings
+  const issue = settings.issue?.field
+  const [expanded, setExpanded] = useState(false)
+  return (
+    <section aria-label="过程忽略">
+      <SectionHeading
+        icon="layers"
+        label="自动忽略过程"
+        description="省略较早的思考和工具输出，保留对话正文与结论。"
+        checked={draft.enabled}
+        onChange={(enabled) => {
+          if (!finish()) return
+          setExpanded(false)
+          settings.setEnabled(enabled)
+        }}
+      />
+      {!draft.enabled && (
+        <div className="ctx-paused">
+          已暂停，原有规则保留。
           <PluginButton
             variant="ghost"
-            disabled={saving || profile.rules.length >= 50}
-            onClick={settings.addRule}
+            aria-expanded={expanded}
+            onClick={() => {
+              if (finish()) setExpanded(!expanded)
+            }}
           >
-            <Icon name="plus" />
-            添加规则
+            {expanded ? '收起规则' : '查看规则'}
           </PluginButton>
         </div>
-        <div className="pi-desk-ctx-rules">
-          {profile.rules.length === 0 ? (
-            <div className="pi-desk-ctx-empty">暂无触发规则。添加规则后才会自动忽略过程。</div>
-          ) : (
-            profile.rules.map((rule, index) => (
-              <div className="pi-desk-ctx-rule-wrap" key={index}>
-                {index > 0 ? <span className="pi-desk-ctx-or">或</span> : null}
-                <fieldset
-                  className="pi-desk-ctx-rule"
-                  tabIndex={-1}
-                  aria-invalid={Boolean(fieldError(`rule-${index}`))}
-                >
-                  <legend className="pi-desk-ctx-hidden">忽略条件 {index + 1}</legend>
-                  <span className="pi-desk-ctx-rule-number" aria-hidden="true">
-                    {String(index + 1).padStart(2, '0')}
-                  </span>
-                  <AmountField
-                    label="当前用量"
-                    operator="≥"
-                    value={rule.currentK}
-                    enabled={rule.currentEnabled}
-                    disabled={saving}
-                    error={fieldError(`current-${index}`)}
-                    onChange={(currentK) => settings.updateRule(index, { currentK })}
-                    toggle={(currentEnabled) => settings.updateRule(index, { currentEnabled })}
-                  />
-                  <span className="pi-desk-ctx-and">
-                    {rule.currentEnabled && rule.projectedEnabled ? '且' : '—'}
-                  </span>
-                  <AmountField
-                    label="忽略后预计"
-                    value={rule.projectedK}
-                    enabled={rule.projectedEnabled}
-                    disabled={saving}
-                    error={fieldError(`projected-${index}`)}
-                    onChange={(projectedK) => settings.updateRule(index, { projectedK })}
-                    toggle={(projectedEnabled) => settings.updateRule(index, { projectedEnabled })}
-                  />
-                  <PluginButton
-                    variant="ghost"
-                    className="pi-desk-ctx-icon-button pi-desk-ctx-delete"
-                    aria-label={`移除规则 ${index + 1}`}
-                    title={`移除规则 ${index + 1}`}
-                    disabled={saving}
-                    onClick={() => settings.removeRule(index)}
-                  >
-                    <Icon name="trash" />
-                  </PluginButton>
-                  {fieldError(`rule-${index}`) ? (
-                    <span className="pi-desk-ctx-error" role="alert">
-                      {fieldError(`rule-${index}`)}
-                    </span>
-                  ) : null}
-                </fieldset>
+      )}
+      {(draft.enabled || expanded) && (
+        <div className="ctx-panel">
+          <ProfileRanges settings={settings} finish={finish} onAdded={() => editor.open('rules')} />
+          <SettingRow
+            id="rules"
+            label="触发规则"
+            editor={editor}
+            note={profile.rules.length > 1 ? '满足任一条' : undefined}
+            summary={<RuleSummary rules={profile.rules} />}
+          >
+            <RuleFields settings={settings} />
+          </SettingRow>
+          <SettingRow
+            id="keep"
+            label="保留过程"
+            editor={editor}
+            summary={
+              <>
+                最近 <b>{profile.keepRecentUserTurns} 轮</b> 的过程，最多{' '}
+                <b>{profile.processBudgetK}k</b>
+              </>
+            }
+          >
+            <div className="ctx-pair">
+              <AmountField
+                label="最近对话轮数"
+                unit="轮"
+                value={profile.keepRecentUserTurns}
+                invalid={issue === 'keepRecentUserTurns'}
+                onChange={(keepRecentUserTurns) => settings.updateProfile({ keepRecentUserTurns })}
+              />
+              <AmountField
+                label="过程用量上限"
+                value={profile.processBudgetK}
+                invalid={issue === 'processBudgetK'}
+                onChange={(processBudgetK) => settings.updateProfile({ processBudgetK })}
+              />
+            </div>
+          </SettingRow>
+          <SettingRow
+            id="checkpoint"
+            label="记录进展"
+            editor={editor}
+            summary={
+              profile.checkpointEnabled ? (
+                <>
+                  用量达到 <b>{profile.checkpointK}k</b> 时，忽略前先记录任务进展
+                </>
+              ) : (
+                '关闭'
+              )
+            }
+          >
+            <div className="ctx-checkpoint">
+              用量达到
+              <AmountField
+                label="记录进展触发用量"
+                hideLabel
+                value={profile.checkpointK}
+                invalid={issue === 'checkpointK'}
+                disabled={!profile.checkpointEnabled}
+                onChange={(checkpointK) => settings.updateProfile({ checkpointK })}
+              />
+              时
+              <Toggle
+                label="忽略前记录进展"
+                checked={profile.checkpointEnabled}
+                onChange={(checkpointEnabled) => settings.updateProfile({ checkpointEnabled })}
+              />
+            </div>
+            <p>任务中触发忽略时，先记录当前进展。</p>
+          </SettingRow>
+        </div>
+      )}
+    </section>
+  )
+}
+
+function ImageSettings({ settings, editor, finish }: SectionProps): React.JSX.Element {
+  const { imageBudget: image } = settings.draft
+  const issue = settings.issue?.field
+  const section = useRef<HTMLElement>(null)
+  return (
+    <section ref={section} aria-label="图片整理">
+      <SectionHeading
+        icon="image"
+        label="自动整理图片"
+        description="发送时省略较早的图片，原图和聊天记录不变。"
+        checked={image.enabled}
+        onChange={(enabled) => {
+          if (!finish()) return
+          settings.updateImageBudget({ enabled })
+          if (enabled)
+            requestAnimationFrame(() => section.current?.scrollIntoView({ block: 'nearest' }))
+        }}
+      />
+      {image.enabled && (
+        <>
+          <div className="ctx-panel">
+            <SettingRow
+              id="size"
+              label="图片总量"
+              editor={editor}
+              summary={
+                <>
+                  超过 <b>{image.triggerMiB} MiB</b> 时，尽量降至 <b>{image.targetMiB} MiB</b>
+                </>
+              }
+            >
+              <div className="ctx-pair">
+                <AmountField
+                  label="触发大小"
+                  unit="MiB"
+                  value={image.triggerMiB}
+                  invalid={issue === 'triggerMiB'}
+                  onChange={(triggerMiB) => settings.updateImageBudget({ triggerMiB })}
+                />
+                <AmountField
+                  label="目标大小"
+                  unit="MiB"
+                  value={image.targetMiB}
+                  invalid={issue === 'targetMiB'}
+                  onChange={(targetMiB) => settings.updateImageBudget({ targetMiB })}
+                />
               </div>
-            ))
-          )}
-        </div>
-      </section>
-      <section className="pi-desk-ctx-section" aria-label="保留最近的过程">
-        <div className="pi-desk-ctx-heading pi-desk-ctx-retain-heading">
-          <h3>保留最近的过程</h3>
-          <span className="pi-desk-ctx-note">对话与结论始终保留</span>
-        </div>
-        <div className="pi-desk-ctx-retain">
-          <AmountField
-            label="最近对话轮数"
-            unit="轮"
-            value={profile.keepRecentUserTurns}
-            disabled={saving}
-            error={fieldError('keepRecentUserTurns')}
-            onChange={(keepRecentUserTurns) => settings.updateProfile({ keepRecentUserTurns })}
-          />
-          <AmountField
-            label="过程用量上限"
-            value={profile.processBudgetK}
-            disabled={saving}
-            error={fieldError('processBudgetK')}
-            onChange={(processBudgetK) => settings.updateProfile({ processBudgetK })}
-          />
-        </div>
-      </section>
-      <section className="pi-desk-ctx-checkpoint" aria-label="任务中记录进展">
-        <div>
-          <h3>任务中记录进展</h3>
-          <p className="pi-desk-ctx-note">达到指定用量时，先记录当前任务进展。</p>
-        </div>
-        <div className="pi-desk-ctx-checkpoint-controls">
-          <div className="pi-desk-ctx-checkpoint-amount">
-            <AmountField
-              label="记录进展触发用量"
-              operator="≥"
-              value={profile.checkpointK}
-              disabled={saving || !profile.checkpointEnabled}
-              error={fieldError('checkpointK')}
-              onChange={(checkpointK) => settings.updateProfile({ checkpointK })}
-            />
+            </SettingRow>
+            <SettingRow
+              id="history"
+              label="保留历史图片"
+              editor={editor}
+              summary={
+                <>
+                  同时在最近 <b>{image.keepAssistantTurns} 轮</b> 有效回复和最近{' '}
+                  <b>{image.keepTextTurns} 轮</b> 正文回复内
+                </>
+              }
+            >
+              <div className="ctx-pair">
+                <AmountField
+                  label="最近有效回复"
+                  unit="轮"
+                  value={image.keepAssistantTurns}
+                  invalid={issue === 'keepAssistantTurns'}
+                  onChange={(keepAssistantTurns) =>
+                    settings.updateImageBudget({ keepAssistantTurns })
+                  }
+                />
+                <AmountField
+                  label="最近正文回复"
+                  unit="轮"
+                  value={image.keepTextTurns}
+                  invalid={issue === 'keepTextTurns'}
+                  onChange={(keepTextTurns) => settings.updateImageBudget({ keepTextTurns })}
+                />
+              </div>
+              <p>有效回复包含正文或工具调用。只保留两个范围的交集，再按目标大小从旧到新省略。</p>
+            </SettingRow>
           </div>
-          <Toggle
-            label="任务中记录进展"
-            hideLabel
-            checked={profile.checkpointEnabled}
-            disabled={saving}
-            onChange={(checkpointEnabled) => settings.updateProfile({ checkpointEnabled })}
-          />
-        </div>
-      </section>
-    </>
+          <p className="ctx-hint">
+            <Icon name="info" />
+            新图片本身超过触发大小时，会停止发送并提示分批提交。
+          </p>
+        </>
+      )}
+    </section>
   )
 }
 
@@ -455,258 +323,142 @@ export function ContextIgnoreSettingsPage({
   signal: AbortSignal
 }): React.JSX.Element {
   const settings = useContextSettings(target, host, signal)
+  const formId = useId()
   const form = useRef<HTMLFormElement>(null)
-  const viewport = useRef<HTMLDivElement>(null)
-  const scrollPositions = useRef({ process: 0, images: 0 })
-  const [page, setPage] = useState<SettingsPage>('process')
-  const [confirmation, setConfirmation] = useState<'delete' | 'restore' | null>(null)
-  const tabId = useId()
+  const [active, setActive] = useState<Editor | null>(null)
+  const [restore, setRestore] = useState(false)
 
-  const selectPage = (next: SettingsPage): void => {
-    if (next === page) return
-    scrollPositions.current[page] = viewport.current?.scrollTop ?? 0
-    setPage(next)
-    requestAnimationFrame(() => {
-      viewport.current?.scrollTo({ top: scrollPositions.current[next] })
-    })
+  // 切换前先处理当前行的错误，避免收起后无法定位无效字段。
+  function finish(): boolean {
+    if (settings.issue) {
+      form.current?.querySelector<HTMLInputElement>('[aria-invalid=true]')?.focus()
+      return false
+    }
+    setActive(null)
+    return true
   }
-  const focusInvalid = (): void => {
-    requestAnimationFrame(() => {
-      form.current
-        ?.querySelector<HTMLElement>('[role="tabpanel"]:not([hidden]) [aria-invalid="true"]')
-        ?.focus()
-    })
+  const editor: RowEditor = {
+    active,
+    error: settings.issue?.message,
+    open(key) {
+      if (!finish()) return
+      setActive(key)
+      requestAnimationFrame(() => {
+        const group = form.current?.querySelector('.ctx-open')
+        group
+          ?.querySelector<HTMLElement>('input:enabled, button:enabled')
+          ?.focus({ preventScroll: true })
+        group?.scrollIntoView({ block: 'nearest' })
+      })
+    },
+    finish() {
+      if (!finish()) return
+      requestAnimationFrame(() =>
+        form.current?.querySelector<HTMLButtonElement>(`[data-editor="${active}"]`)?.focus()
+      )
+    }
   }
-
   return (
     <PluginSurface className="pi-desk-ctx-settings" data-pi-desk-ctx-settings="">
       <style>{CONTEXT_SETTINGS_STYLES}</style>
-      <PluginPanelHeader
-        className="pi-desk-ctx-header"
-        title="上下文忽略"
-        actions={
-          <a
-            href="https://pidesk.dev/docs/context/"
-            target="_blank"
-            rel="noopener noreferrer"
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              minHeight: '2rem',
-              color: 'var(--muted-foreground)',
-              fontSize: '.875rem',
-              whiteSpace: 'nowrap',
-              textDecoration: 'underline',
-              textUnderlineOffset: '.2em'
-            }}
-          >
-            使用说明 ↗
-          </a>
-        }
-      />
-      <PluginTabList className="pi-desk-ctx-pages" label="上下文忽略设置类别">
-        {pages.map((item, index) => (
-          <PluginTab
-            key={item.key}
-            id={`${tabId}-${item.key}`}
-            active={page === item.key}
-            aria-controls={`${tabId}-${item.key}-panel`}
-            disabled={settings.saving}
-            tabIndex={page === item.key ? 0 : -1}
-            onClick={() => selectPage(item.key)}
-            onKeyDown={(event) => {
-              const next = nextTabIndex(event.key, index, pages.length)
-              if (next === null) return
-              event.preventDefault()
-              selectPage(pages[next]!.key)
-              document.getElementById(`${tabId}-${pages[next]!.key}`)?.focus()
-            }}
-          >
-            <Icon name={item.icon} />
-            {item.label}
-          </PluginTab>
-        ))}
-      </PluginTabList>
       <PluginScroll
-        className="pi-desk-ctx-scroll"
-        viewportClassName="pi-desk-ctx-viewport"
-        viewportRef={viewport}
+        className="ctx-scroll"
+        viewportClassName="ctx-viewport"
         aria-label="上下文忽略设置"
       >
         <PluginLoadingState
-          className={settings.loading ? 'pi-desk-wait' : undefined}
           loading={settings.loading && !settings.loaded}
           error={!settings.loaded ? settings.error : null}
           onRetry={settings.reload}
         >
           <form
+            id={formId}
             ref={form}
-            className="pi-desk-ctx-form"
-            inert={settings.loading}
-            aria-busy={settings.loading}
-            id={`${tabId}-form`}
+            inert={settings.loading || settings.saving}
+            aria-busy={settings.loading || settings.saving}
             noValidate
             onSubmit={(event) => {
               event.preventDefault()
-              if (settings.issue)
-                selectPage(settings.issue.profileKey === null ? 'images' : 'process')
-              settings.save()
-              if (settings.issue) focusInvalid()
+              if (finish()) settings.save()
+            }}
+            onKeyDown={(event) => {
+              if (!active || event.nativeEvent.isComposing) return
+              if (
+                event.key === 'Escape' ||
+                (event.key === 'Enter' && event.target instanceof HTMLInputElement)
+              ) {
+                event.stopPropagation()
+                event.preventDefault()
+                editor.finish()
+              }
             }}
           >
-            {settings.error ? <PluginAlert tone="error">{settings.error}</PluginAlert> : null}
-            <div
-              className="pi-desk-ctx-panel"
-              role="tabpanel"
-              id={`${tabId}-process-panel`}
-              aria-labelledby={`${tabId}-process`}
-              hidden={page !== 'process'}
-            >
-              <div className="pi-desk-ctx-heading">
-                <div className="pi-desk-ctx-heading-copy">
-                  <h3>模型上下文容量</h3>
-                  <span className="pi-desk-ctx-note">1k = 1,000 tokens</span>
-                </div>
-                <Toggle
-                  label="自动忽略过程"
-                  checked={settings.draft.enabled}
-                  disabled={settings.saving}
-                  onChange={settings.setEnabled}
-                />
-              </div>
-              {!settings.draft.enabled ? (
-                <p className="pi-desk-ctx-paused">自动忽略已暂停。以下配置会保留，仍可继续编辑。</p>
-              ) : null}
-              <div className="pi-desk-ctx-model-scroll">
-                <div className="pi-desk-ctx-model-row">
-                  <PluginTabList className="pi-desk-ctx-model-tabs" label="模型上下文容量">
-                    {settings.draft.profiles.map((profile, index) => (
-                      <PluginTab
-                        key={profile.key}
-                        className="pi-desk-ctx-model-tab"
-                        id={`${tabId}-range-${profile.key}`}
-                        active={settings.profile.key === profile.key}
-                        aria-controls={`${tabId}-fields`}
-                        disabled={settings.saving}
-                        tabIndex={settings.profile.key === profile.key ? 0 : -1}
-                        onKeyDown={(event) => {
-                          const nextIndex = nextTabIndex(
-                            event.key,
-                            index,
-                            settings.draft.profiles.length
-                          )
-                          if (nextIndex === null) return
-                          event.preventDefault()
-                          const next = settings.draft.profiles[nextIndex]!
-                          settings.selectProfile(next.key)
-                          document.getElementById(`${tabId}-range-${next.key}`)?.focus()
-                        }}
-                        onClick={() => settings.selectProfile(profile.key)}
-                      >
-                        {rangeLabel(settings.draft.profiles, index)}
-                        {settings.issue?.profileKey === profile.key ? (
-                          <span className="pi-desk-ctx-tab-error" aria-label="配置待完善">
-                            {' '}
-                            · !
-                          </span>
-                        ) : null}
-                      </PluginTab>
-                    ))}
-                  </PluginTabList>
-                  <PluginButton
-                    variant="ghost"
-                    className="pi-desk-ctx-icon-button"
-                    aria-label="添加模型范围"
-                    title="添加模型范围"
-                    disabled={settings.saving || settings.draft.profiles.length >= 20}
-                    onClick={() => {
-                      settings.addProfile()
-                      requestAnimationFrame(() =>
-                        form.current
-                          ?.querySelector<HTMLInputElement>('[data-range-input] input')
-                          ?.focus()
-                      )
-                    }}
-                  >
-                    <Icon name="plus" />
-                  </PluginButton>
-                </div>
-              </div>
-              <div
-                role="tabpanel"
-                id={`${tabId}-fields`}
-                aria-labelledby={`${tabId}-range-${settings.profile.key}`}
-              >
-                <ProfileFields settings={settings} onDelete={() => setConfirmation('delete')} />
-              </div>
-            </div>
-            <div
-              className="pi-desk-ctx-panel"
-              role="tabpanel"
-              id={`${tabId}-images-panel`}
-              aria-labelledby={`${tabId}-images`}
-              hidden={page !== 'images'}
-            >
-              <ImageBudgetFields settings={settings} />
-            </div>
+            {settings.error && <PluginAlert tone="error">{settings.error}</PluginAlert>}
+            <ProcessSettings settings={settings} editor={editor} finish={finish} />
+            <ImageSettings settings={settings} editor={editor} finish={finish} />
           </form>
         </PluginLoadingState>
       </PluginScroll>
-      {settings.loaded ? (
-        <PluginActionRow align="between" className="pi-desk-ctx-footer">
+      {settings.loaded && (
+        <PluginActionRow className="ctx-footer">
           <PluginButton
             variant="ghost"
-            disabled={settings.saving}
-            onClick={() => setConfirmation('restore')}
+            disabled={settings.saving || settings.loading}
+            onClick={() => setRestore(true)}
           >
+            <Icon name="reset" />
             恢复推荐
           </PluginButton>
-          <PluginActionRow className="pi-desk-ctx-footer-end">
-            {settings.dirty ? (
+          <a
+            className="ctx-help"
+            href="https://pidesk.dev/docs/context/"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="使用说明"
+            title="使用说明"
+          >
+            <Icon name="help" />
+            <span>使用说明</span>
+          </a>
+          <PluginActionRow className="ctx-actions">
+            {settings.dirty && (
               <>
-                <span className="pi-desk-ctx-unsaved">未保存</span>
-                <PluginButton disabled={settings.saving} onClick={settings.cancel}>
+                <small>未保存</small>
+                <PluginButton
+                  disabled={settings.saving}
+                  onClick={() => {
+                    setActive(null)
+                    settings.cancel()
+                  }}
+                >
                   撤销修改
                 </PluginButton>
               </>
-            ) : null}
+            )}
             <PluginButton
               variant="primary"
               type="submit"
-              form={`${tabId}-form`}
+              form={formId}
               disabled={!settings.dirty || settings.saving || settings.loading}
               aria-busy={settings.saving}
               aria-label="保存设置"
-              style={{ minWidth: '5rem' }}
             >
               {settings.saving ? <PluginSpinner /> : '保存设置'}
             </PluginButton>
           </PluginActionRow>
         </PluginActionRow>
-      ) : null}
+      )}
       <PluginConfirmDialog
-        open={confirmation !== null}
-        title={confirmation === 'delete' ? '删除当前模型范围？' : '恢复全部推荐设置？'}
-        description={
-          confirmation === 'delete'
-            ? '仅移除这个范围的配置。对应模型将使用下一个适用范围；保存后生效。'
-            : '过程忽略和图片整理都将恢复推荐值，当前修改会被替换。点击保存后才会生效。'
-        }
-        confirmLabel={confirmation === 'delete' ? '删除范围' : '恢复推荐'}
-        tone={confirmation === 'delete' ? 'danger' : undefined}
+        open={restore}
+        title="恢复全部推荐设置？"
+        description="过程忽略和图片整理都将恢复推荐值，当前修改会被替换。点击保存后才会生效。"
+        confirmLabel="恢复推荐"
         onConfirm={() => {
-          if (confirmation === 'delete') settings.deleteProfile()
-          else settings.restoreRecommended()
-          setConfirmation(null)
-          requestAnimationFrame(() =>
-            form.current
-              ?.querySelector<HTMLButtonElement>('[role="tab"][aria-selected="true"]')
-              ?.focus()
-          )
+          setActive(null)
+          settings.restoreRecommended()
+          setRestore(false)
         }}
-        onOpenChange={(open) => {
-          if (!open) setConfirmation(null)
-        }}
+        onOpenChange={setRestore}
       />
       <PluginConfirmDialog
         open={settings.leaveOpen}

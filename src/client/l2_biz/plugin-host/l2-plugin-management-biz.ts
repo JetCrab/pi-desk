@@ -1,6 +1,7 @@
 'use client'
 
 import type { ZodType } from 'zod'
+import { L2PluginUpdateRun } from './l2-plugin-updates-biz'
 import { requestL4Api } from '@client/l4_foundation/lib/l4-api-request'
 import {
   L2PluginManagementApplyRequestSchema,
@@ -40,6 +41,7 @@ import {
 import type { L4AppSocketClient } from '@client/l4_foundation/realtime/app-socket/l4-app-socket'
 
 export interface L2PluginManagementBiz {
+  updateRun: L2PluginUpdateRun
   subscribeChanges(listener: () => void): () => void
   list(input?: boolean | L2PluginManagementListRequest): Promise<L2PluginManagementSnapshot>
   batch(input: L2PluginManagementBatchRequest): Promise<L2PluginManagementBatchResponse>
@@ -70,6 +72,7 @@ export function createL2PluginManagementBiz(
   appSocket: Pick<L4AppSocketClient, 'subscribe'>
 ): L2PluginManagementBiz {
   return {
+    updateRun: new L2PluginUpdateRun(),
     subscribeChanges: (listener) =>
       appSocket.subscribe(L2PluginManagementChangedContract, listener),
     list: (input = false) =>

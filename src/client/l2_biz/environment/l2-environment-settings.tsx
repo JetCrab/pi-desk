@@ -111,7 +111,7 @@ export function L2EnvironmentSettings({ clientId }: { clientId: string }): React
             <InfoIcon />
             {t('environment.scopeTitle')}
           </L4AppDialogTrigger>
-          <L4AppDialogContent className="z-[120]" backdropClassName="z-[115]" finalFocus>
+          <L4AppDialogContent className="z-[120]" backdropClassName="z-[115]">
             <L4AppDialogHeader className="px-4 pt-4 pr-12">
               <L4AppDialogTitle>{t('environment.scopeTitle')}</L4AppDialogTitle>
             </L4AppDialogHeader>

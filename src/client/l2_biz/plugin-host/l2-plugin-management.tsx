@@ -1,7 +1,15 @@
 'use client'
 
-import { useEffect, useState } from 'react'
-import { BlocksIcon, ChevronDownIcon, GlobeIcon, PlusIcon, RefreshCwIcon } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import {
+  ArrowUpIcon,
+  BlocksIcon,
+  ChevronDownIcon,
+  GlobeIcon,
+  PlusIcon,
+  RotateCcwIcon
+} from 'lucide-react'
+import { useL2PluginUpdates } from './hooks/l2-use-plugin-updates'
 import { useTranslation } from 'react-i18next'
 import { selectL4LocalizedText } from '@common/l4_foundation/locale/l4-localized-text'
 import { useL4Region } from '@client/l4_foundation/locale/l4-region-provider'
@@ -71,13 +79,15 @@ interface L2PluginManagementProps {
 export function L2PluginManagement({
   navigationButton,
   basicMode = false,
-  snapshot,
+  snapshot: currentSnapshot,
   biz,
   onSnapshot,
   onRestartScheduled
 }: L2PluginManagementProps): React.JSX.Element {
   const { t } = useTranslation('pluginManagement')
   const { locale } = useL4Region()
+  const updates = useL2PluginUpdates(biz.updateRun, currentSnapshot, basicMode)
+  const { snapshot } = updates
   const [tab, setTab] = useState('installed')
   const [batchMode, setBatchMode] = useState(false)
   const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set())
@@ -99,6 +109,7 @@ export function L2PluginManagement({
     basicMode
   })
   const download = useL2PluginDownloadSource(biz, () => {
+    updates.clearHints()
     if (!basicMode) void management.refresh()
   })
   const downloadContext = JSON.stringify(download.settings?.downloadSource ?? null)
@@ -119,7 +130,6 @@ export function L2PluginManagement({
     download.settings?.downloadSource ?? null
   )
   const disabled = basicMode || management.requests.has('reload')
-  const checking = management.requests.has('check')
   const browserErrors = new Map(
     management.pluginHost.getFailedEntries().map((item) => [item.pluginName, item.error.message])
   )
@@ -172,6 +182,44 @@ export function L2PluginManagement({
       Boolean(plugin?.operation && plugin.operation.phase !== 'failed')
     )
   }
+  const candidates =
+    snapshot?.plugins.filter(
+      (item) =>
+        item.kind === 'package' &&
+        item.updateAvailable &&
+        !updates.rows.has(item.source) &&
+        !busy(item.source)
+    ) ?? []
+  const failedUpdates =
+    snapshot?.plugins.filter(
+      (item) => updates.rows.get(item.source)?.phase === 'failed' && !busy(item.source)
+    ) ?? []
+  const finished = [...updates.rows.values()].filter(
+    (item) => item.phase === 'done' || item.phase === 'failed'
+  ).length
+  const updating = finished < updates.rows.size
+  const count = snapshot ? candidates.length : updates.cachedCount
+  const retry = failedUpdates.length > 0
+  const showUpdates = !basicMode && (updating || retry || count > 0)
+  const updateLabel = updating
+    ? t('updateProgress', { done: finished, total: updates.rows.size })
+    : retry
+      ? t('updateRetry', { count: failedUpdates.length })
+      : t('updateAll', { count })
+  const earlyUpdate = useRef(false)
+  const updateAll = (): void => {
+    if (!snapshot) {
+      earlyUpdate.current = true
+      return
+    }
+    const sources = (retry ? failedUpdates : candidates).map((item) => item.source)
+    if (sources.length) void management.executeBatch({ action: 'update', sources })
+  }
+  useEffect(() => {
+    if (!earlyUpdate.current || (!snapshot && !management.errors.list)) return
+    earlyUpdate.current = false
+    if (snapshot && !disabled && !updating && !retry) updateAll()
+  })
   const affectedSources =
     snapshot?.plugins
       .filter(
@@ -243,7 +291,9 @@ export function L2PluginManagement({
   }
   const operationMessage = (phase?: string): string | null => (phase ? t(`phase_${phase}`) : null)
   const retryPlugin = (plugin: L2PluginManagementItem): void => {
-    if (plugin.operation?.phase === 'failed') {
+    if (updates.rows.get(plugin.source)?.phase === 'failed') {
+      management.handleControlAction(plugin, 'update')
+    } else if (plugin.operation?.phase === 'failed') {
       const action = plugin.operation.action
       if (action === 'add') {
         closeDetail()
@@ -350,31 +400,43 @@ export function L2PluginManagement({
             </h2>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <Button
-              variant="outline"
-              className="@max-lg/plugins:size-8 @max-lg/plugins:p-0"
-              disabled={disabled || management.loading}
-              aria-busy={checking}
-              aria-label={t('checkUpdates')}
-              title={t('checkUpdates')}
-              onClick={() => void management.refresh()}
-            >
-              {checking ? (
-                <L4LoadingSpinner aria-hidden="true" />
-              ) : (
-                <RefreshCwIcon aria-hidden="true" />
-              )}
-              <span className="@max-lg/plugins:hidden">{t('checkUpdates')}</span>
-            </Button>
+            {showUpdates ? (
+              <Button
+                variant="outline"
+                className="tabular-nums aria-busy:opacity-100 @max-lg/plugins:gap-1 @max-lg/plugins:px-1.5"
+                disabled={disabled || updating}
+                aria-busy={updating}
+                aria-label={updateLabel}
+                title={updateLabel}
+                onClick={updateAll}
+              >
+                {updating ? (
+                  <L4LoadingSpinner aria-hidden="true" />
+                ) : retry ? (
+                  <RotateCcwIcon />
+                ) : (
+                  <ArrowUpIcon />
+                )}
+                {updateLabel}
+              </Button>
+            ) : null}
             <Button
               disabled={disabled}
               aria-label={t('directInstall')}
               title={t('directInstall')}
-              className="@max-[22rem]/plugins:size-8 @max-[22rem]/plugins:p-0"
+              className={
+                showUpdates
+                  ? '@max-lg/plugins:size-8 @max-lg/plugins:p-0'
+                  : '@max-[22rem]/plugins:size-8 @max-[22rem]/plugins:p-0'
+              }
               onClick={() => direct.setOpen(true)}
             >
               <PlusIcon aria-hidden />
-              <span className="@max-[22rem]/plugins:hidden">{t('directInstall')}</span>
+              <span
+                className={showUpdates ? '@max-lg/plugins:hidden' : '@max-[22rem]/plugins:hidden'}
+              >
+                {t('directInstall')}
+              </span>
             </Button>
             {basicMode || snapshot?.restartRequired ? (
               <Button
@@ -493,6 +555,9 @@ export function L2PluginManagement({
           tab={tab}
           descriptors={descriptors}
           snapshot={snapshot}
+          updateRows={updates.rows}
+          updateProgress={updating ? updateLabel : null}
+          onDismissUpdates={() => biz.updateRun.clear()}
           loading={management.loading}
           batchMode={batchMode}
           selected={selected}
@@ -578,7 +643,7 @@ export function L2PluginManagement({
           if (!open) closeDetail()
         }}
       >
-        <L4AppDialogContent finalFocus className="z-[130] max-w-2xl" backdropClassName="z-[120]">
+        <L4AppDialogContent className="z-[130] max-w-2xl" backdropClassName="z-[120]">
           <L4AppDialogHeader className="p-5 pr-12 pb-3">
             <L4AppDialogTitle>{t('pluginDetails')}</L4AppDialogTitle>
           </L4AppDialogHeader>
@@ -603,7 +668,10 @@ export function L2PluginManagement({
                     <L2PluginManagementFeedback
                       plugin={selectedPlugin}
                       onRetry={() => retryPlugin(selectedPlugin)}
-                      requestError={management.errors[pluginRequestKey(selectedPlugin.source)]}
+                      requestError={
+                        updates.rows.get(selectedPlugin.source)?.error ??
+                        management.errors[pluginRequestKey(selectedPlugin.source)]
+                      }
                       browserError={selectedBrowserError}
                     />
                   </div>

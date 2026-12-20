@@ -1261,24 +1261,27 @@ export function L2Workbench({
     })
   }, [loadDirectories, loadDirectoryEntries, loading])
 
-  const openReplacePicker = useCallback((): void => {
-    if (loading) return
-    const target = workSessions.find((workSession) => workSession.workId === activeWorkId)
-    if (!target) return
+  const openReplacePicker = useCallback(
+    (workId = activeWorkId): void => {
+      if (loading) return
+      const target = workSessions.find((workSession) => workSession.workId === workId)
+      if (!target) return
 
-    setPickerError(null)
-    directoryRequestIdRef.current += 1
-    setDirectoriesLoading(false)
-    ignoredDirectoryRequestIdRef.current += 1
-    setIgnoredDirectoriesLoading(false)
-    directoryBrowserRequestIdRef.current += 1
-    setDirectoryBrowserLoading(false)
-    setPickerMode('replace')
-    setPickerView('history')
-    setReplacementWorkId(target.workId)
-    setPickerCwd(target.cwd)
-    setDirectoryDialogOpen(true)
-  }, [activeWorkId, loading, workSessions])
+      setPickerError(null)
+      directoryRequestIdRef.current += 1
+      setDirectoriesLoading(false)
+      ignoredDirectoryRequestIdRef.current += 1
+      setIgnoredDirectoriesLoading(false)
+      directoryBrowserRequestIdRef.current += 1
+      setDirectoryBrowserLoading(false)
+      setPickerMode('replace')
+      setPickerView('history')
+      setReplacementWorkId(target.workId)
+      setPickerCwd(target.cwd)
+      setDirectoryDialogOpen(true)
+    },
+    [activeWorkId, loading, workSessions]
+  )
 
   const returnToDirectoryList = (): void => {
     setPickerError(null)

@@ -1,6 +1,8 @@
 'use client'
 
-import { PlusIcon, ServerIcon, StarIcon } from 'lucide-react'
+import { ChevronDownIcon, PlusIcon, StarIcon } from 'lucide-react'
+import { useState } from 'react'
+import { Popover, PopoverContent, PopoverTrigger } from '@client/l4_foundation/ui/shadcn/popover'
 import { useTranslation } from 'react-i18next'
 import type {
   L2AccountModelSelection,
@@ -10,7 +12,8 @@ import type {
 } from '@common/l2_biz/model-settings/l2-model-settings-contract'
 import { Button } from '@client/l4_foundation/ui/shadcn/button'
 import { cn } from '@client/l4_foundation/lib/l4-utils'
-import { tokensToK } from './l2-model-settings-form'
+import { formatModelCapacity } from './l2-model-settings-form'
+import { L2ModelProviderMark } from './l2-model-provider-mark'
 import { L2ModelServiceActions } from './l2-model-service-actions'
 
 export function L2ModelServiceGroup({
@@ -53,6 +56,8 @@ export function L2ModelServiceGroup({
   onRowRef: (key: string, node: HTMLButtonElement | null) => void
 }): React.JSX.Element | null {
   const { t } = useTranslation('settings')
+  const [collapsed, setCollapsed] = useState(false)
+  const [adding, setAdding] = useState(false)
   const name = (custom ? providerId : account?.name) || providerId || t('providerUnnamed')
   const accountEntries = accountModels.filter(
     (ref) => !custom?.models.some((model) => model.modelId === ref.modelId)
@@ -78,28 +83,82 @@ export function L2ModelServiceGroup({
       }
     })
   ]
-  const matching = models.filter((model) =>
-    `${providerId} ${name} ${account?.name ?? ''} ${model.name} ${model.modelId}`
-      .toLocaleLowerCase()
-      .includes(query.toLocaleLowerCase())
-  )
-  if (
-    query &&
-    !matching.length &&
-    !`${providerId} ${name} ${account?.name ?? ''}`
-      .toLocaleLowerCase()
-      .includes(query.toLocaleLowerCase())
-  )
-    return null
+  const search = query.trim().toLocaleLowerCase()
+  const matchesService = `${providerId} ${name} ${account?.name ?? ''}`
+    .toLocaleLowerCase()
+    .includes(search)
+  const matching = matchesService
+    ? models
+    : models.filter((item) => `${item.name} ${item.modelId}`.toLocaleLowerCase().includes(search))
+  if (!matchesService && !matching.length) return null
   const hasAccount = Boolean(account) || accountModels.length > 0
+  const expanded = !collapsed || Boolean(search)
+  const addButton = (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon-sm"
+      className="text-muted-foreground"
+      aria-label={t('modelAddToService', { name })}
+      onClick={hasAccount && custom ? undefined : hasAccount ? onAddAccount : onAddCustom}
+    >
+      <PlusIcon />
+    </Button>
+  )
   return (
-    <section ref={onGroupRef} className="mb-3">
-      <div className="flex items-center gap-2 px-2 py-1 text-foreground">
-        <ServerIcon aria-hidden="true" className="size-4 shrink-0" />
-        <span className="min-w-0 flex-1 truncate text-sm font-semibold" title={account?.name}>
-          {name}
-        </span>
-        <span className="text-xs text-muted-foreground">{models.length}</span>
+    <section ref={onGroupRef} className="mb-3 last:mb-0">
+      <div className="mb-0.5 flex min-h-8 items-center text-foreground">
+        <Button
+          type="button"
+          variant="ghost"
+          aria-expanded={expanded}
+          aria-label={name}
+          title={name}
+          className="min-w-0 flex-1 shrink justify-start gap-1.5 px-1.5 font-semibold aria-expanded:bg-transparent aria-expanded:hover:bg-foreground/8 disabled:opacity-100"
+          disabled={Boolean(search)}
+          onClick={() => setCollapsed(!collapsed)}
+        >
+          <ChevronDownIcon
+            className={cn(
+              'size-3.5 text-muted-foreground transition-transform',
+              !expanded && '-rotate-90'
+            )}
+          />
+          <L2ModelProviderMark provider={providerId} />
+          <span className="truncate">{name}</span>
+          {!expanded ? (
+            <span className="text-xs font-normal text-muted-foreground">{models.length}</span>
+          ) : null}
+        </Button>
+        {hasAccount && custom ? (
+          <Popover open={adding} onOpenChange={setAdding}>
+            <PopoverTrigger render={addButton} />
+            <PopoverContent align="end" positionerClassName="z-[120]" className="w-48 gap-1 p-1">
+              <Button
+                variant="ghost"
+                className="justify-start"
+                onClick={() => {
+                  setAdding(false)
+                  onAddAccount()
+                }}
+              >
+                {t('modelAccount')}
+              </Button>
+              <Button
+                variant="ghost"
+                className="justify-start"
+                onClick={() => {
+                  setAdding(false)
+                  onAddCustom()
+                }}
+              >
+                {t('accountCustomModel')}
+              </Button>
+            </PopoverContent>
+          </Popover>
+        ) : (
+          addButton
+        )}
         <L2ModelServiceActions
           name={name}
           hasAccount={hasAccount}
@@ -110,62 +169,44 @@ export function L2ModelServiceGroup({
           onLogout={onLogout}
         />
       </div>
-      <div className="space-y-1">
+      <div hidden={!expanded}>
         {matching.map((item) => (
           <button
             key={item.key}
             ref={(node) => onRowRef(item.key, node)}
             type="button"
             aria-current={item.selected ? 'true' : undefined}
+            title={[
+              item.name,
+              item.modelId,
+              item.model?.input.includes('image') ? t('imageInput') : null
+            ]
+              .filter(Boolean)
+              .join(' · ')}
             className={cn(
-              'flex min-h-14 w-full cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-left outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring',
-              item.selected && 'bg-accent text-accent-foreground'
+              'relative flex min-h-10 w-full cursor-pointer items-center gap-1.5 rounded-lg py-1.5 pr-2.5 pl-7 text-left text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring @[44rem]/models:min-h-9',
+              item.selected
+                ? 'bg-muted font-semibold before:absolute before:left-2.5 before:h-4 before:w-[3px] before:rounded-full before:bg-foreground @[44rem]/models:bg-background @[44rem]/models:shadow-xs @[44rem]/models:ring-1 @[44rem]/models:ring-foreground/5 dark:bg-accent dark:@[44rem]/models:bg-accent'
+                : 'hover:bg-foreground/5'
             )}
             onClick={item.select}
           >
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-sm font-medium">
-                {item.name || item.modelId || t('modelUnnamed')}
-              </span>
-              <span className="mt-0.5 block truncate text-xs text-muted-foreground">
-                {item.model
-                  ? `${tokensToK(item.model.contextWindow)} K · ${t(item.model.input.includes('image') ? 'imageInput' : 'textInput')}`
-                  : t('accountModelUnavailableShort')}
-              </span>
-            </span>
+            <span className="truncate">{item.name || item.modelId || t('modelUnnamed')}</span>
             {presets.some(
               (preset) => preset.provider === providerId && preset.modelId === item.modelId
             ) ? (
-              <StarIcon className="size-4 shrink-0 text-muted-foreground" />
+              <StarIcon
+                aria-label={t('modelPresets')}
+                className="size-3.5 shrink-0 fill-current text-muted-foreground"
+              />
             ) : null}
+            <span className="ml-auto shrink-0 text-xs font-normal text-muted-foreground tabular-nums">
+              {item.model
+                ? formatModelCapacity(item.model.contextWindow)
+                : t('accountModelUnavailableShort')}
+            </span>
           </button>
         ))}
-        {hasAccount ? (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="mt-1 w-full border border-dashed border-input"
-            aria-label={t('modelAddToService', { name: account?.name ?? name })}
-            onClick={onAddAccount}
-          >
-            <PlusIcon />
-            {t('modelAdd')}
-          </Button>
-        ) : null}
-        {custom ? (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="mt-1 w-full border border-dashed border-input"
-            aria-label={t('modelAddToService', { name })}
-            onClick={onAddCustom}
-          >
-            <PlusIcon />
-            {hasAccount ? t('accountCustomModel') : null}
-          </Button>
-        ) : null}
       </div>
     </section>
   )

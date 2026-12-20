@@ -72,7 +72,6 @@ export function L2ProjectFileBrowser({
               <ChevronDownIcon className="size-3.5 shrink-0 text-muted-foreground" />
             </DropdownMenuTrigger>
             <DropdownMenuContent
-              finalFocus
               className="w-[23rem] min-w-0 max-w-[calc(100vw-1.5rem)]"
               aria-label={t('previewDirectories')}
             >

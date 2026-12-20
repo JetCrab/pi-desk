@@ -300,7 +300,9 @@ export class UsageRuntime {
     const modelNames = await this.readModelNames()
     const sessions = this.sessionSnapshots(events, modelNames).sort(
       (left, right) =>
-        promptTokens(right.totals) - promptTokens(left.totals) || right.updatedAt - left.updatedAt
+        right.totals.cost - left.totals.cost ||
+        promptTokens(right.totals) - promptTokens(left.totals) ||
+        right.updatedAt - left.updatedAt
     )
     const page: UsageSessionPage = {
       total: sessions.length,

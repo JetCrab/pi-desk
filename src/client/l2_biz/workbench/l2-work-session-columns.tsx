@@ -218,6 +218,11 @@ const WorkSessionColumn = memo(function WorkSessionColumn({
   const { t } = useTranslation('workbench')
   const columnRef = useRef<HTMLElement>(null)
   const [findHost, setFindHost] = useState<HTMLDivElement | null>(null)
+  const openFindRef = useRef<(() => void) | null>(null)
+  const composerMenuRef = useRef<HTMLButtonElement>(null)
+  const openFind = useCallback((): void => {
+    openFindRef.current?.()
+  }, [])
   const initializationIssue = useL2WorkbenchInitializationIssue(workSession, chatRuntime)
   useSyncExternalStore(fileRuntime.subscribe, fileRuntime.getRevision, fileRuntime.getRevision)
   const fileWorkspace = fileRuntime.getWorkspace(workSession.workId)
@@ -360,6 +365,8 @@ const WorkSessionColumn = memo(function WorkSessionColumn({
             </header>
             <L2WorkbenchChatView
               findHost={findHost}
+              openFindRef={openFindRef}
+              composerMenuRef={composerMenuRef}
               focused={
                 focused &&
                 !branchPicker &&
@@ -376,6 +383,8 @@ const WorkSessionColumn = memo(function WorkSessionColumn({
             />
             <footer className="bg-background" data-carousel-swipe-lock>
               <L2WorkbenchChatComposer
+                menuTriggerRef={composerMenuRef}
+                onOpenFind={openFind}
                 workSession={workSession}
                 chatRuntime={chatRuntime}
                 inputRuntime={chatInputRuntime}

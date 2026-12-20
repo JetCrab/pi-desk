@@ -232,16 +232,15 @@ export function L2Settings({
   const dialogRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!open) return
-    const focusSearch = (event: KeyboardEvent): void => {
-      if (
-        event.defaultPrevented ||
-        event.isComposing ||
-        event.altKey ||
-        !(event.ctrlKey || event.metaKey) ||
-        event.key.toLowerCase() !== 'k'
-      )
+    const handleKeyDown = (event: KeyboardEvent): void => {
+      if (event.defaultPrevented || event.isComposing || event.altKey) return
+      const modifier = event.ctrlKey || event.metaKey
+      // 子浮层关闭后焦点可能落到 body，让原生 Tab 导航从设置窗口内开始。
+      if (event.target === document.body && event.key === 'Tab' && !modifier) {
+        dialogRef.current?.focus({ preventScroll: true })
         return
-      // 下拉收起后焦点可能回到 body；嵌套弹窗和菜单的快捷键仍归各自处理。
+      }
+      if (!modifier || event.key.toLowerCase() !== 'k') return
       if (
         event.target !== document.body &&
         !(event.target instanceof Node && dialogRef.current?.contains(event.target))
@@ -251,8 +250,8 @@ export function L2Settings({
       if (!searchRef.current?.offsetWidth) setNavigationOpen(true)
       requestAnimationFrame(() => searchRef.current?.select())
     }
-    document.addEventListener('keydown', focusSearch)
-    return () => document.removeEventListener('keydown', focusSearch)
+    document.addEventListener('keydown', handleKeyDown)
+    return () => document.removeEventListener('keydown', handleKeyDown)
   }, [open])
   const [guardPending, setGuardPending] = useState(false)
   const beforeLeaveRef = useRef<BrowserBeforeLeaveHandler | null>(null)
@@ -366,20 +365,18 @@ export function L2Settings({
           onDismiss={dismissNavigation}
           onSelect={selectSection}
         />
-        <div
-          inert={navigationOpen}
-          className={cn(
-            '@container flex min-h-0 min-w-0 flex-1 flex-col',
-            preferences && 'bg-background text-foreground'
-          )}
-        >
-          {effectiveSection !== 'plugins' ? (
+        <div inert={navigationOpen} className="@container flex min-h-0 min-w-0 flex-1 flex-col">
+          {effectiveSection !== 'plugins' &&
+          effectiveSection !== 'models' &&
+          effectiveSection !== 'skills' ? (
             <L4AppDialogHeader
               className={cn(
                 'flex-row items-center gap-2',
                 preferences || system
                   ? cn(styles.column, 'pt-4 pb-2.5 md:pt-6.5 md:pb-4')
-                  : 'min-h-16 border-b px-5'
+                  : effectiveSection === 'project-default'
+                    ? 'px-5 py-4 @min-[33rem]:px-4 @min-[44rem]:px-6 @min-[44rem]:pt-6.5 @min-[44rem]:pb-5'
+                    : 'min-h-16 border-b px-5'
               )}
             >
               {navigationButton}
@@ -422,6 +419,7 @@ export function L2Settings({
             <div className="min-h-0 flex-1 overflow-hidden">
               {open && (
                 <L2SkillsSettings
+                  navigationButton={navigationButton}
                   projects={skillProjects}
                   focusedCwd={focusedCwd}
                   onBeforeLeaveChange={updateBeforeLeave}
@@ -459,6 +457,7 @@ export function L2Settings({
             <div className="min-h-0 flex-1 overflow-hidden">
               {open && (
                 <L2ModelSettingsView
+                  navigationButton={navigationButton}
                   connectionReady={connectionReady}
                   initialTab={initialModelTab}
                   onBeforeLeaveChange={updateBeforeLeave}

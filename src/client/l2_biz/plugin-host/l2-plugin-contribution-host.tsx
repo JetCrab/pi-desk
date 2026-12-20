@@ -245,7 +245,7 @@ export function L2PluginContributionHost({
             'pi-desk-wait flex items-center text-sm text-muted-foreground',
             layout === 'inline'
               ? 'min-h-7 gap-1 py-1'
-              : 'absolute inset-0 justify-center bg-popover p-6'
+              : 'absolute inset-0 justify-center bg-background p-6'
           )}
         >
           <L4LoadingSpinner className="mr-2 size-4 shrink-0" />
@@ -269,7 +269,7 @@ export function L2PluginContributionHost({
             >
               <AlertTriangleIcon className="size-4" />
             </PopoverTrigger>
-            <PopoverContent align="start" finalFocus>
+            <PopoverContent align="start">
               <PopoverTitle>{t('viewFailed')}</PopoverTitle>
               <L4ErrorDetails error={state.error}>
                 <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">

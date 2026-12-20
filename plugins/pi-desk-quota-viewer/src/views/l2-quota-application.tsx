@@ -21,7 +21,7 @@ import {
 } from '../l2-quota-model.js'
 import { quotaText, readQuotaRegion } from '../l2-quota-locale.js'
 import { QUOTA_STYLES } from '../l2-quota-styles.js'
-import { QuotaFilters, QuotaPagination } from './l2-quota-navigation.js'
+import { QuotaFilters } from './l2-quota-navigation.js'
 import { QuotaChannel } from './l2-quota-channel.js'
 import { QuotaVisibilityDialog } from './l2-quota-visibility.js'
 
@@ -45,8 +45,8 @@ export function QuotaApplication({
   const [expanded, setExpanded] = useState<string | null>(null)
   const [visibilityOpen, setVisibilityOpen] = useState(false)
   const viewport = useRef<HTMLDivElement>(null)
-  const refreshing = snapshot.sources.some((source) => source.refreshing)
-  const busy = requesting || refreshing
+  const initialLoading = loading && snapshot.sources.length === 0
+  const busy = requesting || snapshot.sources.some((source) => source.refreshing)
   const latest = browse.items.reduce(
     (time, { account, source }) =>
       Math.max(time, (account ? account.observedAt : source.observedAt) ?? 0),
@@ -70,7 +70,7 @@ export function QuotaApplication({
 
   useEffect(() => {
     viewport.current?.scrollTo({ top: 0 })
-  }, [browse.adapter, browse.query, browse.page])
+  }, [browse.adapter, browse.query])
 
   const expandedKey =
     expanded && records.some((record) => record.key === expanded) ? expanded : null
@@ -81,10 +81,6 @@ export function QuotaApplication({
   const setQuery = (query: string): void => {
     setExpanded(null)
     browse.setQuery(query)
-  }
-  const setPage = (page: number): void => {
-    setExpanded(null)
-    browse.setPage(page)
   }
 
   let emptyLabel: string
@@ -130,11 +126,11 @@ export function QuotaApplication({
               data-quota-refresh=""
               disabled={busy || loading}
               aria-busy={busy}
-              title={t('刷新')}
+              title={t(busy ? '刷新中…' : '刷新')}
               aria-label={t('刷新')}
               onClick={refresh}
             >
-              {busy && !loading ? <PluginSpinner /> : <RefreshCw aria-hidden="true" />}
+              {busy && !initialLoading ? <PluginSpinner /> : <RefreshCw aria-hidden="true" />}
               <span className="quota-action-label">{t('刷新')}</span>
             </PluginButton>
             <a
@@ -181,7 +177,7 @@ export function QuotaApplication({
             </div>
           </details>
         ) : null}
-        {snapshot.sources.length === 0 && loading ? (
+        {initialLoading ? (
           <PluginLoadingState className="pi-desk-wait" loading loadingLabel={t('正在读取额度…')}>
             {null}
           </PluginLoadingState>
@@ -222,13 +218,6 @@ export function QuotaApplication({
           ))
         )}
       </PluginScroll>
-      <QuotaPagination
-        locale={region.locale}
-        page={browse.page}
-        pageCount={browse.pageCount}
-        total={browse.total}
-        onPage={setPage}
-      />
       {visibilityOpen ? (
         <QuotaVisibilityDialog
           snapshot={snapshot}

@@ -1,6 +1,6 @@
 'use client'
 
-import { Settings2Icon } from 'lucide-react'
+import { EllipsisIcon } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@client/l4_foundation/ui/shadcn/button'
@@ -31,28 +31,29 @@ export function L2ModelServiceActions({
       variant="ghost"
       size="icon-sm"
       aria-label={t('serviceSettingsNamed', { name })}
-      onClick={hasAccount ? undefined : onCustomSettings}
+      className="text-muted-foreground"
     >
-      <Settings2Icon />
+      <EllipsisIcon />
     </Button>
   )
   function action(callback: () => void): void {
     setOpen(false)
     callback()
   }
-  if (!hasAccount) return trigger
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger render={trigger} />
       <PopoverContent align="end" positionerClassName="z-[120]" className="w-52 gap-1 p-1">
-        <Button
-          type="button"
-          variant="ghost"
-          className="justify-start"
-          onClick={() => action(onLogin)}
-        >
-          {t(loggedIn ? 'accountRelogin' : 'accountLogin')}
-        </Button>
+        {hasAccount ? (
+          <Button
+            type="button"
+            variant="ghost"
+            className="justify-start"
+            onClick={() => action(onLogin)}
+          >
+            {t(loggedIn ? 'accountRelogin' : 'accountLogin')}
+          </Button>
+        ) : null}
         {loggedIn ? (
           <Button
             type="button"

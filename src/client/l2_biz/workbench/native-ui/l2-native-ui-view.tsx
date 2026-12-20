@@ -366,7 +366,7 @@ export function L2NativeUiExtras({
   const widgets = Object.entries(snapshot.widgets).filter(
     ([, widget]) => widget.placement === placement
   )
-  const statuses = placement === 'belowEditor' ? Object.values(snapshot.statuses) : []
+  const statuses = placement === 'belowEditor' ? Object.entries(snapshot.statuses) : []
   if (!widgets.length && !statuses.length) return null
   return (
     <div className="my-1.5 space-y-1" data-testid={`native-ui-extras-${placement}`}>
@@ -388,19 +388,17 @@ export function L2NativeUiExtras({
         </details>
       ) : null}
       {statuses.length ? (
-        <details className="group">
-          <summary className="flex min-h-7 cursor-pointer items-center gap-2 text-xs text-muted-foreground">
-            <span className="size-1.5 shrink-0 rounded-full bg-current" />
-            <span className="min-w-0 truncate group-open:hidden">{statuses[0]}</span>
-            <span className="hidden group-open:inline">{t('nativeUiStatus')}</span>
-            {statuses.length > 1 ? <span>+{statuses.length - 1}</span> : null}
-          </summary>
-          <div className="max-h-32 space-y-1 overflow-y-auto px-2 py-1 text-sm whitespace-pre-wrap wrap-anywhere">
-            {statuses.map((text, index) => (
-              <p key={index}>{text}</p>
-            ))}
-          </div>
-        </details>
+        <ul
+          aria-label={t('nativeUiStatus')}
+          className="flex max-h-32 flex-wrap items-start gap-x-4 gap-y-1 overflow-y-auto py-1 text-xs leading-normal text-muted-foreground"
+        >
+          {statuses.map(([key, text]) => (
+            <li key={key} className="flex min-w-0 items-start gap-2">
+              <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-current" />
+              <span className="whitespace-pre-wrap wrap-anywhere">{text}</span>
+            </li>
+          ))}
+        </ul>
       ) : null}
     </div>
   )

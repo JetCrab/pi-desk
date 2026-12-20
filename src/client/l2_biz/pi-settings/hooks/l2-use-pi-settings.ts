@@ -1,12 +1,4 @@
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type Dispatch,
-  type SetStateAction
-} from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { BrowserBeforeLeaveHandler } from '@jetcrab/pi-desk-sdk/browser'
 import type {
   L2McpServerConfig,
@@ -38,33 +30,38 @@ function errorMessage(cause: unknown): string {
   return cause instanceof Error ? cause.message : '请求失败，请重试。'
 }
 
+export interface L2McpCheck {
+  loading: boolean
+  output?: string
+  error?: string
+}
+
 export interface L2PiSettingsController {
   cwd: string | null
   displayCwd: string | null
   ready: boolean
   mcp: L2McpSettings | null
   editor: L2McpEditor | null
-  setEditor: Dispatch<SetStateAction<L2McpEditor | null>>
+  setOverwrite(overwrite: boolean): void
   loading: boolean
   pending: boolean
   loadError: string | null
   error: { field: string; message: string } | null
   notice: string | null
-  check: { name: string; loading: boolean; output: string | null; error: string | null } | null
+  checks: ReadonlyMap<string, L2McpCheck>
   rows: L2McpSettingsRow[]
   dirty: boolean
   dialog: React.JSX.Element | null
   retry(): void
-  navigate(action: () => void): Promise<void>
+  cancelEdit(): Promise<void>
   setCwd(cwd: string | null): Promise<void>
-  startManual(name: string | null, config?: L2McpServerConfig): void
-  startInherited(name: string, config: L2McpServerConfig): void
+  startManual(row?: L2McpSettingsRow): void
+  setEnabled(row: L2McpSettingsRow, enabled: boolean): Promise<void>
+  runCheck(name: string): Promise<void>
   updateDraft(patch: Partial<L2McpDraft>): void
   updateJson(text: string): void
-  previewJson(): void
   saveEditor(testConnection?: boolean): Promise<void>
   remove(name: string): Promise<void>
-  dismissCheck(): void
   beforeLeave(): Promise<boolean>
 }
 
@@ -85,15 +82,9 @@ export function useL2PiSettings(
   const [loadError, setLoadError] = useState<string | null>(null)
   const [error, setError] = useState<{ field: string; message: string } | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
-  const [check, setCheck] = useState<{
-    name: string
-    loading: boolean
-    output: string | null
-    error: string | null
-  } | null>(null)
+  const [checks, setChecks] = useState<Map<string, L2McpCheck>>(() => new Map())
   const controller = useRef<AbortController | null>(null)
   const epoch = useRef(0)
-  const checkEpoch = useRef(0)
   const confirmRef = useRef(confirm)
   const textRef = useRef(t)
   useEffect(() => {
@@ -106,13 +97,8 @@ export function useL2PiSettings(
     ((editor?.kind === 'manual' && JSON.stringify(editor.draft) !== editor.initial) ||
       (editor?.kind === 'json' && Boolean(editor.text)))
 
-  const discard = useCallback((): void => {
-    setEditor(null)
-    setError(null)
-  }, [])
-
   const beforeLeave = useCallback(async (): Promise<boolean> => {
-    if (pending || check?.loading) return false
+    if (pending) return false
     if (!dirty) return true
     const leave = await confirmRef.current({
       title: textRef.current('放弃未保存的修改？'),
@@ -120,7 +106,7 @@ export function useL2PiSettings(
       confirmLabel: textRef.current('放弃修改')
     })
     return leave
-  }, [dirty, pending, check?.loading])
+  }, [dirty, pending])
 
   useEffect(() => {
     onBeforeLeaveChange(beforeLeave)
@@ -163,12 +149,10 @@ export function useL2PiSettings(
       void load(controller.current.signal, epoch.current, snapshot?.cwd !== cwd)
   }
 
-  const navigate = async (action: () => void): Promise<void> => {
-    if (await beforeLeave()) {
-      discard()
-      setNotice(null)
-      action()
-    }
+  const cancelEdit = async (): Promise<void> => {
+    if (!(await beforeLeave())) return
+    setEditor(null)
+    setError(null)
   }
 
   const setCwd = async (next: string | null): Promise<void> => {
@@ -176,22 +160,20 @@ export function useL2PiSettings(
     controller.current?.abort()
     setError(null)
     setNotice(null)
-    setCheck(null)
+    setChecks(new Map())
     setLoadError(null)
     setLoading(true)
     setCwdState(next)
   }
 
-  const startManual = (name: string | null, config?: L2McpServerConfig): void => {
-    const draft = createL2McpDraft(name, config)
+  const startManual = (row?: L2McpSettingsRow): void => {
+    const draft = createL2McpDraft(
+      row?.name ?? null,
+      row ? { ...row.local, enabled: row.config.enabled !== false } : undefined
+    )
     setError(null)
     setNotice(null)
-    setCheck(null)
     setEditor({ kind: 'manual', draft, initial: JSON.stringify(draft) })
-  }
-
-  const startInherited = (name: string, config: L2McpServerConfig): void => {
-    startManual(name, { enabled: config.enabled !== false })
   }
 
   const updateDraft = (patch: Partial<L2McpDraft>): void => {
@@ -200,32 +182,35 @@ export function useL2PiSettings(
     )
     setError(null)
     setNotice(null)
-    setCheck(null)
+  }
+
+  const setOverwrite = (overwrite: boolean): void => {
+    if (editor?.kind === 'json') setEditor({ ...editor, overwrite })
   }
 
   const updateJson = (text: string): void => {
-    setEditor({ kind: 'json', text, preview: null, overwrite: false })
+    if (!mcp) return
+    setNotice(null)
     setError(null)
-  }
-
-  const previewJson = (): void => {
-    if (editor?.kind !== 'json' || !mcp) return
-    try {
-      const preview = parseL2McpImport(editor.text)
-      validateL2McpImport(preview, cwd, mcp.inherited)
-      setEditor({ ...editor, preview, overwrite: false })
-      setError(null)
-    } catch (cause) {
-      setError({ field: 'json', message: errorMessage(cause) })
+    let preview = null
+    if (text.trim()) {
+      try {
+        const servers = parseL2McpImport(text)
+        validateL2McpImport(servers, cwd, mcp.inherited)
+        preview = servers
+      } catch (cause) {
+        setError({ field: 'json', message: errorMessage(cause) })
+      }
     }
+    setEditor({ kind: 'json', text, preview, overwrite: false })
   }
 
   const mutation = async (
     action: (signal: AbortSignal) => Promise<unknown>,
-    onSaved: () => void
+    changedNames: string[]
   ): Promise<boolean> => {
     const signal = controller.current?.signal
-    if (!signal || !ready || pending || check?.loading) return false
+    if (!signal || !ready || pending) return false
     const currentEpoch = epoch.current
     setPending(true)
     setError(null)
@@ -233,8 +218,12 @@ export function useL2PiSettings(
     try {
       await action(signal)
       if (signal.aborted || epoch.current !== currentEpoch) return false
-      onSaved()
-      setCheck(null)
+      setEditor(null)
+      setChecks((current) => {
+        const next = new Map(current)
+        for (const name of changedNames) next.delete(name)
+        return next
+      })
       setNotice('已保存。新会话使用新配置；已有会话需重载 Pi 配置。')
       // 保留展示快照；重新读取完成前由 ready 阻止旧配置参与下一次写入。
       return await load(signal, currentEpoch)
@@ -250,8 +239,14 @@ export function useL2PiSettings(
     }
   }
 
+  const setEnabled = async (row: L2McpSettingsRow, enabled: boolean): Promise<void> => {
+    // 继承项只写项目简写，不能把生效配置里的全局连接参数复制到项目。
+    const servers = { [row.name]: { ...row.local, enabled } }
+    await mutation((signal) => biz.replaceMcp({ cwd, servers }, signal), [row.name])
+  }
+
   const saveEditor = async (testConnection = false): Promise<void> => {
-    if (!editor || !mcp || !ready || pending || check?.loading) return
+    if (!editor || !mcp || !ready || pending) return
     if (
       testConnection &&
       (editor.kind !== 'manual' || !editor.draft.enabled || mcp.projectTrusted === false)
@@ -278,20 +273,10 @@ export function useL2PiSettings(
       }
       const saved = await mutation(
         (signal) => biz.replaceMcp({ cwd, servers }, signal),
-        () => {
-          if (editor.kind === 'json') {
-            setEditor(null)
-          } else {
-            const name = editor.draft.name.trim()
-            const draft = createL2McpDraft(name, servers[name])
-            setEditor({ kind: 'manual', draft, initial: JSON.stringify(draft) })
-          }
-        }
+        Object.keys(servers)
       )
       if (saved && testConnection && editor.kind === 'manual') {
-        const passed = await runCheck(editor.draft.name.trim())
-        if (!controller.current?.signal.aborted)
-          setNotice(passed ? '已保存，连接测试通过。' : '已保存，连接测试失败。')
+        await runCheck(editor.draft.name.trim())
       }
     } catch (cause) {
       setError({
@@ -314,27 +299,26 @@ export function useL2PiSettings(
       }))
     )
       return
-    await mutation(
-      (signal) => biz.deleteMcp(cwd, name, signal),
-      () => setEditor(null)
-    )
+    await mutation((signal) => biz.deleteMcp(cwd, name, signal), [name])
   }
 
-  const runCheck = async (name: string): Promise<boolean> => {
+  const runCheck = async (name: string): Promise<void> => {
     const signal = controller.current?.signal
-    if (!signal || !mcp || mcp.projectTrusted === false || check?.loading) return false
-    const current = ++checkEpoch.current
-    setCheck({ name, loading: true, output: null, error: null })
+    if (!signal || signal.aborted || !ready || !mcp || mcp.projectTrusted === false) return
+    const checking = { loading: true }
+    setChecks((current) => new Map(current).set(name, checking))
+    let result: L2McpCheck
     try {
-      const result = await biz.checkMcp(cwd, name, signal)
-      if (!signal.aborted && checkEpoch.current === current)
-        setCheck({ name, loading: false, output: result.output.slice(0, 32768), error: null })
-      return true
+      const { output } = await biz.checkMcp(cwd, name, signal)
+      result = { loading: false, output: output.slice(0, 32768) }
     } catch (cause) {
-      if (!signal.aborted && checkEpoch.current === current)
-        setCheck({ name, loading: false, output: null, error: errorMessage(cause) })
-      return false
+      result = { loading: false, error: errorMessage(cause) }
     }
+    if (signal.aborted) return
+    // 修改或移除服务后，旧连接的结果不再适用于该行。
+    setChecks((current) =>
+      current.get(name) === checking ? new Map(current).set(name, result) : current
+    )
   }
 
   const rows = mcp
@@ -350,17 +334,13 @@ export function useL2PiSettings(
             displayCwd === null
               ? '全局'
               : local
-                ? shorthand
-                  ? '项目配置 · 继承全局连接'
-                  : '项目配置'
+                ? inherited
+                  ? '项目覆盖'
+                  : '仅此项目'
                 : '继承全局'
         }
       })
     : []
-
-  const dismissCheck = (): void => {
-    setCheck(null)
-  }
 
   return {
     cwd,
@@ -368,27 +348,26 @@ export function useL2PiSettings(
     ready,
     mcp,
     editor,
-    setEditor,
+    setOverwrite,
     loading,
     pending,
     loadError,
     error,
     notice,
-    check,
+    checks,
     rows,
     dirty,
     dialog,
     retry,
-    navigate,
+    cancelEdit,
     setCwd,
     startManual,
-    startInherited,
+    setEnabled,
+    runCheck,
     updateDraft,
     updateJson,
-    previewJson,
     saveEditor,
     remove,
-    dismissCheck,
     beforeLeave
   }
 }

@@ -66,11 +66,14 @@ export function L2LoginActivity({
       {(['history', 'sourceSettings'] as const).map((key) => {
         const Icon = key === 'history' ? HistoryIcon : NetworkIcon
         return (
-          <div key={key}>
+          <div
+            key={key}
+            className="before:mx-4 before:block before:h-px before:bg-border @min-[38rem]:before:mx-5"
+          >
             <Button
               type="button"
               variant="ghost"
-              className="grid min-h-15 w-full grid-cols-[auto_1fr_auto] justify-start gap-x-2 gap-y-1 rounded-none border-0 px-0 py-3.5 text-left whitespace-normal @min-[32rem]:grid-cols-[auto_auto_1fr_auto] @min-[32rem]:gap-x-3"
+              className="grid min-h-15 w-full grid-cols-[auto_1fr_auto] justify-start gap-x-2 gap-y-1 rounded-none border-0 px-4 py-3.5 text-left whitespace-normal hover:bg-foreground/5 focus-visible:-outline-offset-2 @min-[32rem]:grid-cols-[auto_auto_1fr_auto] @min-[32rem]:gap-x-3 @min-[38rem]:px-5"
               aria-label={t(key)}
               aria-describedby={`login-${key}-summary`}
               aria-haspopup="dialog"
@@ -99,7 +102,7 @@ export function L2LoginActivity({
                   t('noHistory')
                 )}
               </span>
-              <ChevronRightIcon className="col-start-3 row-span-2 row-start-1 text-muted-foreground @min-[32rem]:col-start-4 @min-[32rem]:row-span-1" />
+              <ChevronRightIcon className="col-start-3 row-span-2 row-start-1 text-muted-foreground transition-colors duration-150 ease-out group-hover/button:text-foreground @min-[32rem]:col-start-4 @min-[32rem]:row-span-1" />
             </Button>
           </div>
         )
@@ -114,7 +117,6 @@ export function L2LoginActivity({
           <L4AppDialogContent
             className={panel === 'history' ? 'z-[120] max-w-2xl' : 'z-[120] max-w-md'}
             backdropClassName="z-[115]"
-            finalFocus
             showCloseButton={!savingSource}
           >
             <L4AppDialogHeader className="px-4 pt-4 pr-12">

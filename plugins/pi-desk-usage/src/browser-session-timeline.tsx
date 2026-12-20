@@ -1,477 +1,210 @@
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { useState } from 'react'
+import {
+  PluginButton,
+  PluginCheckbox,
+  PluginPopover,
+  PluginScroll
+} from '@jetcrab/pi-desk-sdk/react/base'
+import { timeText, type Period } from './browser-metrics.js'
 import { formatTokens } from './l4-usage-format.js'
-import type {
-  UsageSessionTimelineSnapshot,
-  UsageTimelineBucket,
-  UsageTimelinePoint,
-  UsageTimelineSourceSnapshot,
-  UsageTotals
-} from './protocol.js'
+import type { UsageSessionTimelineSnapshot, UsageTimelineSourceSnapshot } from './protocol.js'
 
-const WIDTH = 960
-const LEFT = 56
-const RIGHT = 14
-const TOP = 20
-const BOTTOM = 24
-const TREND_HEIGHT = 238
-const CONTEXT_HEIGHT = 92
-const ACTIVITY_ROW_HEIGHT = 26
-const CHILD_COLORS = [
-  'light-dark(#316baa, #83aed8)',
-  'light-dark(#946619, #d7b474)',
-  'light-dark(#27795c, #81b6a0)',
-  'light-dark(#a54c43, #d5918a)',
-  'light-dark(#7557a9, #b4a0d8)',
-  'light-dark(#a34e80, #d397b8)',
-  'light-dark(#277a85, #82b9c1)'
+const colors = [
+  'var(--usage-ink)',
+  'light-dark(#316baa,#83aed8)',
+  'light-dark(#946619,#d7b474)',
+  'light-dark(#a54c43,#d5918a)',
+  'light-dark(#7557a9,#b4a0d8)'
 ]
-
-export type TimelineMetric = 'tokens' | 'calls' | 'cost' | 'cache'
-
-export function usageTimelineSourceColor(
-  source: UsageTimelineSourceSnapshot,
-  index: number
-): string {
-  return source.kind === 'main'
-    ? 'var(--pi-desk-plugin-primary,var(--primary))'
-    : CHILD_COLORS[Math.max(0, index - 1) % CHILD_COLORS.length]!
+function color(index: number): string {
+  return colors[index % colors.length]!
 }
 
-function promptTokens(totals: UsageTotals): number {
-  return totals.input + totals.cacheRead + totals.cacheWrite
-}
-
-function totalTokens(totals: UsageTotals): number {
-  return promptTokens(totals) + totals.output
-}
-
-function cacheRate(totals: UsageTotals): number | null {
-  const prompt = promptTokens(totals)
-  return prompt > 0 ? totals.cacheRead / prompt : null
-}
-
-function formatMetric(value: number, metric: TimelineMetric): string {
-  if (metric === 'calls') return value.toFixed(value < 10 ? 1 : 0)
-  if (metric === 'cost') return `$${value.toFixed(value < 1 ? 3 : 2)}`
-  if (metric === 'cache') return `${(value * 100).toFixed(0)}%`
-  return formatTokens(value)
-}
-
-function bucketMinutes(bucket: UsageTimelineBucket): number {
-  return Math.max(1 / 60, (bucket.endAt - bucket.startAt) / 60_000)
-}
-
-function sourceValue(
-  bucket: UsageTimelineBucket,
-  key: string,
-  metric: TimelineMetric
-): number | null {
-  const source = bucket.sources.find((item) => item.sourceKey === key)
-  if (!source) return null
-  const minutes = bucketMinutes(bucket)
-  if (metric === 'tokens') return totalTokens(source.totals) / minutes
-  if (metric === 'calls') return source.calls / minutes
-  if (metric === 'cost') return source.totals.cost / minutes
-  return cacheRate(source.totals)
-}
-
-function totalValue(bucket: UsageTimelineBucket, metric: TimelineMetric): number | null {
-  const minutes = bucketMinutes(bucket)
-  if (metric === 'tokens') return totalTokens(bucket.totals) / minutes
-  if (metric === 'calls') return bucket.calls / minutes
-  if (metric === 'cost') return bucket.totals.cost / minutes
-  return cacheRate(bucket.totals)
-}
-
-function linePath(
-  values: Array<number | null>,
-  xAt: (index: number) => number,
-  yAt: (value: number) => number
-): string {
-  let path = ''
-  let open = false
-  values.forEach((value, index) => {
-    if (value === null) {
-      open = false
-      return
-    }
-    path += `${open ? 'L' : 'M'} ${xAt(index)} ${yAt(value)} `
-    open = true
-  })
-  return path
-}
-
-function areaPath(
-  values: Array<number | null>,
-  xAt: (index: number) => number,
-  yAt: (value: number) => number,
-  bottom: number
-): string {
-  const defined = values
-    .map((value, index) => ({ value, index }))
-    .filter((item): item is { value: number; index: number } => item.value !== null)
-  if (defined.length === 0) return ''
-  const line = linePath(values, xAt, yAt)
-  return `${line}L ${xAt(defined.at(-1)!.index)} ${bottom} L ${xAt(defined[0]!.index)} ${bottom} Z`
-}
-
-function formatTime(value: number, timeZone: string): string {
-  return new Intl.DateTimeFormat('zh-CN', {
-    timeZone,
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false
-  }).format(value)
-}
-
-function formatRange(bucket: UsageTimelineBucket, timeZone: string): string {
-  return `${formatTime(bucket.startAt, timeZone)}–${formatTime(bucket.endAt, timeZone)}`
-}
-
-function useChartWidth() {
-  const ref = useRef<HTMLDivElement>(null)
-  const [width, setWidth] = useState(WIDTH)
-  useEffect(() => {
-    const element = ref.current
-    if (!element) return
-    const update = (): void => setWidth(Math.max(180, Math.round(element.clientWidth)))
-    update()
-    const observer = new ResizeObserver(update)
-    observer.observe(element)
-    return () => observer.disconnect()
-  }, [])
-  return [ref, width] as const
-}
-
-function ChartFrame({
-  children,
-  className
+export function SourceFilter({
+  sources,
+  keys,
+  onChange
 }: {
-  children: React.ReactNode
-  className: string
+  sources: UsageTimelineSourceSnapshot[]
+  keys: string[]
+  onChange: (keys: string[]) => void
 }): React.JSX.Element {
-  return <div className={className}>{children}</div>
-}
-
-export function UsageTrendChart({
-  snapshot,
-  timeZone,
-  metric,
-  visibleSourceKeys,
-  selectedIndex,
-  onSelect
-}: {
-  snapshot: UsageSessionTimelineSnapshot
-  metric: TimelineMetric
-  timeZone: string
-  visibleSourceKeys: readonly string[]
-  selectedIndex: number | null
-  onSelect(index: number): void
-}): React.JSX.Element {
-  const [containerRef, width] = useChartWidth()
-  const plotWidth = width - LEFT - RIGHT
-  const plotHeight = TREND_HEIGHT - TOP - BOTTOM
-  const buckets = snapshot.buckets
-  const xAt = (index: number): number =>
-    buckets.length <= 1 ? LEFT + plotWidth / 2 : LEFT + (index / (buckets.length - 1)) * plotWidth
-  const visibleSources = snapshot.sources.filter((source) => visibleSourceKeys.includes(source.key))
-  const series = visibleSources.map((source) => ({
-    source,
-    values: buckets.map((bucket) => sourceValue(bucket, source.key, metric))
-  }))
-  const totalValues = buckets.map((bucket) => totalValue(bucket, metric))
-  const maximum = Math.max(
-    1,
-    ...totalValues.filter((value): value is number => value !== null),
-    ...series.flatMap((item) => item.values.filter((value): value is number => value !== null))
-  )
-  const yAt = (value: number): number => TOP + plotHeight - (value / maximum) * plotHeight
-  const selectAtPointer = (event: ReactPointerEvent<SVGSVGElement>): void => {
-    const rect = event.currentTarget.getBoundingClientRect()
-    const x = event.clientX - rect.left
-    const ratio = Math.min(
-      1,
-      Math.max(
-        0,
-        (x - (LEFT / width) * rect.width) /
-          Math.max(1, rect.width - ((LEFT + RIGHT) / width) * rect.width)
-      )
-    )
-    onSelect(Math.round(ratio * Math.max(0, buckets.length - 1)))
+  const [open, setOpen] = useState(false)
+  const active = sources.filter((s) => !keys.length || keys.includes(s.key))
+  const toggle = (key: string): void => {
+    const next = sources
+      .filter((s) => (s.key === key ? !active.includes(s) : active.includes(s)))
+      .map((s) => s.key)
+    onChange(next.length === sources.length ? [] : next)
   }
-  const selected = selectedIndex === null ? null : (buckets[selectedIndex] ?? null)
-  const unit =
-    metric === 'cache'
-      ? '命中率'
-      : `${metric === 'tokens' ? 'Token' : metric === 'calls' ? '调用' : '费用'}/分`
-
+  const label =
+    keys.length === 0
+      ? '全部代理'
+      : active.length === 1
+        ? active[0]!.title
+        : `已选 ${active.length} 个代理`
   return (
-    <ChartFrame className="usage-profiler-chart">
-      <div className="usage-profiler-chart-head">
-        <strong>{unit}</strong>
-      </div>
-      <div className="usage-profiler-chart-canvas" ref={containerRef}>
+    <PluginPopover
+      className="usage-source-menu"
+      open={open}
+      onOpenChange={setOpen}
+      align="end"
+      trigger={
+        <PluginButton variant="secondary" size="sm" aria-label={`代理筛选：${label}`}>
+          <span className="usage-source-label">{label}</span> ▾
+        </PluginButton>
+      }
+    >
+      <PluginScroll className="usage-source-popover" aria-label="代理筛选">
+        <PluginButton variant="ghost" size="sm" onClick={() => onChange([])}>
+          全部代理
+        </PluginButton>
+        {sources.map((s, i) => (
+          <label key={s.key}>
+            <PluginCheckbox checked={active.includes(s)} onChange={() => toggle(s.key)} />
+            <i style={{ background: color(i) }} />
+            {s.title}
+          </label>
+        ))}
+      </PluginScroll>
+    </PluginPopover>
+  )
+}
+
+export function UsageTracks({
+  timeline,
+  keys,
+  selected,
+  zone
+}: {
+  timeline: UsageSessionTimelineSnapshot
+  keys: string[]
+  selected?: Period
+  zone: string
+}): React.JSX.Element {
+  const { startAt, endAt } = timeline
+  const sources = timeline.sources.filter((s) => !keys.length || keys.includes(s.key))
+  const markers = timeline.markers.filter((m) => !keys.length || keys.includes(m.sourceKey))
+  const x = (t: number): number => (100 * (t - startAt)) / (endAt - startAt)
+  const paths = sources.flatMap((source) =>
+    source.segments.map((segment) => {
+      const index = segment.findIndex((point) => point.at >= startAt)
+      const visible = index < 0 ? [] : segment.slice(index).filter((point) => point.at < endAt)
+      // 放大后保留区间起点前最近一次输入，避免误画为从零增长。
+      if (index > 0) visible.unshift({ ...segment[index - 1]!, at: startAt })
+      return { source, visible }
+    })
+  )
+  const max = paths.reduce(
+    (value, p) => p.visible.reduce((v, point) => Math.max(v, point.prompt), value),
+    0
+  )
+  const y = (v: number): number => 54 - (v / Math.max(1, max)) * 48
+  return (
+    <div className="usage-tracks">
+      <div className="usage-track">
+        <small>
+          上下文
+          <br />
+          {formatTokens(max)}
+        </small>
         <svg
-          viewBox={`0 0 ${width} ${TREND_HEIGHT}`}
           role="img"
-          aria-label={`${unit}趋势`}
-          onPointerDown={selectAtPointer}
-          onPointerMove={(event) => {
-            if (event.buttons === 1) selectAtPointer(event)
-          }}
+          aria-label="上下文大小趋势"
+          viewBox="0 0 1000 60"
+          preserveAspectRatio="none"
         >
-          {[0, 0.5, 1].map((ratio) => {
-            const y = TOP + plotHeight * ratio
-            return (
-              <line
-                className="usage-profiler-grid"
-                x1={LEFT}
-                x2={width - RIGHT}
-                y1={y}
-                y2={y}
-                key={ratio}
-              />
-            )
-          })}
-          <text className="usage-profiler-axis" x={LEFT - 7} y={TOP + 4} textAnchor="end">
-            {formatMetric(maximum, metric)}
-          </text>
-          <text
-            className="usage-profiler-axis"
-            x={LEFT - 7}
-            y={TOP + plotHeight + 4}
-            textAnchor="end"
-          >
-            0
-          </text>
-          {metric !== 'cache' ? (
-            <path
-              className="usage-profiler-total-area"
-              d={areaPath(totalValues, xAt, yAt, TOP + plotHeight)}
+          {selected ? (
+            <rect
+              x={x(selected.startAt) * 10}
+              width={x(selected.endAt) * 10 - x(selected.startAt) * 10}
+              height="60"
+              fill="currentColor"
+              opacity=".08"
             />
           ) : null}
-          {series.map(({ source, values }) => {
-            const index = snapshot.sources.indexOf(source)
-            const color = usageTimelineSourceColor(source, index)
+          {paths.map(({ source, visible }, i) => {
+            if (!visible.length) return null
+            const [first, ...rest] = visible
+            let path = `M${x(first!.at) * 10} ${y(first!.prompt)}`
+            for (const point of rest) path += ` H${x(point.at) * 10} V${y(point.prompt)}`
+            if (!rest.length) path += ' h5'
             return (
-              <g key={source.key}>
-                {metric !== 'cache' ? (
-                  <path
-                    className="usage-profiler-source-area"
-                    d={areaPath(values, xAt, yAt, TOP + plotHeight)}
-                    style={{ fill: color }}
-                  />
-                ) : null}
-                <path
-                  className="usage-profiler-source-line"
-                  d={linePath(values, xAt, yAt)}
-                  style={{ stroke: color }}
-                />
-              </g>
-            )
-          })}
-          {selectedIndex !== null ? (
-            <line
-              className="usage-profiler-cursor"
-              x1={xAt(selectedIndex)}
-              x2={xAt(selectedIndex)}
-              y1={TOP}
-              y2={TOP + plotHeight}
-            />
-          ) : null}
-          <text className="usage-profiler-axis" x={LEFT} y={TREND_HEIGHT - 7}>
-            {formatTime(snapshot.startAt, timeZone)}
-          </text>
-          <text
-            className="usage-profiler-axis"
-            x={width - RIGHT}
-            y={TREND_HEIGHT - 7}
-            textAnchor="end"
-          >
-            {formatTime(snapshot.endAt, timeZone)}
-          </text>
-        </svg>
-      </div>
-      {selected ? (
-        <span className="usage-profiler-selected-range">
-          已选 {formatRange(selected, timeZone)}
-        </span>
-      ) : null}
-    </ChartFrame>
-  )
-}
-
-function stepPath(
-  points: readonly UsageTimelinePoint[],
-  xAt: (value: number) => number,
-  yAt: (value: number) => number
-): string {
-  if (points.length === 0) return ''
-  let path = `M ${xAt(points[0]!.at)} ${yAt(points[0]!.prompt)}`
-  for (const point of points.slice(1)) path += ` H ${xAt(point.at)} V ${yAt(point.prompt)}`
-  return path
-}
-
-export function ContextTimelineChart({
-  snapshot,
-  visibleSourceKeys
-}: {
-  snapshot: UsageSessionTimelineSnapshot
-  visibleSourceKeys: readonly string[]
-}): React.JSX.Element {
-  const [containerRef, width] = useChartWidth()
-  const plotWidth = width - LEFT - RIGHT
-  const plotHeight = CONTEXT_HEIGHT - TOP - BOTTOM
-  const sources = snapshot.sources.filter((source) => visibleSourceKeys.includes(source.key))
-  const maximum = Math.max(
-    1,
-    ...sources.flatMap((source) =>
-      source.segments.flatMap((segment) => segment.map((point) => point.prompt))
-    )
-  )
-  const xAt = (at: number): number =>
-    LEFT + ((at - snapshot.startAt) / Math.max(1, snapshot.endAt - snapshot.startAt)) * plotWidth
-  const yAt = (value: number): number => TOP + plotHeight - (value / maximum) * plotHeight
-  const visibleMarkers = snapshot.markers.filter((marker) =>
-    visibleSourceKeys.includes(marker.sourceKey)
-  )
-  return (
-    <ChartFrame className="usage-profiler-context">
-      <div className="usage-profiler-chart-head">
-        <strong>上下文大小</strong>
-      </div>
-      <div ref={containerRef}>
-        <svg viewBox={`0 0 ${width} ${CONTEXT_HEIGHT}`} role="img" aria-label="上下文大小趋势">
-          {[0, 0.5, 1].map((ratio) => {
-            const y = TOP + plotHeight * ratio
-            return (
-              <line
-                className="usage-profiler-grid"
-                x1={LEFT}
-                x2={width - RIGHT}
-                y1={y}
-                y2={y}
-                key={ratio}
-              />
-            )
-          })}
-          <text className="usage-profiler-axis" x={LEFT - 7} y={TOP + 4} textAnchor="end">
-            {formatTokens(maximum)}
-          </text>
-          {visibleMarkers.map((marker) => (
-            <line
-              className="usage-profiler-marker"
-              data-kind={marker.kind}
-              x1={xAt(marker.timestamp)}
-              x2={xAt(marker.timestamp)}
-              y1={TOP}
-              y2={TOP + plotHeight}
-              key={marker.sourceKey + marker.timestamp}
-            />
-          ))}
-          {sources.map((source) =>
-            source.segments.map((segment, index) => (
               <path
-                className="usage-profiler-context-line"
-                data-main={source.kind === 'main'}
-                d={stepPath(segment, xAt, yAt)}
-                key={`${source.key}:${index}`}
-                style={{
-                  stroke: usageTimelineSourceColor(source, snapshot.sources.indexOf(source))
-                }}
-              />
-            ))
-          )}
+                key={i}
+                d={path}
+                fill="none"
+                stroke={color(timeline.sources.indexOf(source))}
+                strokeWidth="1.7"
+                vectorEffect="non-scaling-stroke"
+              >
+                <title>{source.title}</title>
+              </path>
+            )
+          })}
+          {markers.map((m, i) => (
+            <line
+              key={i}
+              data-usage-marker={m.kind}
+              x1={x(m.timestamp) * 10}
+              x2={x(m.timestamp) * 10}
+              y1="0"
+              y2="60"
+              stroke="var(--status-warning,currentColor)"
+              strokeDasharray="3 3"
+              vectorEffect="non-scaling-stroke"
+            >
+              <title>
+                {timeText(m.timestamp, zone)}{' '}
+                {m.kind === 'compaction' ? '上下文压缩' : '上下文忽略'}
+              </title>
+            </line>
+          ))}
         </svg>
       </div>
-    </ChartFrame>
-  )
-}
-
-export function ActivityTimeline({
-  snapshot,
-  visibleSourceKeys
-}: {
-  snapshot: UsageSessionTimelineSnapshot
-  visibleSourceKeys: readonly string[]
-}): React.JSX.Element {
-  const [containerRef, width] = useChartWidth()
-  const sources = snapshot.sources.filter((source) => visibleSourceKeys.includes(source.key))
-  const height = Math.max(42, sources.length * ACTIVITY_ROW_HEIGHT + 16)
-  const plotWidth = width - LEFT - RIGHT
-  const xAt = (at: number): number =>
-    LEFT + ((at - snapshot.startAt) / Math.max(1, snapshot.endAt - snapshot.startAt)) * plotWidth
-  return (
-    <ChartFrame className="usage-profiler-activity">
-      <div className="usage-profiler-chart-head">
-        <strong>活动</strong>
-      </div>
-      <div ref={containerRef}>
-        <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label="工具和子代理活动轨道">
-          {sources.map((source, index) => {
-            const top = 8 + index * ACTIVITY_ROW_HEIGHT
-            const color = usageTimelineSourceColor(source, snapshot.sources.indexOf(source))
-            const activities = snapshot.activities.filter(
-              (activity) => activity.sourceKey === source.key
-            )
-            return (
-              <g key={source.key}>
-                <title>{source.title}</title>
-                <text
-                  className="usage-profiler-lane-label"
-                  x={LEFT - 7}
-                  y={top + 12}
-                  textAnchor="end"
-                >
-                  {source.kind === 'main' ? '主代理' : `代理 ${snapshot.sources.indexOf(source)}`}
-                </text>
-                <line
-                  className="usage-profiler-lane"
-                  x1={LEFT}
-                  x2={width - RIGHT}
-                  y1={top + 10}
-                  y2={top + 10}
-                />
-                {source.runs.map((run, runIndex) => {
-                  const start = xAt(run.startAt)
-                  const end = xAt(run.endAt ?? snapshot.endAt)
-                  return (
-                    <rect
-                      className="usage-profiler-run"
-                      x={start}
-                      y={top + 4}
-                      width={Math.max(2, end - start)}
-                      height="12"
-                      key={runIndex}
-                      style={{ fill: color }}
+      <div role="img" aria-label="工具和子代理活动轨道">
+        {sources.map((source) => {
+          const index = timeline.sources.indexOf(source)
+          const runs = source.runs.map((run) => ({ ...run, label: source.title }))
+          const tools = timeline.activities
+            .filter((a) => a.sourceKey === source.key && a.kind === 'tool')
+            .map((a) => ({
+              startAt: a.timestamp,
+              endAt: a.endAt,
+              label: `${a.label} · ${a.detail ?? source.title}`
+            }))
+          return (
+            <div className="usage-track" key={source.key}>
+              <small title={source.title}>{index === 0 ? '主代理' : `代理 ${index}`}</small>
+              <div className="usage-lane" style={{ color: color(index) }}>
+                {[...runs, ...tools].map((activity, i) => {
+                  const start = Math.max(startAt, activity.startAt),
+                    end = Math.min(endAt, activity.endAt ?? endAt)
+                  return end < start ? null : (
+                    <i
+                      key={i}
+                      data-tool={i >= runs.length}
+                      title={`${timeText(start, zone)} ${activity.label}`}
+                      style={{ left: `${x(start)}%`, width: `${x(end) - x(start)}%` }}
                     />
                   )
                 })}
-                {activities
-                  .filter((activity) => activity.kind === 'tool')
-                  .map((activity) => {
-                    const start = xAt(activity.timestamp)
-                    const end = xAt(activity.endAt ?? snapshot.endAt)
-                    return (
-                      <rect
-                        className="usage-profiler-tool"
-                        data-running={activity.status === 'running'}
-                        x={start}
-                        y={top + 6}
-                        width={Math.max(3, end - start)}
-                        height="8"
-                        key={activity.id}
-                        style={{ fill: color }}
-                      >
-                        <title>{`${activity.label} · ${activity.detail ?? '无说明'}`}</title>
-                      </rect>
-                    )
-                  })}
-              </g>
-            )
-          })}
-        </svg>
+              </div>
+            </div>
+          )
+        })}
       </div>
-    </ChartFrame>
+      {markers.length || timeline.sampled ? (
+        <div className="usage-inline usage-marker-notes">
+          {markers.slice(0, 4).map((m, i) => (
+            <small key={i}>
+              {timeText(m.timestamp, zone)} {m.kind === 'compaction' ? '压缩' : '忽略'}
+            </small>
+          ))}
+          {markers.length > 4 ? <small>共 {markers.length} 次上下文调整</small> : null}
+          {timeline.sampled ? <small>上下文已采样</small> : null}
+        </div>
+      ) : null}
+    </div>
   )
 }

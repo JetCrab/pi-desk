@@ -30,6 +30,8 @@ const projectA = join(testRoot, 'projects', '订单服务')
 const projectB = join(testRoot, 'projects', '移动应用')
 const entryA = join(projectA, '.pi/skills/release-guide/SKILL.md')
 const referenceA = join(dirname(entryA), 'references/check.md')
+const releaseDescription =
+  '订单服务的发布说明、检查清单与辅助脚本。发布前核对测试结果和变更范围，发布后记录验证结果。'
 const entryGlobal = join(agentDir, 'skills/global-notes/SKILL.md')
 const managedRoot = join(agentDir, 'npm/node_modules/@skills-fixture/catalog')
 const entryManaged = join(managedRoot, 'skills/managed-notes/SKILL.md')
@@ -71,10 +73,21 @@ async function fixture() {
     entryA,
     skill(
       'release-guide',
-      '订单服务的发布说明、检查清单与辅助脚本',
-      '# 发布说明\n\n## 发布前检查\n\n- 检查测试结果\n- 核对变更范围\n- 阅读 references/check.md\n\n## 相关文件\n\n辅助脚本位于 scripts/。'
+      releaseDescription,
+      '# 发布说明\n\n## 发布前检查\n\n- 检查测试结果\n- 核对变更范围\n- 阅读 references/check.md\n\n## 相关文件\n\n| 文件 | 用途 |\n| --- | --- |\n| `references/check.md` | 发布检查清单 |\n| `scripts/release.mjs` | 发布辅助脚本 |'
     )
   )
+  for (const [name, description] of [
+    ['review-changes', '检查订单状态变化与接口兼容性。'],
+    ['testing', '验证创建订单、取消和退款流程。'],
+    ['ui-review', '检查订单详情页在桌面端和移动端的排版与文字可读性。'],
+    ['weekly-notes', '整理本周进展。']
+  ]) {
+    await put(
+      join(projectA, '.pi/skills', name, 'SKILL.md'),
+      skill(name, description, `# ${name}\n\n${description}`)
+    )
+  }
   await put(referenceA, '\uFEFF# 发布检查清单\r\n\r\n这里是待维护的项目参考文件。\r\n')
   await put(
     join(dirname(entryA), 'scripts/release.mjs'),
@@ -175,6 +188,28 @@ async function clickText(text) {
 async function wait(expression, label, timeout = 30000) {
   await waitFor(client, expression, label, () => serverOutput.slice(-12000), timeout)
 }
+async function waitReading(text) {
+  await wait(
+    `document.querySelector('[aria-label="Skills 管理"] [data-testid="markdown-preview"]')?.textContent.includes(${JSON.stringify(text)}) && !document.querySelector('[aria-label="正在切换文件"]')`,
+    `阅读区展示 ${text}`
+  )
+}
+async function checkSummary() {
+  assert.equal(
+    await evaluate(
+      client,
+      `(() => {
+    const item = document.querySelector('[aria-label="Skill：release-guide"]')
+    const summary = [...item.querySelectorAll('span')].find(e => e.textContent === ${JSON.stringify(releaseDescription)})
+    if (!summary || !summary.clientWidth) return false
+    const style = getComputedStyle(summary)
+    return summary.scrollWidth > summary.clientWidth && style.textOverflow === 'ellipsis' && style.whiteSpace === 'nowrap' && item.title.includes(summary.textContent)
+  })()`
+    ),
+    true,
+    '目录的长说明占一行，超出省略，可悬停读全文'
+  )
+}
 async function waitEditor(text) {
   await wait(
     `document.querySelector('[aria-label="Skill 文件编辑器"]') !== null && document.querySelector('[aria-label="正在切换文件"]') === null && document.querySelector('[aria-label="Skills 管理"]')?.textContent.includes(${JSON.stringify(text)})`,
@@ -207,13 +242,32 @@ async function edit(content, composition = false) {
     true
   )
   await key('a', 'KeyA', 2, 65)
-  if (composition)
-    await client.send('Input.imeSetComposition', {
-      text: '中文草稿',
-      selectionStart: 4,
-      selectionEnd: 4
-    })
-  await client.send('Input.insertText', { text: content })
+  if (composition) {
+    const title = '中文技能编辑'
+    const [before, after] = content.split(title)
+    await client.send('Input.insertText', { text: before })
+    await wait(
+      `document.querySelector('[data-testid="code-editor"]')?.innerText.includes('移动端中文输入已验证')`,
+      '组合前显示输入的元数据',
+      5000
+    )
+    for (const text of ['中文草稿', title]) {
+      await client.send('Input.imeSetComposition', {
+        text,
+        selectionStart: text.length,
+        selectionEnd: text.length
+      })
+    }
+    await client.send('Input.insertText', { text: title })
+    await client.send('Input.insertText', { text: after })
+    await wait(
+      `document.querySelector('[data-testid="code-editor"]')?.innerText.includes('${title}')`,
+      '编辑区展示已提交的中文标题',
+      5000
+    )
+  } else {
+    await client.send('Input.insertText', { text: content })
+  }
   await wait(
     `document.querySelector('[aria-label="保存 Skill 文件"]')?.disabled === false`,
     '编辑后出现未保存状态'
@@ -222,14 +276,14 @@ async function edit(content, composition = false) {
 async function save(shortcut = false) {
   if (shortcut) await key('s', 'KeyS', 2, 83)
   else await click('保存 Skill 文件')
-  await wait(
-    `document.querySelector('[aria-label="文件已保存"]') !== null && document.querySelector('[aria-label="保存 Skill 文件"]')?.disabled === true && !document.querySelector('[aria-label="Skills 管理"] [role="alert"]')`,
-    '文件保存成功'
-  )
-}
-async function openSkill(name) {
-  await click(`Skill：${name}`)
-  await waitEditor(name)
+  if (shortcut) {
+    await wait(
+      `document.querySelector('[aria-label="文件已保存"]') !== null && document.querySelector('[aria-label="保存 Skill 文件"]')?.disabled === true && !document.querySelector('[aria-label="Skills 管理"] [role="alert"]')`,
+      '快捷键保存成功，继续编辑'
+    )
+  } else {
+    await waitReading('中文技能编辑')
+  }
 }
 async function capture(name, condition) {
   await wait(
@@ -330,11 +384,28 @@ async function main() {
     )
     await click('设置')
     await click('设置分类：Skills')
-    await waitEditor('release-guide')
-    await wait(
-      `document.querySelector('[aria-label="Skills 项目目录"]')?.textContent.includes('2 个项目')`,
-      '同 cwd 多会话只显示一个项目'
+    await waitReading(releaseDescription)
+    await checkSummary()
+    assert.equal(
+      await evaluate(
+        client,
+        `!document.querySelector('[aria-label="Skill 文件编辑器"]') && !document.querySelector('[aria-label="Skill：global-notes"]')`
+      ),
+      true
     )
+    await capture('分栏阅读', '桌面')
+    const dark = await evaluate(client, `document.documentElement.classList.contains('dark')`)
+    await evaluate(client, `document.documentElement.classList.toggle('dark', !${dark})`)
+    await capture('分栏阅读', dark ? '亮色' : '暗色')
+    await evaluate(
+      client,
+      `document.documentElement.classList.toggle('dark', ${dark}); document.documentElement.style.fontSize='125%'`
+    )
+    await checkSummary()
+    await capture('文字放大', '桌面')
+    await evaluate(client, `document.documentElement.style.removeProperty('font-size')`)
+    await click('切换项目')
+    await wait(`document.body.innerText.includes('2 个项目')`, '同 cwd 多会话只显示一个项目')
     assert.equal(
       await evaluate(
         client,
@@ -343,6 +414,15 @@ async function main() {
       1
     )
 
+    await click('项目 Skills：移动应用')
+    await waitReading('移动应用的界面检查说明')
+    await click('切换项目')
+    await wait(
+      `document.querySelector('[aria-label="项目 Skills：订单服务"]') !== null`,
+      '支持切回项目'
+    )
+    await click('项目 Skills：订单服务')
+    await waitReading('发布前检查')
     await evaluate(client, `document.querySelector('[aria-label="搜索项目或 Skill"]').focus()`)
     await client.send('Input.insertText', { text: 'mobile-check' })
     await wait(
@@ -363,10 +443,13 @@ async function main() {
       false
     )
     const project = await api('/api/skills/list', { cwd: projectA })
-    assert.deepEqual(
-      project.body.data.skills.map((item) => item.name),
-      ['release-guide']
-    )
+    assert.deepEqual(project.body.data.skills.map((item) => item.name).sort(), [
+      'release-guide',
+      'review-changes',
+      'testing',
+      'ui-review',
+      'weekly-notes'
+    ])
     assert.equal((await api('/api/skills/list', { cwd: testRoot })).status, 409)
     assert.equal(
       (await api('/api/skill-files/get', { cwd: projectA, skillPath: entryA, path: '../secret' }))
@@ -393,12 +476,20 @@ async function main() {
     })
     assert.equal(binary.body.data.kind, 'unsupported')
 
+    await click('文件和大纲')
+    await wait(
+      `document.querySelector('[aria-label="Skill 目录：release-guide/references"]') !== null && document.body.innerText.includes('本文大纲')`,
+      '文件和正文标题一并显示'
+    )
+    await capture('文件大纲', '桌面')
     await click('Skill 目录：release-guide/references')
     await wait(
       `document.querySelector('[aria-label="Skill 文件：release-guide/references/check.md"]') !== null`,
       '参考文件目录加载'
     )
     await click('Skill 文件：release-guide/references/check.md')
+    await waitReading('发布检查清单')
+    await click('编辑')
     await waitEditor('发布检查清单')
     await edit('# 中文未保存草稿\n\n目录刷新不能覆盖这段内容。\n')
     await wait(
@@ -437,34 +528,60 @@ async function main() {
       false
     )
     await rename(`${referenceA}.removed`, referenceA)
+    await click('文件和大纲')
+    await wait(
+      `document.querySelector('[aria-label="Skill 文件：release-guide/SKILL.md"]') !== null`,
+      '编辑时可切换文件'
+    )
     await click('Skill 文件：release-guide/SKILL.md')
     await wait(`document.body.innerText.includes('保存文件修改？')`, '切换文件触发未保存确认')
     await clickText('保存并继续')
-    await waitEditor('发布前检查')
+    await waitReading('发布前检查')
     assert.equal(
       await readFile(referenceA, 'utf8'),
       '\uFEFF# 中文未保存草稿\r\n\r\n目录刷新不能覆盖这段内容。\r\n'
     )
 
     const originalEntry = await readFile(entryA, 'utf8')
+    await click('编辑')
+    await waitEditor('发布前检查')
     await edit('这是一段要放弃的修改')
-    await click('Skill：global-notes')
+    await click('预览')
+    await waitReading('这是一段要放弃的修改')
+    await click('继续编辑')
+    await waitEditor('这是一段要放弃的修改')
+    await click('Skill：testing')
     await wait(`document.body.innerText.includes('保存文件修改？')`, '切换 Skill 触发未保存确认')
+    await clickText('取消')
+    await wait(`!document.body.innerText.includes('保存文件修改？')`, '取消后保留当前 Skill')
+    await click('全局 Skills')
+    await wait(`document.body.innerText.includes('保存文件修改？')`, '切换作用域触发未保存确认')
     await clickText('放弃修改')
-    await waitEditor('全局说明')
+    await waitReading('全局说明')
     assert.equal(await readFile(entryA, 'utf8'), originalEntry)
-    await openSkill('managed-notes')
+    await click('Skill：managed-notes')
+    await waitReading('包内资源')
     await wait(
       `document.querySelector('[aria-label="Skills 管理"] [role="note"]')?.textContent.includes('包管理器')`,
       '包内资源只读说明'
     )
     assert.equal(
-      await evaluate(client, `document.querySelector('[aria-label="保存 Skill 文件"]').disabled`),
+      await evaluate(
+        client,
+        `!document.querySelector('[aria-label="保存 Skill 文件"]') && !document.querySelector('[aria-label="编辑"]')`
+      ),
       true
     )
     await capture('包内只读', '桌面')
+    await evaluate(
+      client,
+      `document.querySelector('[aria-label="Skills 管理"] [aria-label="更多操作"]').click()`
+    )
+    await wait(`document.body.innerText.includes('查看源码')`, '只读文件源码入口')
+    await clickText('查看源码')
+    await waitEditor('包内资源')
     await evaluate(client, `window.__skillsHoldFileGet = true`)
-    await click('Skill：release-guide')
+    await click('Skill：global-notes')
     await wait(`document.querySelector('[aria-label="正在切换文件"]') !== null`, '切换文件状态')
     assert.deepEqual(
       await evaluate(
@@ -505,7 +622,7 @@ async function main() {
       await evaluate(
         client,
         `(() => {
-          const button = [...document.querySelectorAll('button[aria-label="Skill：release-guide"]')]
+          const button = [...document.querySelectorAll('button[aria-label="Skill：global-notes"]')]
             .find((item) => {
               const rect = item.getBoundingClientRect()
               return rect.width > 0 && rect.height > 0
@@ -519,6 +636,10 @@ async function main() {
       '挂起期间应允许重复点击 Skill 按钮'
     )
     await evaluate(client, `window.__skillsReleaseFileGet?.(); true`)
+    await waitReading('全局说明')
+    await click('项目 Skills')
+    await waitReading('发布前检查')
+    await click('编辑')
     await waitEditor('发布前检查')
     await edit(originalEntry.replace('发布前检查', '发布前检查（已更新）'))
     await save(true)
@@ -526,25 +647,26 @@ async function main() {
     await capture('源码编辑', '桌面')
 
     await setViewport(client, 390, 844, true)
-    await wait(
-      `document.querySelector('[aria-label="打开 Skills 目录"]')?.getBoundingClientRect().width > 0`,
-      '移动端目录入口'
-    )
-    await click('打开 Skills 目录')
-    await wait(`document.body.innerText.includes('Skills 目录')`, '移动目录抽屉')
+    await clickText('取消')
+    await waitReading('发布前检查（已更新）')
+    await checkSummary()
     await capture('项目目录', '移动端')
-    await click('Skill 文件：release-guide/SKILL.md')
+    await click('Skill：testing')
+    await waitReading('验证创建订单')
+    await click('Skill：release-guide')
+    await waitReading('发布前检查（已更新）')
+    await click('编辑')
     await waitEditor('发布前检查（已更新）')
-    await edit(
-      skill(
-        'release-guide',
-        '移动端中文输入已验证',
-        '# 中文技能编辑\n\n可在手机宽度下修改并保存。'
-      ),
-      true
+    const mobileContent = skill(
+      'release-guide',
+      '移动端中文输入已验证',
+      '# 中文技能编辑\n\n可在手机宽度下修改并保存。'
     )
+    await edit(mobileContent, true)
     await save()
-    assert.ok((await readFile(entryA, 'utf8')).includes('中文技能编辑'))
+    assert.equal(await readFile(entryA, 'utf8'), mobileContent)
+    await click('编辑')
+    await waitEditor('中文技能编辑')
     await capture('源码编辑', '移动端')
     await setViewport(client, 390, 480, true)
     await wait(

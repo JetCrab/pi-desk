@@ -15,7 +15,7 @@ export const QUOTA_STYLES = `
   --quota-selected: color-mix(in srgb, var(--card), var(--foreground) 4%);
   --quota-gutter: clamp(.875rem, 2.2cqi, 1.375rem);
 }
-.quota-actions, .quota-toolbar, .quota-pagination, .quota-settings-head, .quota-editor-head {
+.quota-actions, .quota-toolbar, .quota-settings-head, .quota-editor-head {
   display: flex;
   min-width: 0;
   align-items: center;
@@ -115,7 +115,7 @@ export const QUOTA_STYLES = `
 .quota-trailing .quota-metric-reading { justify-content: end; }
 .quota-trailing [data-zero=true] { color: var(--muted-foreground); }
 .quota-progress { height: .375rem; overflow: hidden; border-radius: 999px; background: color-mix(in srgb, var(--card), var(--foreground) 15%); }
-.quota-progress > span { display: block; height: 100%; border-radius: inherit; background: var(--tone, var(--status-success)); transition: width 150ms ease-out; }
+.quota-progress > span { display: block; height: 100%; border-radius: inherit; background: var(--tone, var(--status-success)); transition: width 200ms ease-out, background-color 150ms ease-out; }
 .quota-metric[data-quota-tone="warning"] { --tone: var(--status-warning); color: var(--tone); }
 .quota-metric[data-quota-tone="error"] { --tone: var(--destructive); color: var(--tone); }
 .quota-record-detail { display: grid; gap: .75rem; padding-bottom: 1rem; font-size: .75rem; }
@@ -130,7 +130,6 @@ export const QUOTA_STYLES = `
 .quota-resource-detail > div, .quota-resource-supplement > div { display: flex; flex-wrap: wrap; min-width: 0; gap: .25rem .75rem; font-variant-numeric: tabular-nums; }
 .quota-resource-detail strong { font-weight: 500; }
 .quota-error-text { overflow-wrap: anywhere; }
-.quota-pagination { flex: none; justify-content: space-between; flex-wrap: wrap; padding-top: .5rem; border-top: 1px solid var(--border); }
 .quota-empty-actions { justify-content: center; margin-top: .75rem; }
 .quota-source-notices { padding: .5rem .75rem; border-bottom: 1px solid var(--border); }
 .quota-source-notices summary { cursor: pointer; min-height: 1.75rem; line-height: 1.75rem; }

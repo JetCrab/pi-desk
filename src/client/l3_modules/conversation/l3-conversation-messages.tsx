@@ -5,9 +5,7 @@ export { L3ConversationPresentationProvider } from './l3-conversation-plugin-mes
 import {
   BotIcon,
   BrainIcon,
-  CheckIcon,
   ChevronDownIcon,
-  CopyIcon,
   ExternalLinkIcon,
   FilePenLineIcon,
   FilePlus2Icon,
@@ -37,7 +35,6 @@ import { L3_CONVERSATION_LOCALE_MESSAGES } from '@common/l3_modules/conversation
 import type { PluginJsonObject } from '@jetcrab/pi-desk-sdk/browser'
 import type { L3ConversationMessageUsage } from '@common/l3_modules/conversation/l3-conversation-contract'
 import { readL3ConversationPiDeskCommand } from '@common/l3_modules/conversation/l3-conversation-pidesk'
-import { copyL4BrowserText } from '@client/l4_foundation/lib/l4-browser-clipboard'
 import { useL4Region } from '@client/l4_foundation/locale/l4-region-provider'
 import { cn } from '@client/l4_foundation/lib/l4-utils'
 import {
@@ -53,7 +50,6 @@ import {
 } from '@client/l4_foundation/ui/ai-elements/message'
 import { Reasoning, ReasoningTrigger } from '@client/l4_foundation/ui/ai-elements/reasoning'
 import { Shimmer } from '@client/l4_foundation/ui/ai-elements/shimmer'
-import { useL4AppToast } from '@client/l4_foundation/ui/l4-app-toast'
 import { L4ImageViewer, type L4ImageViewerSlide } from '@client/l4_foundation/ui/l4-image-viewer'
 import {
   Collapsible,
@@ -68,6 +64,7 @@ import {
 } from '@client/l4_foundation/ui/shadcn/context-menu'
 import { L3ConversationCallSummary } from './l3-conversation-call-summary'
 import { L3ConversationCodemodeCalls } from './l3-conversation-codemode-calls'
+import { MessageCopyAction } from './l3-conversation-copy-action'
 import { L3ConversationMarkdown } from './l3-conversation-markdown'
 import { L3ConversationMessageView } from './l3-conversation-plugin-message'
 import { L3ConversationPiDeskView } from './l3-conversation-pidesk-view'
@@ -101,7 +98,6 @@ export const L3ConversationFindTarget = createContext<{ identity: string } | nul
 
 const USER_MESSAGE_COLLAPSE_THRESHOLD_LINES = 6
 const THINKING_RENDER_CHARACTER_LIMIT = 5_000
-const MESSAGE_COPY_FEEDBACK_MS = 1500
 const PROCESS_ITEM_BATCH_SIZE = 64
 const TOOL_DETAIL_SCROLL_CLASS = 'max-h-[min(20rem,45dvh)] overflow-auto [scrollbar-gutter:stable]'
 const L3ConversationFileCwdContext = createContext<string | null>(null)
@@ -182,62 +178,6 @@ function MessageTime({ timestampMs }: { timestampMs: number }): React.JSX.Elemen
     >
       {formatted.compact}
     </time>
-  )
-}
-
-function MessageCopyAction({
-  text,
-  copyLabel,
-  alwaysVisible = false
-}: {
-  text: string
-  copyLabel?: string
-  alwaysVisible?: boolean
-}): React.JSX.Element | null {
-  const { t } = useTranslation('conversation')
-  const toast = useL4AppToast()
-  const [copied, setCopied] = useState(false)
-  const resetTimerRef = useRef<number | null>(null)
-
-  useEffect(() => {
-    return () => {
-      if (resetTimerRef.current !== null) window.clearTimeout(resetTimerRef.current)
-    }
-  }, [])
-
-  const handleCopy = useCallback(async (): Promise<void> => {
-    let succeeded = false
-    try {
-      succeeded = await copyL4BrowserText(text)
-    } catch {
-      succeeded = false
-    }
-    if (!succeeded) {
-      toast.error(t('messageCopyFailed'))
-      return
-    }
-
-    setCopied(true)
-    if (resetTimerRef.current !== null) window.clearTimeout(resetTimerRef.current)
-    resetTimerRef.current = window.setTimeout(() => {
-      resetTimerRef.current = null
-      setCopied(false)
-    }, MESSAGE_COPY_FEEDBACK_MS)
-  }, [text, toast, t])
-
-  if (!text.trim()) return null
-
-  const label = copied ? t('copied') : (copyLabel ?? t('copyMessage'))
-  return (
-    <MessageAction
-      tooltip={label}
-      label={label}
-      size="icon-sm"
-      className={cn(!alwaysVisible && styles.messageCopyAction, 'text-muted-foreground')}
-      onClick={() => void handleCopy()}
-    >
-      {copied ? <CheckIcon className="size-3.5" /> : <CopyIcon className="size-3.5" />}
-    </MessageAction>
   )
 }
 
