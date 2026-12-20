@@ -55,6 +55,7 @@ export function QuotaSettingsPage({
     model.save()
   }
 
+  const refreshing = model.loading && model.settings.adapters.length > 0
   return (
     <PluginSurface
       className="quota-settings"
@@ -76,10 +77,16 @@ export function QuotaSettingsPage({
             size="sm"
             variant="ghost"
             disabled={model.dirty || model.loading || model.saving}
+            aria-busy={model.loading}
+            aria-label={t('重新加载')}
             onClick={model.reload}
           >
-            {model.loading ? <PluginSpinner /> : null}
-            {t(model.loading ? '加载中…' : '重新加载')}
+            <span style={{ visibility: refreshing ? 'hidden' : undefined }}>{t('重新加载')}</span>
+            {refreshing ? (
+              <span style={{ position: 'absolute' }}>
+                <PluginSpinner />
+              </span>
+            ) : null}
           </PluginButton>
           {!displayEditing ? (
             <PluginButton
@@ -153,11 +160,7 @@ export function QuotaSettingsPage({
               viewportClassName="quota-source-navigation-viewport"
               aria-label={t('来源列表')}
             >
-              {sources.length === 0 && model.loading ? (
-                <PluginLoadingState loading loadingLabel={t('正在读取…')}>
-                  {null}
-                </PluginLoadingState>
-              ) : sources.length === 0 ? (
+              {sources.length === 0 && model.loading ? null : sources.length === 0 ? (
                 <PluginEmptyState density="compact">{t('没有匹配来源')}</PluginEmptyState>
               ) : (
                 groupChannels(sources).map((channel) => (
@@ -296,8 +299,12 @@ export function QuotaSettingsPage({
                   onChange={(source) => model.update(() => source)}
                 />
               </>
-            ) : model.loading ? (
-              <PluginLoadingState loading loadingLabel={t('正在读取额度来源…')}>
+            ) : model.loading && model.settings.adapters.length === 0 ? (
+              <PluginLoadingState
+                className="pi-desk-wait"
+                loading
+                loadingLabel={t('正在读取额度来源…')}
+              >
                 {null}
               </PluginLoadingState>
             ) : (

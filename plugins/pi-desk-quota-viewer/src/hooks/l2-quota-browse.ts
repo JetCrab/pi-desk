@@ -17,6 +17,7 @@ export function useQuotaBrowse(
   page: number
   pageCount: number
   total: number
+  counts: ReadonlyMap<string, number>
   items: QuotaRecord[]
   setAdapter(adapter: string): void
   setQuery(query: string): void
@@ -24,10 +25,15 @@ export function useQuotaBrowse(
 } {
   const [state, setState] = useState<BrowseState>({ adapter: '', query: '', page: 1 })
   const adapter = sources.some((source) => source.adapter === state.adapter) ? state.adapter : ''
-  const filtered = useMemo(
-    () => filterRecords(records, adapter, state.query),
-    [adapter, records, state.query]
-  )
+  const { matches, counts } = useMemo(() => {
+    const matches = filterRecords(records, state.query)
+    const counts = new Map<string, number>([['', matches.length]])
+    for (const { source } of matches) {
+      counts.set(source.adapter, (counts.get(source.adapter) ?? 0) + 1)
+    }
+    return { matches, counts }
+  }, [records, state.query])
+  const filtered = adapter ? matches.filter((record) => record.source.adapter === adapter) : matches
   const pageCount = Math.max(1, Math.ceil(filtered.length / QUOTA_PAGE_SIZE))
   const page = adapter !== state.adapter ? 1 : Math.min(state.page, pageCount)
   if (adapter !== state.adapter || page !== state.page) {
@@ -39,6 +45,7 @@ export function useQuotaBrowse(
     page,
     pageCount,
     total: filtered.length,
+    counts,
     items: filtered.slice((page - 1) * QUOTA_PAGE_SIZE, page * QUOTA_PAGE_SIZE),
     setAdapter: (value): void => {
       setState((current) => ({ ...current, adapter: value, page: 1 }))

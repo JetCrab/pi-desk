@@ -51,12 +51,15 @@ interface Props {
   onMoreLog: () => void
   onMoreChanges: () => void
   onOpenFile: (path: string) => void
+  refreshingPreview: boolean
   onRefresh: () => void
   onCopy: (text: string) => void
 }
 export function L2ProjectHistoryView(props: Props): React.JSX.Element {
   const { state, repositories, projectName, narrow, scroll } = props
   const { t } = useTranslation('projectHistory')
+  const refreshingGit =
+    state.branches.status === 'loading' && Boolean(state.branches.data) && !props.refreshingPreview
   const { locale, timeZone } = useL4Region()
   const time = useMemo(
     () =>
@@ -128,10 +131,10 @@ export function L2ProjectHistoryView(props: Props): React.JSX.Element {
         footer={
           <>
             {feedback(state.log.error, state.log.data ? props.onMoreLog : props.onRefresh)}
-            {state.log.status === 'loading' ? (
+            {state.log.status === 'loading' && !state.log.data ? (
               <div
                 role="status"
-                className="flex items-center gap-2 px-3 py-2 text-xs text-muted-foreground"
+                className="pi-desk-wait flex items-center gap-2 px-3 py-2 text-xs text-muted-foreground"
               >
                 <L4LoadingSpinner className="size-4" />
                 {t('loadingCommits')}
@@ -217,12 +220,6 @@ export function L2ProjectHistoryView(props: Props): React.JSX.Element {
         ) : null}
       </div>
       {feedback(state.changes.error)}
-      {state.changes.status === 'loading' ? (
-        <div className="flex items-center gap-2 p-3 text-xs text-muted-foreground">
-          <L4LoadingSpinner className="size-4" />
-          {t('loadingChanges')}
-        </div>
-      ) : null}
       <ResizablePanelGroup
         orientation="vertical"
         defaultLayout={{
@@ -327,7 +324,15 @@ export function L2ProjectHistoryView(props: Props): React.JSX.Element {
                 </p>
                 <p className="break-all font-mono">{data.comparison.target}</p>
               </div>
-            ) : (
+            ) : state.changes.status === 'loading' ? (
+              <p
+                role="status"
+                className="pi-desk-wait flex items-center gap-2 text-muted-foreground"
+              >
+                <L4LoadingSpinner aria-hidden="true" />
+                {t('loadingChanges')}
+              </p>
+            ) : state.log.status === 'loading' || state.changes.error ? null : (
               <p className="text-muted-foreground">{t('selectCommit')}</p>
             )}
             {selectedPath ? (
@@ -452,9 +457,11 @@ export function L2ProjectHistoryView(props: Props): React.JSX.Element {
           size="icon-sm"
           variant="ghost"
           aria-label={t('refreshGit')}
+          aria-busy={refreshingGit}
+          disabled={props.refreshingPreview || refreshingGit}
           onClick={props.onRefresh}
         >
-          <RefreshCwIcon className="size-4" />
+          <RefreshCwIcon className={cn('size-4', refreshingGit && 'motion-safe:animate-spin')} />
         </Button>
       </div>
       {state.branches.error ? feedback(state.branches.error) : null}

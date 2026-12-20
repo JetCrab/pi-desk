@@ -1,27 +1,53 @@
 import { useId } from 'react'
+import { ChevronRight, RotateCcw } from 'lucide-react'
 import { PluginButton, PluginSpinner } from '@jetcrab/pi-desk-sdk/react/base'
 import {
   formatCompactCountdown,
   formatTimestamp,
   formatValue,
+  metricLabel,
   quotaPrimaryValue,
   quotaTone,
   quotaTypeLabel,
   recordDetails,
   recordIndex,
   recordLabel,
+  recordMetrics,
   recordPlan,
-  recordResetCredits,
   remainingRatio,
   resourceLabel,
   scopeText,
-  shortResourceLabel,
-  summarySlots,
+  type QuotaColumn,
   type QuotaRecord,
   type QuotaSupplementaryDetail
 } from '../l2-quota-model.js'
 import { quotaText, type QuotaRegion } from '../l2-quota-locale.js'
 import type { QuotaDisplaySettings, QuotaResource } from '../protocol.js'
+
+function QuotaAvatar({ identity }: { identity: string }): React.JSX.Element {
+  // 仅从稳定账号身份生成镜像像素图，改名、排序和刷新不改变图案。
+  let seed = 0
+  for (const char of identity) seed = (Math.imul(seed, 31) + char.charCodeAt(0)) >>> 0
+  const hue = seed % 360
+  return (
+    <span
+      className="quota-avatar"
+      aria-hidden="true"
+      style={{ color: `light-dark(oklch(.47 .09 ${hue}), oklch(.8 .09 ${hue}))` }}
+    >
+      <svg viewBox="0 0 5 5" fill="currentColor">
+        {Array.from({ length: 25 }, (_, index) => {
+          const x = index % 5
+          const y = Math.floor(index / 5)
+          const pattern = 1 + ((seed >>> (y * 4)) % 6)
+          return pattern & (1 << Math.min(x, 4 - x)) ? (
+            <rect key={index} x={x} y={y} width="1" height="1" rx=".15" />
+          ) : null
+        })}
+      </svg>
+    </span>
+  )
+}
 
 interface ResourceMetricProps {
   resource: QuotaResource
@@ -44,7 +70,7 @@ function ResourceMetric({
       : quotaPrimaryValue(resource)
   const ratio = resource.kind === 'quota' ? remainingRatio(resource) : null
   const fullLabel = resourceLabel(resource, region.locale)
-  const label = shortResourceLabel(resource, region.locale)
+  const label = metricLabel(resource, region.locale)
   const resetAt = resource.kind === 'quota' ? resource.window.resetAt : null
   const resetTime =
     resetTimeFormat === 'countdown'
@@ -66,21 +92,25 @@ function ResourceMetric({
       data-quota-resource={resource.key}
       data-quota-tone={quotaTone(ratio)}
     >
+      <span className="quota-metric-label" title={fullLabel}>
+        {label}
+      </span>
       <div className="quota-metric-reading">
-        <span className="quota-metric-label" title={fullLabel}>
-          {label}
-        </span>
-        {resetTime ? (
-          <span className="quota-metric-reset" title={resetLabel} aria-label={resetLabel}>
-            {resetTime}
-          </span>
-        ) : null}
-        <strong className="quota-metric-value">
+        <strong
+          className="quota-metric-value"
+          data-zero={primary.value.state === 'known' && primary.value.value === 0}
+        >
           {['已用', '总额'].includes(primary.label)
             ? `${quotaText(region.locale, primary.label)} `
             : ''}
           {formatValue(primary.value, resource.unit, region.locale)}
         </strong>
+        {resetTime ? (
+          <span className="quota-metric-reset" title={resetLabel} aria-label={resetLabel}>
+            <RotateCcw size={13} aria-hidden="true" />
+            {resetTime}
+          </span>
+        ) : null}
       </div>
       {ratio !== null ? (
         <div
@@ -93,6 +123,40 @@ function ResourceMetric({
         >
           <span style={{ width: `${ratio * 100}%` }} />
         </div>
+      ) : null}
+    </div>
+  )
+}
+
+function MetricDetail({
+  resource,
+  region,
+  resetTimeFormat
+}: {
+  resource: QuotaResource | null
+  region: QuotaRegion
+  resetTimeFormat: QuotaDisplaySettings['resetTimeFormat']
+}): React.JSX.Element {
+  if (resource?.kind !== 'quota') return <span />
+  const { limit } = resource.values
+  const reset = resource.window.resetAt
+  const showLimit =
+    quotaPrimaryValue(resource).label !== '总额' &&
+    limit.state !== 'unknown' &&
+    limit.state !== 'not_applicable'
+  return (
+    <div className="quota-metric-detail">
+      {showLimit ? (
+        <span>
+          {quotaText(region.locale, '上限')} {formatValue(limit, resource.unit, region.locale)}
+        </span>
+      ) : null}
+      {reset === null ? (
+        <span>{quotaText(region.locale, '重置时间未知')}</span>
+      ) : resetTimeFormat === 'countdown' ? (
+        <span>
+          {quotaText(region.locale, '重置')} {formatTimestamp(reset, region)}
+        </span>
       ) : null}
     </div>
   )
@@ -173,6 +237,7 @@ function ResourceDetail({
 
 export function QuotaRecordRow({
   record,
+  columns = [],
   now,
   expanded,
   duplicateName,
@@ -181,6 +246,7 @@ export function QuotaRecordRow({
   onToggle
 }: {
   record: QuotaRecord
+  columns?: QuotaColumn[]
   now: number
   expanded: boolean
   duplicateName: boolean
@@ -193,13 +259,14 @@ export function QuotaRecordRow({
   const t = (text: string, en?: string): string => quotaText(region.locale, text, en)
   const label = recordLabel(record)
   const plan = recordPlan(record)
-  const resetCredits = recordResetCredits(record)
-  const resetCount = resetCredits
-    ? resetCredits.available.state === 'known'
-      ? new Intl.NumberFormat(region.locale).format(resetCredits.available.value)
-      : formatValue(resetCredits.available, resetCredits.unit, region.locale)
-    : null
-  const metrics = summarySlots(record).filter((resource) => resource !== null)
+  const type = account ? t(quotaTypeLabel(account.type)) : null
+  const subtitle = [type !== t(source.adapterLabel) ? type : null, plan].filter(Boolean).join(' · ')
+  const slots = recordMetrics(record)
+  const shared = columns.length > 0
+  const metrics = shared ? columns.map(({ slot }) => slots[slot] ?? null) : slots.filter(Boolean)
+  const hasTrailing = shared ? columns.at(-1)?.trailing : metrics.at(-1)?.key === 'reset-credits'
+  const trailing = hasTrailing ? metrics.pop() : null
+  const empty = !slots.some(Boolean)
   const detail = recordDetails(record)
   const stale = source.staleAt !== null && now >= source.staleAt
   const status =
@@ -217,61 +284,60 @@ export function QuotaRecordRow({
                 ? '刷新中'
                 : null
   return (
-    <section className="quota-record" data-quota-record={record.key}>
-      <div className="quota-record-summary" data-has-details={detail.hasDetails}>
+    <section
+      className="quota-record"
+      data-quota-record={record.key}
+      data-expanded={expanded && detail.hasDetails}
+    >
+      <div
+        className="quota-grid quota-record-summary"
+        data-trailing={hasTrailing}
+        data-shared={shared}
+      >
         <div className="quota-record-identity">
-          <span
-            className="quota-record-name"
-            title={
-              duplicateName ? `${label} · ${source.name} · ${recordIndex(record) ?? ''}` : label
-            }
-          >
-            {label}
-          </span>
-          <div className="quota-record-tags">
-            {account ? <span className="quota-tag">{t(quotaTypeLabel(account.type))}</span> : null}
-            {plan ? <span className="quota-tag quota-plan">{plan}</span> : null}
-            {resetCount !== null ? (
-              <span className="quota-tag" data-quota-resource="reset-credits">
-                {t(`剩余重置${resetCount}`, `Remaining resets ${resetCount}`)}
-              </span>
-            ) : null}
-            {status ? (
-              <span className={status === '刷新中' ? 'quota-tag' : 'quota-tag quota-warning'}>
-                {t(status)}
-              </span>
-            ) : null}
-            {detail.hasDetails ? (
-              <PluginButton
-                size="sm"
-                variant="ghost"
-                className="quota-detail-toggle"
-                aria-label={t(
-                  `${expanded ? '收起' : '查看'}${label}详情`,
-                  `${expanded ? 'Collapse' : 'View'} ${label} details`
-                )}
-                aria-expanded={expanded}
-                aria-controls={detailId}
-                onClick={onToggle}
-              >
-                {t(expanded ? '收起' : '详情')}
-              </PluginButton>
-            ) : null}
+          <QuotaAvatar identity={record.key} />
+          <div>
+            <span
+              className="quota-record-name"
+              title={
+                duplicateName ? `${label} · ${source.name} · ${recordIndex(record) ?? ''}` : label
+              }
+            >
+              {label}
+            </span>
+            <div className="quota-record-tags quota-meta">
+              {subtitle ? <span>{subtitle}</span> : null}
+              {status ? (
+                <span
+                  className={
+                    status === '刷新中' || status === '已停用' ? undefined : 'quota-warning'
+                  }
+                >
+                  {t(status)}
+                </span>
+              ) : null}
+            </div>
           </div>
         </div>
-        <div className="quota-metrics">
-          {metrics.length > 0 ? (
-            metrics.map((resource) => (
-              <ResourceMetric
-                key={resource.key}
-                resource={resource}
-                now={now}
-                region={region}
-                resetTimeFormat={resetTimeFormat}
-                quotaType={account?.type}
-              />
-            ))
-          ) : resetCredits ? null : (
+        <div className="quota-metrics" data-count={metrics.length}>
+          {!empty ? (
+            metrics.map((resource, index) =>
+              resource ? (
+                <ResourceMetric
+                  key={resource.key}
+                  resource={resource}
+                  now={now}
+                  region={region}
+                  resetTimeFormat={resetTimeFormat}
+                  quotaType={account?.type}
+                />
+              ) : (
+                <span className="quota-missing" key={index}>
+                  —
+                </span>
+              )
+            )
+          ) : status === '已停用' ? null : (
             <span
               className="quota-meta quota-metrics-empty"
               style={{ display: 'inline-flex', alignItems: 'center', gap: '.5rem' }}
@@ -293,39 +359,76 @@ export function QuotaRecordRow({
             </span>
           )}
         </div>
+        {hasTrailing ? (
+          <div className="quota-trailing">
+            {trailing ? (
+              <ResourceMetric
+                resource={trailing}
+                now={now}
+                region={region}
+                resetTimeFormat={resetTimeFormat}
+                quotaType={account?.type}
+              />
+            ) : (
+              <span className="quota-missing">—</span>
+            )}
+          </div>
+        ) : null}
+        {detail.hasDetails ? (
+          <PluginButton
+            variant="ghost"
+            className="quota-detail-toggle"
+            aria-label={t(
+              `${expanded ? '收起' : '查看'}${label}详情`,
+              `${expanded ? 'Collapse' : 'View'} ${label} details`
+            )}
+            aria-expanded={expanded}
+            aria-controls={expanded ? detailId : undefined}
+            onClick={onToggle}
+          >
+            <ChevronRight aria-hidden="true" />
+          </PluginButton>
+        ) : null}
       </div>
       {expanded && detail.hasDetails ? (
         <div className="quota-record-detail" id={detailId}>
-          <dl className="quota-detail-metadata">
-            <div>
-              <dt>{t('来源', 'Source')}</dt>
-              <dd>{detail.source}</dd>
+          <div className="quota-grid" data-trailing={hasTrailing}>
+            <dl className="quota-detail-metadata">
+              <div>
+                <dt>{t('来源', 'Source')}</dt>
+                <dd>{detail.source}</dd>
+              </div>
+              {duplicateName && account ? (
+                <div>
+                  <dt>{t('账号标识', 'Account key')}</dt>
+                  <dd>{account.key}</dd>
+                </div>
+              ) : null}
+              {detail.observedAt !== null ? (
+                <div>
+                  <dt>{t('额度快照更新于')}</dt>
+                  <dd>{formatTimestamp(detail.observedAt, region)}</dd>
+                </div>
+              ) : null}
+            </dl>
+            {metrics.some((resource) => resource?.kind === 'quota') ? (
+              <div className="quota-metrics" data-count={metrics.length}>
+                {metrics.map((resource, index) => (
+                  <MetricDetail
+                    key={resource?.key ?? index}
+                    resource={resource}
+                    region={region}
+                    resetTimeFormat={resetTimeFormat}
+                  />
+                ))}
+              </div>
+            ) : null}
+          </div>
+          {detail.errors.length > 0 ? (
+            <div className="quota-detail-error">
+              {t('异常原因')}：{detail.errors.join(' · ')}
             </div>
-            {detail.type ? (
-              <div>
-                <dt>{t('额度类型')}</dt>
-                <dd>{t(detail.type)}</dd>
-              </div>
-            ) : null}
-            {duplicateName && account ? (
-              <div>
-                <dt>{t('账号标识', 'Account key')}</dt>
-                <dd>{account.key}</dd>
-              </div>
-            ) : null}
-            {detail.observedAt !== null ? (
-              <div>
-                <dt>{t('额度快照更新于')}</dt>
-                <dd>{formatTimestamp(detail.observedAt, region)}</dd>
-              </div>
-            ) : null}
-            {detail.errors.length > 0 ? (
-              <div className="quota-detail-error">
-                <dt>{t('异常原因', 'Error')}</dt>
-                <dd>{detail.errors.join(' · ')}</dd>
-              </div>
-            ) : null}
-          </dl>
+          ) : null}
           {detail.resources.map((resource) => (
             <ResourceDetail key={resource.key} resource={resource} region={region} />
           ))}

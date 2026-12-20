@@ -90,10 +90,12 @@ function WorkspaceView({
                 size="sm"
                 variant="ghost"
                 disabled={busy || biz.refreshing || !biz.connectionReady}
+                aria-label="刷新"
+                aria-busy={biz.refreshing}
+                style={{ minWidth: '3rem' }}
                 onClick={() => void biz.refresh()}
               >
-                {biz.refreshing ? <PluginSpinner /> : null}
-                {biz.refreshing ? '刷新中…' : '刷新'}
+                {snapshot && biz.refreshing ? <PluginSpinner /> : '刷新'}
               </PluginButton>
               <a
                 href="https://pidesk.dev/docs/workspace/"
@@ -127,6 +129,7 @@ function WorkspaceView({
             </PluginAlert>
           ) : null}
           <PluginLoadingState
+            className={!error ? 'pi-desk-wait' : undefined}
             loading={!snapshot && !error}
             error={!snapshot ? error : null}
             loadingLabel="正在读取工作区…"

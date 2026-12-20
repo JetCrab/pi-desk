@@ -40,11 +40,7 @@ import { Input } from '@client/l4_foundation/ui/shadcn/input'
 import { buttonVariants } from '@client/l4_foundation/ui/shadcn/button'
 import type { L2WorkbenchBiz } from './l2-workbench-biz'
 import { useL2WorkbenchSessionHistory } from './hooks/l2-workbench-session-history'
-import { L2_WORKBENCH_DEFAULT_SEARCH_IN } from './hooks/l2-workbench-session-search'
-import {
-  highlightL2WorkbenchSessionSearchText as highlightedText,
-  L2WorkbenchSessionSearchScopes
-} from './views/l2-workbench-session-search'
+import { highlightL2WorkbenchSessionSearchText as highlightedText } from './views/l2-workbench-session-search'
 import type { L3PiSessionSearchScope } from '@common/l3_modules/pi/l3-pi-session-search-contract'
 
 export type L2WorkbenchPickerMode = 'create' | 'replace' | null
@@ -226,16 +222,12 @@ export function L2WorkbenchPickerDialog({
   )
   const pickerTime = (timestamp: number): string => timeFormatter.format(timestamp)
   const [search, setSearch] = useState('')
-  const [searchIn, setSearchIn] = useState<readonly L3PiSessionSearchScope[]>(
-    L2_WORKBENCH_DEFAULT_SEARCH_IN
-  )
   const [browserPathInput, setBrowserPathInput] = useState('')
   const searchContext = JSON.stringify([open, pickerMode, pickerCwd, pickerView])
   const [previousSearchContext, setPreviousSearchContext] = useState(searchContext)
   if (previousSearchContext !== searchContext) {
     setPreviousSearchContext(searchContext)
     setSearch('')
-    setSearchIn(L2_WORKBENCH_DEFAULT_SEARCH_IN)
     setBrowserPathInput('')
   }
   const working = creatingCwd !== null || replacingSessionId !== null || updatingIgnoreCwd !== null
@@ -243,7 +235,6 @@ export function L2WorkbenchPickerDialog({
     active: open && pickerView === 'history' && !working,
     cwd: pickerCwd,
     query: search,
-    searchIn,
     listSessionHistory: onListSessionHistory,
     listSessionUserMessages: onListSessionUserMessages
   })
@@ -430,13 +421,6 @@ export function L2WorkbenchPickerDialog({
               className="pl-9"
             />
           </div>
-          {pickerView === 'history' ? (
-            <L2WorkbenchSessionSearchScopes
-              value={searchIn}
-              onChange={setSearchIn}
-              disabled={working}
-            />
-          ) : null}
         </div>
 
         <L4AppDialogBody className="max-h-none min-h-0">
@@ -459,7 +443,7 @@ export function L2WorkbenchPickerDialog({
             ) : null}
 
             {showInitialLoading ? (
-              <div className="flex min-h-36 flex-col items-center justify-center gap-3 text-center text-sm text-muted-foreground">
+              <div className="pi-desk-wait flex min-h-36 flex-col items-center justify-center gap-3 text-center text-sm text-muted-foreground">
                 <L4LoadingSpinner className="size-5" />
                 <p>{loadingText}</p>
               </div>
@@ -665,7 +649,7 @@ export function L2WorkbenchPickerDialog({
                                 <p className="mt-2 text-xs text-destructive">{expanded.error}</p>
                               ) : null}
                               {expanded.loading && expanded.messages.length === 0 ? (
-                                <div className="flex min-h-16 items-center justify-center text-muted-foreground">
+                                <div className="pi-desk-wait flex min-h-13 items-center justify-center text-muted-foreground">
                                   <L4LoadingSpinner className="size-4" />
                                 </div>
                               ) : expanded.messages.length === 0 ? (
@@ -972,8 +956,8 @@ export function L2WorkbenchPickerDialog({
               title={t('refreshList')}
               className={buttonVariants({ variant: 'outline', size: 'icon' })}
             >
-              {loading ? (
-                <L4LoadingSpinner className="size-4" />
+              {loading && !showInitialLoading ? (
+                <L4LoadingSpinner className="pi-desk-wait size-4" />
               ) : (
                 <RefreshCwIcon className="size-4" />
               )}

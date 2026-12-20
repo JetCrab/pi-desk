@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import type {
   BrowserPluginHost,
@@ -16,24 +15,33 @@ import { tiboText } from './l4-tibo-locale.js'
 import { useTiboRegion, useTiboPage, useTiboPost } from './l2-browser-hooks.js'
 import { TiboFeedView } from './views/l2-tibo-feed-view.js'
 import { TiboSettingsView } from './views/l2-tibo-settings-view.js'
-import { TiboPostView } from './views/l2-tibo-post-view.js'
+import { TiboForecast, TiboPostRow, type TiboRowProps } from './views/l2-tibo-post-view.js'
+import { TiboIcon } from './views/l2-tibo-icon.js'
 import { TIBO_STYLES } from './l2-tibo-styles.js'
+import type { HostRegion } from '@jetcrab/pi-desk-sdk/settings'
 import type { TiboSummary } from './l4-tibo-protocol.js'
 
 let mountId = 0
 
-function PostPreview({
+type ReaderContext = { host: BrowserPluginHost; signal: AbortSignal }
+
+function PostRow({ host, signal, ...row }: ReaderContext & TiboRowProps): React.JSX.Element {
+  const detail = useTiboPost(host, row.open ? row.post.id : null, signal, row.region)
+  return <TiboPostRow {...row} detail={detail} />
+}
+
+function Forecast({
   host,
   signal,
-  post
-}: {
-  host: BrowserPluginHost
-  signal: AbortSignal
+  ...props
+}: ReaderContext & {
   post: TiboSummary
+  region: HostRegion
+  source: string
+  onReveal(): void
 }): React.JSX.Element {
-  const detail = useTiboPost(host, post.id, signal)
-  const region = useTiboRegion(host)
-  return <TiboPostView {...detail} region={region} link={post.link} onRetry={detail.retry} />
+  const detail = useTiboPost(host, props.post.id, signal, props.region, false)
+  return <TiboForecast {...props} detail={detail} />
 }
 
 function Settings({
@@ -47,45 +55,10 @@ function Settings({
 }): React.JSX.Element {
   const state = useTiboPage(host, target, signal)
   const region = useTiboRegion(host)
-  const [selectedId, setSelectedId] = useState<string | null>(null)
-  const selected =
-    state.snapshot?.records.find((post) => post.id === selectedId) ?? state.snapshot?.records[0]
+  const back = tiboText(region, '返回动态', 'Back to posts')
   return (
     <PluginSurface className="tibo-page">
       <style>{TIBO_STYLES}</style>
-      <header className="tibo-page-header">
-        {state.view === 'settings' ? (
-          <div className="tibo-header-context">
-            <PluginButton
-              variant="ghost"
-              disabled={state.saving}
-              onClick={() => void state.showPosts()}
-            >
-              {tiboText(region, '← 返回动态', '← Back to posts')}
-            </PluginButton>
-            <h2 className="tibo-page-title">{tiboText(region, 'Tibo 设置', 'Tibo settings')}</h2>
-          </div>
-        ) : (
-          <h2 className="tibo-page-title tibo-root-title">
-            {tiboText(region, 'Tibo 动态', 'Tibo posts')}
-          </h2>
-        )}
-        <div className="tibo-header-actions">
-          {state.view === 'posts' ? (
-            <PluginButton variant="ghost" onClick={state.showSettings}>
-              {tiboText(region, '设置', 'Settings')}
-            </PluginButton>
-          ) : null}
-          <a
-            className="tibo-guide"
-            href="https://pidesk.dev/docs/tibo/"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            {tiboText(region, '使用说明 ↗', 'Usage guide ↗')}
-          </a>
-        </div>
-      </header>
       <PluginLoadingState
         loading={state.loading && !state.snapshot}
         error={!state.snapshot ? state.error : null}
@@ -94,20 +67,58 @@ function Settings({
         retryLabel={tiboText(region, '重新加载', 'Reload')}
       >
         {state.view === 'settings' || state.view === 'setup' ? (
-          <TiboSettingsView state={state} region={region} />
+          <div className="tibo-config">
+            <header className="tibo-bar">
+              <div className="tibo-inline">
+                {state.view === 'settings' ? (
+                  <PluginButton
+                    variant="ghost"
+                    aria-label={back}
+                    title={back}
+                    disabled={state.saving}
+                    onClick={() => void state.showPosts()}
+                  >
+                    <TiboIcon name="back" />
+                  </PluginButton>
+                ) : null}
+                <h2 className="tibo-page-title">
+                  {tiboText(region, '监听设置', 'Monitor settings')}
+                </h2>
+              </div>
+              <a
+                className="tibo-note"
+                href="https://pidesk.dev/docs/tibo/"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {tiboText(region, '使用说明 ↗', 'Usage guide ↗')}
+              </a>
+            </header>
+            <TiboSettingsView state={state} region={region} />
+          </div>
         ) : null}
-        {state.view === 'posts' && state.snapshot ? (
-          <TiboFeedView
-            snapshot={state.snapshot}
-            region={region}
-            selectedId={selected?.id ?? null}
-            error={state.error}
-            onSelectPost={setSelectedId}
-          >
-            {selected ? (
-              <PostPreview key={selected.id} host={host} signal={signal} post={selected} />
-            ) : null}
-          </TiboFeedView>
+        {state.snapshot && state.view !== 'setup' ? (
+          <div hidden={state.view !== 'posts'}>
+            <TiboFeedView
+              snapshot={state.snapshot}
+              region={region}
+              error={state.error}
+              onRetry={state.reload}
+              onSettings={state.showSettings}
+              renderForecast={(post, source, onReveal) => (
+                <Forecast
+                  key={post.id}
+                  host={host}
+                  signal={signal}
+                  post={post}
+                  region={region}
+                  source={source}
+                  onReveal={onReveal}
+                />
+              )}
+              renderRow={(row) => <PostRow host={host} signal={signal} {...row} />}
+            />
+          </div>
         ) : null}
       </PluginLoadingState>
       <PluginConfirmDialog

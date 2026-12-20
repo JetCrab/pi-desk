@@ -59,7 +59,7 @@ import {
 } from '@client/l4_foundation/ui/shadcn/input-group'
 import type { L2WorkbenchBiz } from './l2-workbench-biz'
 import type { L2WorkbenchChatRuntime } from './l2-workbench-chat'
-import { L2GitBranchButton } from './git-workspace/l2-git-branch-button'
+import { L2GitBranchMenuItem, useL2GitBranchRefresh } from './git-workspace/l2-git-branch-button'
 import type { L2GitWorkspaceRuntime } from './git-workspace/l2-git-workspace-runtime'
 import type { L2GitBranchPickerTarget } from './git-workspace/l2-git-workspace-model'
 import type {
@@ -216,6 +216,7 @@ function L2WorkbenchChatComposerComponent({
     getChatSyncSnapshot
   )
   const chatReady = syncStatus === 'ready'
+  useL2GitBranchRefresh(gitRuntime, workSession.cwd, active && chatReady)
   const nativeUi = useL2NativeUi(source, chatRuntime.nativeUi, inputRuntime, chatReady)
   const hasNativeQuestion = nativeUi.state.snapshot.requests.length > 0
   const basicChat = chatRuntimeState.extensionMode === 'basic'
@@ -354,11 +355,9 @@ function L2WorkbenchChatComposerComponent({
   const taskCenterPluginState = chatRuntimeState.plugins['task-center']
   const contextUsage = chatRuntimeState.contextUsage
   const currentModelName = currentModelOption?.name || currentModel?.modelId || t('noModelSelected')
-  const modelLabel = !chatReady
-    ? t('synchronizing')
-    : currentModel
-      ? `${currentModelName} · ${t(THINKING_LABELS[currentModel.thinkingLevel])}`
-      : t('selectModel')
+  const modelLabel = currentModel
+    ? `${currentModelName} · ${t(THINKING_LABELS[currentModel.thinkingLevel])}`
+    : t('selectModel')
   const modelTooltip = currentModel ? t('modelTooltip', { model: modelLabel }) : t('chooseModel')
   const displayedError = localError ?? inputState.error
 
@@ -781,6 +780,21 @@ function L2WorkbenchChatComposerComponent({
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="start" side="top" className="w-52">
                   <DropdownMenuGroup>
+                    <DropdownMenuItem
+                      disabled={idleSending || inputState.images.length >= 10}
+                      onClick={() => fileInputRef.current?.click()}
+                    >
+                      <PaperclipIcon className="size-4" />
+                      {t('addImage')}
+                    </DropdownMenuItem>
+                    <L2GitBranchMenuItem
+                      workSession={workSession}
+                      runtime={gitRuntime}
+                      onOpen={onOpenGitBranchPicker}
+                    />
+                  </DropdownMenuGroup>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuGroup>
                     <DropdownMenuLabel>{t('session')}</DropdownMenuLabel>
                     <DropdownMenuItem
                       aria-label={t('switchBranch')}
@@ -896,18 +910,6 @@ function L2WorkbenchChatComposerComponent({
                 </DropdownMenuContent>
               </DropdownMenu>
 
-              <PromptInputButton
-                tooltip={t('addImage')}
-                aria-label={t('addImage')}
-                disabled={inputState.images.length >= 10}
-                aria-disabled={idleSending || inputState.images.length >= 10}
-                onClick={() => {
-                  if (!idleSending) fileInputRef.current?.click()
-                }}
-              >
-                <PaperclipIcon className="size-4" />
-              </PromptInputButton>
-
               {contextUsage && currentModelOption?.contextWindow !== null ? (
                 <L2WorkbenchContextUsage
                   sessionId={workSession.sessionId}
@@ -927,14 +929,6 @@ function L2WorkbenchChatComposerComponent({
                   {t('modelContextUnknown', { defaultValue: '上下文未知' })}
                 </span>
               ) : null}
-
-              <L2GitBranchButton
-                workSession={workSession}
-                runtime={gitRuntime}
-                active={active}
-                chatReady={chatReady}
-                onOpen={onOpenGitBranchPicker}
-              />
 
               <L2WorkbenchCapabilityModePicker
                 modes={capabilityModes}

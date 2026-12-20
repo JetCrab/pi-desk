@@ -36,6 +36,7 @@ export interface L2ProjectModelDefaultSettingsState {
   selection: L2ModelSelection | null
   fixed: boolean
   defaultMode: DefaultMode
+  modelKnown: boolean
   modelReady: boolean
   modeReady: boolean
   directoriesLoading: boolean
@@ -291,6 +292,8 @@ export function useL2ProjectModelDefaultSettings(
     if (!(await beforeLeave())) return false
     requestRef.current += 1
     dirtyRef.current = { model: false, mode: false }
+    setProjectLoading(nextCwd !== null)
+    setModeLoading(true)
     setModelCwd(null)
     setModelBaseline(undefined)
     setModeBaseline(null)
@@ -391,6 +394,7 @@ export function useL2ProjectModelDefaultSettings(
     selection,
     fixed,
     defaultMode,
+    modelKnown: modelBaseline !== undefined,
     modelReady,
     modeReady,
     directoriesLoading,

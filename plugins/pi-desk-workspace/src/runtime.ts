@@ -120,7 +120,15 @@ export type WorkspaceRuntimeDependencies = {
   startTask?(input: WorkspaceTaskInput): WorkspaceTaskHandle
 }
 
-const lockChains = new Map<string, Promise<void>>()
+// 不同会话和重载后的模块实例共享目录锁，避免旧任务尚未完成时目录已被复用。
+const LOCKS = Symbol.for('@jetcrab/pi-desk-workspace/directory-locks')
+const shared = globalThis as typeof globalThis & {
+  [LOCKS]?: { lockChains: Map<string, Promise<void>>; directoryUsers: Map<string, number> }
+}
+const { lockChains, directoryUsers } = (shared[LOCKS] ??= {
+  lockChains: new Map<string, Promise<void>>(),
+  directoryUsers: new Map<string, number>()
+})
 
 async function withLock<T>(key: string, execute: () => Promise<T>): Promise<T> {
   const previous = lockChains.get(key) ?? Promise.resolve()
@@ -272,6 +280,41 @@ export class WorkspaceRuntime {
       definitions: Object.values(loaded.config.definitions).map(definitionSummary),
       workspaces,
       active: this.activeRef
+    }
+  }
+
+  async borrowDirectory(
+    context: WorkspaceRuntimeContext,
+    ref: string,
+    until: AbortSignal
+  ): Promise<string> {
+    requireTrusted(context)
+    const { workspaceId, assignmentId } = parseWorkspaceRef(ref)
+    const base = this.baseRoot(context.cwd)
+    const key = `workspace:${join(base, workspaceId)}`
+    if (lockChains.has(key)) throw new WorkspaceError('工作区命令正在执行，请稍后重试')
+    until.throwIfAborted()
+    directoryUsers.set(key, (directoryUsers.get(key) ?? 0) + 1)
+    const release = (): void => {
+      const count = directoryUsers.get(key)! - 1
+      if (count) directoryUsers.set(key, count)
+      else directoryUsers.delete(key)
+    }
+    try {
+      const config = await this.requireConfig(context.cwd)
+      const record = await getWorkspace(context.cwd, workspaceId, base)
+      if (record.marker.status !== 'occupied' || record.marker.occupation.id !== assignmentId) {
+        throw new WorkspaceError('工作区已释放或重新分配，请刷新')
+      }
+      const definition = config.definitions[record.marker.definition]
+      if (!definition) throw new WorkspaceError('工作区定义已不存在')
+      await verifyWorkspace(record, definition, base)
+      until.throwIfAborted()
+      until.addEventListener('abort', release, { once: true })
+      return record.root
+    } catch (error) {
+      release()
+      throw error
     }
   }
 
@@ -468,6 +511,9 @@ export class WorkspaceRuntime {
     const baseRoot = this.baseRoot(context.cwd)
 
     const lockKey = `workspace:${join(baseRoot, workspaceId)}`
+    if (directoryUsers.has(lockKey)) {
+      throw new WorkspaceError('工作区正在被使用，请等待目录操作完成')
+    }
     if (onStarted && lockChains.has(lockKey)) {
       throw new WorkspaceError('该工作区已有命令正在执行，请在任务中心查看')
     }

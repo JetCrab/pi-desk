@@ -343,35 +343,21 @@ async function verifyUi() {
   )
   await input(searchInput, '不存在的内容')
   await expectRows([])
-  await input(searchInput, '专用助手术语')
-  await expectRows([])
-  await click('[data-testid="work-session-search-scopes"]')
-  await waitFor(
-    client,
-    `[...document.querySelectorAll('[role="menuitemcheckbox"]')].some(node => node.textContent.trim() === 'AI 回复')`,
-    '搜索范围菜单'
-  )
-  const assistantScope = await evaluate(
-    client,
-    `(() => {
-      const target = [...document.querySelectorAll('[role="menuitemcheckbox"]')].find(node => node.textContent.trim() === 'AI 回复');
-      if (!target) return false; target.click(); return true;
-    })()`
-  )
-  assert.equal(assistantScope, true, 'AI 回复条件可选择')
-  await client.send('Input.dispatchKeyEvent', {
-    type: 'keyDown',
-    key: 'Escape',
-    code: 'Escape',
-    windowsVirtualKeyCode: 27
-  })
-  await client.send('Input.dispatchKeyEvent', {
-    type: 'keyUp',
-    key: 'Escape',
-    code: 'Escape',
-    windowsVirtualKeyCode: 27
-  })
-  await expectRows([sourceId])
+  const searchTerms = [
+    ['回归测试', fixedId],
+    ['旧账号', fixedId],
+    ['专用助手术语', sourceId],
+    [fixture.sourceSessionId, sourceId]
+  ]
+  for (const [query, workId] of searchTerms) {
+    await input(searchInput, query)
+    await waitFor(
+      client,
+      `document.querySelector('[data-testid="work-session-row-${workId}"] mark')?.textContent === ${JSON.stringify(query)}`,
+      `侧栏直接搜索并高亮 ${query}`
+    )
+    await expectRows([workId])
+  }
   await input(searchInput, '登录')
   await expectRows([sourceId, fixedId])
 
@@ -428,7 +414,7 @@ async function verifyUi() {
   )
   await expectRows([])
   await evaluate(client, `window.fetch = window.__searchNativeFetch; true`)
-  checks.push('侧栏：条件切换、摘要、清空、无结果、拖拽边界、Tab隐藏及迟到响应隔离')
+  checks.push('侧栏：全范围搜索及高亮、摘要、清空、无结果、拖拽边界、Tab隐藏及迟到响应隔离')
 
   await click('[data-testid="work-session-search-clear"]')
   await expectRows([sourceId, otherId, fixedId])
@@ -439,6 +425,15 @@ async function verifyUi() {
     `document.querySelector(${JSON.stringify(historyInput)}) !== null`,
     '替换弹窗搜索'
   )
+  for (const [query] of searchTerms) {
+    await input(historyInput, query)
+    await waitFor(
+      client,
+      `document.querySelector('[role="dialog"] mark')?.textContent === ${JSON.stringify(query)}`,
+      `历史会话直接搜索并高亮 ${query}`
+    )
+  }
+  await saveImage('history-dark.png')
   await input(historyInput, '未打开历史关键词')
   const replacement = `[data-testid="workbench-picker-replace-${fixture.hiddenSessionId}"]`
   await waitFor(
@@ -505,7 +500,9 @@ async function verifyUi() {
   )
   await input(searchInput, '未打开历史关键词')
   await expectRows([sourceId])
-  checks.push('替换会话：正文展开、关闭清理、重开重新请求、替换成功后工作搜索范围更新')
+  checks.push(
+    '替换会话：全范围搜索及高亮、正文展开、关闭清理、重开重新请求、替换成功后工作搜索范围更新'
+  )
 
   await click('[data-testid="work-session-search-clear"]')
   await setViewport(client, 390, 844, true)

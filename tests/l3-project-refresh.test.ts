@@ -39,6 +39,38 @@ function reader(overrides: Partial<L3ProjectFileReader> = {}): L3ProjectFileRead
   }
 }
 
+test('主动刷新保留目录和文本直到新内容到达，切换分支立即清除旧内容', async (context) => {
+  let version = 'first'
+  const files = new L3ProjectFileRuntime(
+    '/project',
+    reader({
+      list: async () => ({ entries: [{ name: version, type: 'file' }], truncated: false }),
+      get: async () => ({ kind: 'text', content: version, size: version.length })
+    }),
+    { imagePreviewMode: () => 'original' }
+  )
+  context.after(() => files.dispose())
+  await files.ensureRoot()
+  files.openFile('notes.txt')
+  await tick()
+  const directory = files.state.directories.get('')
+  const document = files.state.documents.get('notes.txt')
+  assert.equal(directory?.status, 'ready')
+  assert.equal(document?.status, 'text')
+  version = 'second'
+  const refresh = Promise.all([files.refreshTree(), files.reloadFile('notes.txt')])
+  assert.equal(files.state.directories.get(''), directory)
+  assert.equal(files.state.documents.get('notes.txt'), document)
+  await refresh
+  const next = files.state.documents.get('notes.txt')
+  const root = files.state.directories.get('')
+  assert.equal(next?.status === 'text' && next.content, 'second')
+  assert.equal(root?.status === 'ready' && root.entries[0]?.name, 'second')
+  files.handleGitBranchChanged('')
+  assert.equal(files.state.documents.get('notes.txt')?.status, 'loading')
+  assert.equal(files.state.directories.get('')?.status, 'loading')
+})
+
 test('目录静默刷新合并在途请求并保留展开和滚动', async (context) => {
   const next = deferred<Awaited<ReturnType<L3ProjectFileReader['list']>>>()
   let calls = 0

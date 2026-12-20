@@ -1,28 +1,7 @@
 'use client'
 
-import {
-  ArchiveIcon,
-  BotIcon,
-  ChevronDownIcon,
-  FolderTreeIcon,
-  InfoIcon,
-  ListFilterIcon,
-  SearchIcon,
-  PaletteIcon,
-  PlugIcon,
-  SlidersHorizontalIcon,
-  ShieldCheckIcon,
-  LanguagesIcon
-} from 'lucide-react'
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ComponentType,
-  type ReactNode
-} from 'react'
+import { CopyIcon, PanelLeftIcon } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { BrowserBeforeLeaveHandler } from '@jetcrab/pi-desk-sdk/browser'
 import type { L3CapabilityModeNames } from '@common/l3_modules/capability-modes/l3-capability-modes-contract'
@@ -31,7 +10,6 @@ import type { L4PluginBrowserContributionDescriptor } from '@client/l4_foundatio
 import { L4_APP_VERSION, L4_APP_VERSION_UPDATED_AT } from '@client/l4_foundation/l4-app-info'
 import { useL4Region } from '@client/l4_foundation/locale/l4-region-provider'
 import { useL4PluginRegistry } from '@client/l4_foundation/plugin-host/l4-plugin-host-context'
-import { L4PluginIcon } from '@client/l4_foundation/plugin-host/l4-plugin-icon'
 import {
   L4AppDialogBody,
   L4AppDialogContent,
@@ -41,23 +19,8 @@ import {
 } from '@client/l4_foundation/ui/l4-app-dialog'
 import { cn } from '@client/l4_foundation/lib/l4-utils'
 import { Button } from '@client/l4_foundation/ui/shadcn/button'
-import { Input } from '@client/l4_foundation/ui/shadcn/input'
-import { L4ChoiceGroup } from '@client/l4_foundation/ui/l4-choice-group'
+import { useL4AppToast } from '@client/l4_foundation/ui/l4-app-toast'
 import { L4BrandIcon } from '@client/l4_foundation/ui/l4-brand-icon'
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger
-} from '@client/l4_foundation/ui/shadcn/collapsible'
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectLabel,
-  SelectTrigger,
-  SelectValue
-} from '@client/l4_foundation/ui/shadcn/select'
 import { L2ProjectDefaultSettings } from './l2-project-default-settings'
 import { L2SkillsSettings } from './l2-skills-settings'
 import { L2AuthSettings } from './l2-auth-settings'
@@ -65,13 +28,14 @@ import { L2RegionSettings } from './l2-region-settings'
 import { L2AppearanceSettings } from './views/l2-appearance-settings'
 import { L2HabitSettings } from './views/l2-habit-settings'
 import { L2ModelSettingsView } from './views/l2-model-settings-view'
+import { L2SettingsNavigation, SETTINGS_SECTIONS } from './views/l2-settings-navigation'
+import styles from './views/l2-preferences.module.css'
 import {
+  copyL2AppVersion,
   readL2SettingsSection,
   saveL2SettingsSection,
   type L2SettingsSection as SettingsSection
 } from './l2-settings-biz'
-
-type BuiltinSettingsSection = Exclude<SettingsSection, `plugin:${string}:${string}`>
 
 export type L2SettingsPluginAttention = 'error' | 'notice' | null
 
@@ -83,7 +47,7 @@ interface L2SettingsProps {
   focusedCwd: string | null
   modeNames: L3CapabilityModeNames
   pluginAttention: L2SettingsPluginAttention
-  renderPluginManagement: () => ReactNode
+  renderPluginManagement: (navigationButton: ReactNode) => ReactNode
   renderEnvironmentSettings: () => ReactNode
   renderMcpSettings: (input: {
     onBeforeLeaveChange: (handler: BrowserBeforeLeaveHandler | null) => void
@@ -111,38 +75,6 @@ function ExternalSettingsSection<Input>({
   return render(input)
 }
 
-interface SettingsSectionOption {
-  id: BuiltinSettingsSection
-  label: string
-  icon: ComponentType<{ className?: string }>
-}
-
-const SETTINGS_SECTIONS: readonly SettingsSectionOption[] = [
-  { id: 'appearance', label: 'generalPreferences', icon: PaletteIcon },
-  { id: 'models', label: 'models', icon: BotIcon },
-  { id: 'capability-modes', label: 'workModes', icon: ListFilterIcon },
-  { id: 'project-default', label: 'projectDefault', icon: FolderTreeIcon },
-  { id: 'mcp-settings', label: 'mcpSettings', icon: PlugIcon },
-  { id: 'skills', label: 'skills', icon: FolderTreeIcon },
-  { id: 'plugins', label: 'plugins', icon: PlugIcon },
-  { id: 'environment', label: 'systemAndData', icon: ArchiveIcon }
-]
-
-const PREFERENCE_TASKS: readonly SettingsSectionOption[] = [
-  { id: 'appearance', label: 'appearance', icon: PaletteIcon },
-  { id: 'region', label: 'region', icon: LanguagesIcon },
-  { id: 'habits', label: 'operationReminders', icon: SlidersHorizontalIcon }
-]
-const SYSTEM_TASKS: readonly SettingsSectionOption[] = [
-  { id: 'environment', label: 'environmentBackup', icon: ArchiveIcon },
-  { id: 'auth', label: 'accessProtection', icon: ShieldCheckIcon },
-  { id: 'about', label: 'about', icon: InfoIcon }
-]
-
-function pluginSectionId(pluginName: string, contributionName: string): SettingsSection {
-  return `plugin:${pluginName}:${contributionName}`
-}
-
 function formatVersionUpdatedAt(
   value: string | null,
   locale: string,
@@ -167,37 +99,77 @@ function formatVersionUpdatedAt(
 function AboutSettings(): React.JSX.Element {
   const { t } = useTranslation('settings')
   const region = useL4Region()
+  const toast = useL4AppToast()
+  const version = `v${L4_APP_VERSION}`
+  const copy = async (): Promise<void> => {
+    if (await copyL2AppVersion(version)) toast.success(t('versionCopied'))
+    else toast.error(t('versionCopyFailed'))
+  }
+  const field =
+    'flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 @min-[39rem]:block @min-[39rem]:space-y-1 @min-[39rem]:border-l @min-[39rem]:pl-5 @min-[46rem]:pl-9'
   return (
-    <section aria-labelledby="settings-about-title" className="min-w-0 space-y-6">
-      <h2 id="settings-about-title" className="text-xl font-semibold sm:sr-only">
+    <section
+      aria-labelledby="settings-about-title"
+      className="min-w-0 space-y-2 peer-aria-busy/access:invisible"
+    >
+      <h3
+        id="settings-about-title"
+        tabIndex={-1}
+        className="flex min-h-8 items-center rounded-sm text-sm font-semibold focus-visible:outline-ring"
+      >
         {t('about')}
-      </h2>
-      <div className="flex items-center gap-3 rounded-xl bg-muted p-4">
-        <L4BrandIcon size={48} className="shrink-0" />
-        <div>
-          <p className="text-sm font-semibold">Pi Desk</p>
-          <p className="text-sm text-muted-foreground">{t('webDescription')}</p>
+      </h3>
+      <div className="grid items-center gap-3 rounded-xl border bg-card p-4 text-sm @min-[39rem]:grid-cols-[1.1fr_2fr] @min-[39rem]:gap-5 @min-[39rem]:p-5">
+        <div className="flex items-center gap-3 border-b pb-3 @min-[39rem]:border-0 @min-[39rem]:pb-0">
+          <L4BrandIcon size={46} className="shrink-0" />
+          <div>
+            <p className="text-base font-semibold">Pi Desk</p>
+            <p className="text-muted-foreground">{t('webDescription')}</p>
+          </div>
         </div>
+        <dl className="grid gap-3 @min-[39rem]:grid-cols-[1fr_1.15fr] @min-[39rem]:gap-5">
+          <div className={field}>
+            <dt className="text-muted-foreground">{t('version')}</dt>
+            <dd className="flex min-w-0 items-center gap-1 font-mono">
+              <span className="break-all">{version}</span>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                className="-my-1 text-muted-foreground"
+                aria-label={t('copyVersion')}
+                title={t('copyVersion')}
+                onClick={() => void copy()}
+              >
+                <CopyIcon className="size-3.5" />
+              </Button>
+            </dd>
+          </div>
+          <div className={field}>
+            <dt className="text-muted-foreground">{t('versionUpdated')}</dt>
+            <dd className="tabular-nums">
+              {formatVersionUpdatedAt(
+                L4_APP_VERSION_UPDATED_AT,
+                region.locale === 'en' ? 'en-US' : 'zh-CN',
+                region.timeZone,
+                t('common:unavailable')
+              )}
+            </dd>
+          </div>
+        </dl>
       </div>
-      <dl className="divide-y border-y text-sm">
-        <div className="flex flex-wrap items-center justify-between gap-3 py-3">
-          <dt className="text-muted-foreground">{t('version')}</dt>
-          <dd className="font-mono">v{L4_APP_VERSION}</dd>
-        </div>
-        <div className="flex flex-wrap items-center justify-between gap-3 py-3">
-          <dt className="text-muted-foreground">{t('versionUpdated')}</dt>
-          <dd className="tabular-nums">
-            {formatVersionUpdatedAt(
-              L4_APP_VERSION_UPDATED_AT,
-              region.locale === 'en' ? 'en-US' : 'zh-CN',
-              region.timeZone,
-              t('common:unavailable')
-            )}
-          </dd>
-        </div>
-      </dl>
     </section>
   )
+}
+
+function focusSetting(target: string): void {
+  const row = document.getElementById(target)
+  const field = row?.matches('button, h3[tabindex]')
+    ? row
+    : row?.querySelector<HTMLElement>(
+        '[aria-checked="true"][role="radio"], button[role="combobox"], [role="switch"]'
+      )
+  field?.focus()
+  if (field?.getAttribute('role') === 'combobox') field.click()
 }
 
 export function L2Settings({
@@ -232,10 +204,16 @@ export function L2Settings({
   }, [workSessions])
   const pluginPages = useMemo(
     () =>
-      pluginDescriptors.flatMap((pluginModule) =>
-        pluginModule.contributions.flatMap((descriptor) =>
+      pluginDescriptors.flatMap(({ pluginName, contributions }) =>
+        contributions.flatMap((descriptor) =>
           descriptor.kind === 'settings-page'
-            ? [{ pluginName: pluginModule.pluginName, descriptor }]
+            ? [
+                {
+                  id: `plugin:${pluginName}:${descriptor.contributionName}` as const,
+                  pluginName,
+                  descriptor
+                }
+              ]
             : []
         )
       ),
@@ -248,37 +226,51 @@ export function L2Settings({
     // 不保存临时回退项，插件目录加载后仍能恢复原来的页面。
     if (open) saveL2SettingsSection(activeSection)
   }, [activeSection, open])
-  const [pluginMenuOpen, setPluginMenuOpen] = useState(true)
-  const [query, setQuery] = useState('')
+  const [navigationOpen, setNavigationOpen] = useState(false)
+  const searchRef = useRef<HTMLInputElement>(null)
+  const navigationRef = useRef<HTMLButtonElement>(null)
+  const dialogRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const focusSearch = (event: KeyboardEvent): void => {
+      if (
+        event.defaultPrevented ||
+        event.isComposing ||
+        event.altKey ||
+        !(event.ctrlKey || event.metaKey) ||
+        event.key.toLowerCase() !== 'k'
+      )
+        return
+      // 下拉收起后焦点可能回到 body；嵌套弹窗和菜单的快捷键仍归各自处理。
+      if (
+        event.target !== document.body &&
+        !(event.target instanceof Node && dialogRef.current?.contains(event.target))
+      )
+        return
+      event.preventDefault()
+      if (!searchRef.current?.offsetWidth) setNavigationOpen(true)
+      requestAnimationFrame(() => searchRef.current?.select())
+    }
+    document.addEventListener('keydown', focusSearch)
+    return () => document.removeEventListener('keydown', focusSearch)
+  }, [open])
   const [guardPending, setGuardPending] = useState(false)
   const beforeLeaveRef = useRef<BrowserBeforeLeaveHandler | null>(null)
   const guardPendingRef = useRef(false)
-  const activePluginPage = pluginPages.find(
-    (page) => pluginSectionId(page.pluginName, page.descriptor.contributionName) === activeSection
-  )
-  const effectiveSection: SettingsSection =
-    activeSection.startsWith('plugin:') && !activePluginPage ? 'appearance' : activeSection
-  const tasks = PREFERENCE_TASKS.some((task) => task.id === effectiveSection)
-    ? PREFERENCE_TASKS
-    : SYSTEM_TASKS.some((task) => task.id === effectiveSection)
-      ? SYSTEM_TASKS
-      : null
-  const navigationSection = tasks?.[0]?.id ?? effectiveSection
-  const activeBuiltinSection = SETTINGS_SECTIONS.find((section) => section.id === navigationSection)
-  const ActiveBuiltinIcon = activeBuiltinSection?.icon
-  const search = query.trim().toLocaleLowerCase()
-  const visibleSections = search
-    ? [
-        ...new Map(
-          [...SETTINGS_SECTIONS, ...PREFERENCE_TASKS, ...SYSTEM_TASKS]
-            .filter((section) => t(section.label).toLocaleLowerCase().includes(search))
-            .map((section) => [section.id, section])
-        ).values()
-      ]
-    : SETTINGS_SECTIONS
-  const visiblePluginPages = pluginPages.filter((page) =>
-    page.descriptor.label.toLocaleLowerCase().includes(search)
-  )
+  const activePluginPage = pluginPages.find((page) => page.id === activeSection)
+  const effectiveSection =
+    activeSection === 'region' ||
+    activeSection === 'habits' ||
+    (activeSection.startsWith('plugin:') && !activePluginPage)
+      ? 'appearance'
+      : activeSection
+  const preferences = effectiveSection === 'appearance'
+  const system =
+    effectiveSection === 'environment' ||
+    effectiveSection === 'auth' ||
+    effectiveSection === 'about'
+  const navigationSection = system ? 'environment' : effectiveSection
+  const category = SETTINGS_SECTIONS.find((section) => section.id === navigationSection)
 
   const runAfterGuard = useCallback(async (action: () => void): Promise<void> => {
     if (guardPendingRef.current) return
@@ -302,10 +294,33 @@ export function L2Settings({
     beforeLeaveRef.current = handler
   }, [])
 
-  const selectSection = (section: SettingsSection): void => {
-    if (section === effectiveSection) return
-    void runAfterGuard(() => setActiveSection(section))
+  const dismissNavigation = (): void => {
+    if (!navigationOpen) return
+    setNavigationOpen(false)
+    requestAnimationFrame(() => navigationRef.current?.focus())
   }
+  const selectSection = (section: SettingsSection, target?: string): void => {
+    dismissNavigation()
+    const select = (): void => {
+      setActiveSection(section)
+      if (target) requestAnimationFrame(() => focusSetting(target))
+    }
+    if (section === effectiveSection) select()
+    else void runAfterGuard(select)
+  }
+  const navigationButton = (
+    <Button
+      ref={navigationRef}
+      variant="ghost"
+      size="icon"
+      className="-ml-2 md:hidden"
+      aria-label={t('category')}
+      aria-expanded={navigationOpen}
+      onClick={() => setNavigationOpen(true)}
+    >
+      <PanelLeftIcon className="size-5" />
+    </Button>
+  )
 
   return (
     <L4AppDialogRoot
@@ -316,307 +331,145 @@ export function L2Settings({
           return
         }
         if (eventDetails.reason === 'focus-out') return
+        if (navigationOpen) {
+          eventDetails.cancel()
+          dismissNavigation()
+          return
+        }
         requestClose()
       }}
     >
       <L4AppDialogContent
-        className="h-[min(48rem,calc(100dvh-2rem))] max-w-6xl max-sm:h-[var(--pi-desk-content-height)] max-sm:max-h-[var(--pi-desk-content-height)] max-sm:w-dvw max-sm:max-w-none max-sm:rounded-none max-sm:border-0"
+        className="h-[min(48rem,calc(100dvh-2rem))] max-w-6xl flex-row max-sm:h-[var(--pi-desk-content-height)] max-sm:max-h-[var(--pi-desk-content-height)] max-sm:w-dvw max-sm:max-w-none max-sm:rounded-none max-sm:border-0 [&>[data-slot=app-dialog-close-button]]:top-4 [&>[data-slot=app-dialog-close-button]]:right-3 [&>[data-slot=app-dialog-close-button]>svg]:size-5"
         finalFocus={false}
-        showCloseButton={!guardPending}
+        ref={dialogRef}
+        initialFocus={dialogRef}
+        showCloseButton={!guardPending && !navigationOpen}
       >
-        <L4AppDialogHeader className="flex-row items-center gap-4 border-b px-4 py-3 pr-12">
-          <L4AppDialogTitle className="shrink-0">{t('title')}</L4AppDialogTitle>
-          <div className="relative ml-auto w-full max-w-64">
-            <SearchIcon
-              aria-hidden="true"
-              className="pointer-events-none absolute left-2 top-2 size-4 text-muted-foreground"
-            />
-            <Input
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              aria-label={t('searchSettings')}
-              placeholder={t('searchSettings')}
-              className="pl-8"
-            />
-          </div>
-        </L4AppDialogHeader>
-
-        <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
-          <div className="shrink-0 border-b bg-sidebar p-3 sm:hidden">
-            <Select
-              value={search ? effectiveSection : navigationSection}
-              disabled={guardPending}
-              onValueChange={(value) => {
-                if (typeof value !== 'string') return
-                const builtin = [...SETTINGS_SECTIONS, ...PREFERENCE_TASKS, ...SYSTEM_TASKS].find(
-                  (section) => section.id === value
-                )
-                if (builtin) {
-                  selectSection(builtin.id)
-                  return
-                }
-                const pluginPage = pluginPages.find(
-                  (page) =>
-                    pluginSectionId(page.pluginName, page.descriptor.contributionName) === value
-                )
-                if (pluginPage) {
-                  selectSection(
-                    pluginSectionId(pluginPage.pluginName, pluginPage.descriptor.contributionName)
-                  )
-                }
-              }}
+        <L4AppDialogTitle className="sr-only">{t('title')}</L4AppDialogTitle>
+        {navigationOpen && (
+          <button
+            type="button"
+            tabIndex={-1}
+            aria-hidden="true"
+            className="absolute inset-0 z-10 bg-black/40"
+            onClick={dismissNavigation}
+          />
+        )}
+        <L2SettingsNavigation
+          current={navigationSection}
+          plugins={pluginPages}
+          pluginAttention={pluginAttention}
+          searchRef={searchRef}
+          disabled={guardPending}
+          expanded={navigationOpen}
+          onDismiss={dismissNavigation}
+          onSelect={selectSection}
+        />
+        <div
+          inert={navigationOpen}
+          className={cn(
+            '@container flex min-h-0 min-w-0 flex-1 flex-col',
+            preferences && 'bg-background text-foreground'
+          )}
+        >
+          {effectiveSection !== 'plugins' ? (
+            <L4AppDialogHeader
+              className={cn(
+                'flex-row items-center gap-2',
+                preferences || system
+                  ? cn(styles.column, 'pt-4 pb-2.5 md:pt-6.5 md:pb-4')
+                  : 'min-h-16 border-b px-5'
+              )}
             >
-              <SelectTrigger aria-label={t('category')} className="w-full">
-                <SelectValue>
-                  {activePluginPage ? (
-                    <>
-                      <L4PluginIcon
-                        icon={activePluginPage.descriptor.icon}
-                        className="size-4 shrink-0"
-                      />
-                      <span className="truncate">{activePluginPage.descriptor.label}</span>
-                    </>
-                  ) : activeBuiltinSection && ActiveBuiltinIcon ? (
-                    <>
-                      <ActiveBuiltinIcon className="size-4 shrink-0" />
-                      <span className="truncate">{t(activeBuiltinSection.label)}</span>
-                    </>
-                  ) : null}
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent positionerClassName="z-[120]" align="start">
-                {visibleSections.length === 0 && visiblePluginPages.length === 0 ? (
-                  <SelectGroup>
-                    <SelectLabel>{t('searchSettingsEmpty')}</SelectLabel>
-                  </SelectGroup>
-                ) : null}
-                {visibleSections.map((section) => {
-                  const Icon = section.icon
-                  return (
-                    <SelectItem key={section.id} value={section.id}>
-                      <span className="relative shrink-0">
-                        <Icon className="size-4" />
-                        {section.id === 'plugins' && pluginAttention ? (
-                          <span
-                            aria-hidden="true"
-                            className={cn(
-                              'absolute -right-1 -top-1 size-1.5 rounded-full',
-                              pluginAttention === 'error' ? 'bg-destructive' : 'bg-primary'
-                            )}
-                          />
-                        ) : null}
-                      </span>
-                      <span>{t(section.label)}</span>
-                    </SelectItem>
-                  )
-                })}
-                {visiblePluginPages.length > 0 ? (
-                  <SelectGroup>
-                    <SelectLabel>{t('pluginSettings')}</SelectLabel>
-                    {visiblePluginPages.map((page) => {
-                      const id = pluginSectionId(page.pluginName, page.descriptor.contributionName)
-                      return (
-                        <SelectItem key={id} value={id}>
-                          <L4PluginIcon icon={page.descriptor.icon} className="size-4 shrink-0" />
-                          <span>{page.descriptor.label}</span>
-                        </SelectItem>
-                      )
-                    })}
-                  </SelectGroup>
-                ) : null}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <nav
-            aria-label={t('category')}
-            className="pi-desk-chat-scrollbar hidden w-48 shrink-0 space-y-4 overflow-auto border-r bg-sidebar p-3 sm:block"
-          >
-            {visibleSections.length === 0 && visiblePluginPages.length === 0 ? (
-              <p role="status" className="px-2 py-3 text-sm text-muted-foreground">
-                {t('searchSettingsEmpty')}
-              </p>
-            ) : null}
-            <div className="grid grid-cols-1 gap-1">
-              {visibleSections.map((section) => {
-                const Icon = section.icon
-                const selected = section.id === (search ? effectiveSection : navigationSection)
-                return (
-                  <Button
-                    key={section.id}
-                    variant="ghost"
-                    disabled={guardPending}
-                    aria-current={selected ? 'page' : undefined}
-                    aria-label={`${t('category')}：${t(section.label)}`}
-                    onClick={() => selectSection(section.id)}
-                    className={cn(
-                      'min-w-0 justify-start',
-                      selected
-                        ? 'bg-accent text-accent-foreground hover:bg-accent'
-                        : 'text-muted-foreground'
-                    )}
-                  >
-                    <span className="relative shrink-0">
-                      <Icon className="size-4" />
-                      {section.id === 'plugins' && pluginAttention ? (
-                        <span
-                          aria-hidden="true"
-                          className={cn(
-                            'absolute -right-1 -top-1 size-1.5 rounded-full',
-                            pluginAttention === 'error' ? 'bg-destructive' : 'bg-primary'
-                          )}
-                        />
-                      ) : null}
-                    </span>
-                    <span className="truncate">{t(section.label)}</span>
-                  </Button>
-                )
-              })}
-            </div>
-            {visiblePluginPages.length > 0 ? (
-              <Collapsible
-                open={Boolean(search) || pluginMenuOpen || Boolean(activePluginPage)}
-                onOpenChange={setPluginMenuOpen}
-                className="mt-2 border-t pt-2"
-              >
-                <CollapsibleTrigger
-                  type="button"
-                  aria-label={t('pluginSettings')}
-                  className="flex min-h-8 w-full cursor-pointer items-center gap-2 rounded-lg px-2 py-1 text-sm font-medium text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <span className="min-w-0 flex-1 text-left">{t('pluginSettings')}</span>
-                  <span className="tabular-nums">{visiblePluginPages.length}</span>
-                  <ChevronDownIcon
-                    className={cn(
-                      'size-3.5 transition-transform',
-                      search || pluginMenuOpen || activePluginPage ? 'rotate-180' : null
-                    )}
-                  />
-                </CollapsibleTrigger>
-                <CollapsibleContent>
-                  <div className="mt-1 grid grid-cols-1 gap-1">
-                    {visiblePluginPages.map((page) => {
-                      const id = pluginSectionId(page.pluginName, page.descriptor.contributionName)
-                      const selected = id === effectiveSection
-                      return (
-                        <Button
-                          key={id}
-                          variant="ghost"
-                          disabled={guardPending}
-                          aria-current={selected ? 'page' : undefined}
-                          onClick={() => selectSection(id)}
-                          className={cn(
-                            'min-w-0 justify-start',
-                            selected
-                              ? 'bg-accent text-accent-foreground hover:bg-accent'
-                              : 'text-muted-foreground'
-                          )}
-                        >
-                          <L4PluginIcon icon={page.descriptor.icon} className="size-4 shrink-0" />
-                          <span className="truncate">{page.descriptor.label}</span>
-                        </Button>
-                      )
-                    })}
-                  </div>
-                </CollapsibleContent>
-              </Collapsible>
-            ) : null}
-          </nav>
-
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-            {tasks ? (
-              <div className="shrink-0 border-b px-4 py-3">
-                <L4ChoiceGroup
-                  label={t(tasks === PREFERENCE_TASKS ? 'generalPreferences' : 'systemAndData')}
-                  layout="segmented"
-                  value={effectiveSection}
-                  options={tasks.map((task) => ({ value: task.id, label: t(task.label) }))}
-                  disabled={guardPending}
-                  onChange={selectSection}
-                />
-              </div>
-            ) : null}
-            {activePluginPage ? (
-              <div className="min-h-0 flex-1 overflow-hidden">
-                <ExternalSettingsSection
-                  render={renderPluginSettingsPage}
-                  input={{
-                    pluginName: activePluginPage.pluginName,
-                    descriptor: activePluginPage.descriptor,
-                    onClose: requestClose,
-                    onBeforeLeaveChange: updateBeforeLeave
-                  }}
-                />
-              </div>
-            ) : effectiveSection === 'skills' ? (
-              <div className="min-h-0 flex-1 overflow-hidden">
-                {open && (
-                  <L2SkillsSettings
-                    projects={skillProjects}
-                    focusedCwd={focusedCwd}
-                    onBeforeLeaveChange={updateBeforeLeave}
-                  />
-                )}
-              </div>
-            ) : effectiveSection === 'mcp-settings' ? (
-              <div className="min-h-0 min-w-0 flex-1 overflow-hidden">
-                {open && (
-                  <ExternalSettingsSection
-                    render={renderMcpSettings}
-                    input={{ onBeforeLeaveChange: updateBeforeLeave }}
-                  />
-                )}
-              </div>
-            ) : effectiveSection === 'capability-modes' ? (
-              <div className="min-h-0 min-w-0 flex-1 overflow-hidden">
-                {open && (
-                  <ExternalSettingsSection
-                    render={renderCapabilityModesSettings}
-                    input={{ onBeforeLeaveChange: updateBeforeLeave }}
-                  />
-                )}
-              </div>
-            ) : effectiveSection === 'project-default' ? (
-              <div className="min-h-0 min-w-0 flex-1 overflow-hidden">
-                {open && (
-                  <L2ProjectDefaultSettings
-                    modeNames={modeNames}
-                    onBeforeLeaveChange={updateBeforeLeave}
-                  />
-                )}
-              </div>
-            ) : effectiveSection === 'models' ? (
-              <div className="min-h-0 flex-1 overflow-hidden">
-                {open && (
-                  <L2ModelSettingsView
-                    connectionReady={connectionReady}
-                    initialTab={initialModelTab}
-                    onBeforeLeaveChange={updateBeforeLeave}
-                  />
-                )}
-              </div>
-            ) : effectiveSection === 'plugins' ? (
-              <div className="min-h-0 flex-1 overflow-hidden">{renderPluginManagement()}</div>
-            ) : (
-              <L4AppDialogBody className="min-w-0 max-h-none">
-                <div className="p-4 sm:p-6">
-                  {effectiveSection === 'appearance' ? (
-                    <L2AppearanceSettings />
-                  ) : effectiveSection === 'habits' ? (
-                    <L2HabitSettings />
-                  ) : effectiveSection === 'environment' ? (
-                    open && renderEnvironmentSettings()
-                  ) : effectiveSection === 'auth' ? (
-                    open && <L2AuthSettings />
-                  ) : effectiveSection === 'region' ? (
-                    <L2RegionSettings canLeave={onBeforeReload} />
-                  ) : (
-                    <AboutSettings />
-                  )}
+              {navigationButton}
+              <h2 className="truncate pr-10 text-lg leading-7 font-semibold md:text-xl">
+                {activePluginPage?.descriptor.label ?? (category && t(category.label))}
+              </h2>
+            </L4AppDialogHeader>
+          ) : null}
+          {system ? (
+            <L4AppDialogBody key="system" className="min-w-0 max-h-none">
+              {open && (
+                <div className={cn(styles.column, '@container space-y-5 pt-1 pb-7 md:space-y-6')}>
+                  {renderEnvironmentSettings()}
+                  <L2AuthSettings />
+                  <AboutSettings />
                 </div>
-              </L4AppDialogBody>
-            )}
-          </div>
+              )}
+            </L4AppDialogBody>
+          ) : preferences ? (
+            <L4AppDialogBody key="preferences" className="min-w-0 max-h-none">
+              <div className={cn(styles.column, '@container pt-1 pb-7')}>
+                <L2AppearanceSettings />
+                <L2RegionSettings canLeave={onBeforeReload} />
+                <L2HabitSettings />
+              </div>
+            </L4AppDialogBody>
+          ) : activePluginPage ? (
+            <div className="min-h-0 flex-1 overflow-hidden">
+              <ExternalSettingsSection
+                render={renderPluginSettingsPage}
+                input={{
+                  pluginName: activePluginPage.pluginName,
+                  descriptor: activePluginPage.descriptor,
+                  onClose: requestClose,
+                  onBeforeLeaveChange: updateBeforeLeave
+                }}
+              />
+            </div>
+          ) : effectiveSection === 'skills' ? (
+            <div className="min-h-0 flex-1 overflow-hidden">
+              {open && (
+                <L2SkillsSettings
+                  projects={skillProjects}
+                  focusedCwd={focusedCwd}
+                  onBeforeLeaveChange={updateBeforeLeave}
+                />
+              )}
+            </div>
+          ) : effectiveSection === 'mcp-settings' ? (
+            <div className="min-h-0 min-w-0 flex-1 overflow-hidden">
+              {open && (
+                <ExternalSettingsSection
+                  render={renderMcpSettings}
+                  input={{ onBeforeLeaveChange: updateBeforeLeave }}
+                />
+              )}
+            </div>
+          ) : effectiveSection === 'capability-modes' ? (
+            <div className="min-h-0 min-w-0 flex-1 overflow-hidden">
+              {open && (
+                <ExternalSettingsSection
+                  render={renderCapabilityModesSettings}
+                  input={{ onBeforeLeaveChange: updateBeforeLeave }}
+                />
+              )}
+            </div>
+          ) : effectiveSection === 'project-default' ? (
+            <div className="min-h-0 min-w-0 flex-1 overflow-hidden">
+              {open && (
+                <L2ProjectDefaultSettings
+                  modeNames={modeNames}
+                  onBeforeLeaveChange={updateBeforeLeave}
+                />
+              )}
+            </div>
+          ) : effectiveSection === 'models' ? (
+            <div className="min-h-0 flex-1 overflow-hidden">
+              {open && (
+                <L2ModelSettingsView
+                  connectionReady={connectionReady}
+                  initialTab={initialModelTab}
+                  onBeforeLeaveChange={updateBeforeLeave}
+                />
+              )}
+            </div>
+          ) : effectiveSection === 'plugins' ? (
+            <div className="min-h-0 flex-1 overflow-hidden">
+              {renderPluginManagement(navigationButton)}
+            </div>
+          ) : null}
         </div>
       </L4AppDialogContent>
     </L4AppDialogRoot>

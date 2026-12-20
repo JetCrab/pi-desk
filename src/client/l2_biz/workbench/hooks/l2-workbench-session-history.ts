@@ -6,10 +6,7 @@ import type {
   L2PiSessionHistoryResponse,
   L2PiSessionUserMessageListResponse
 } from '@common/l2_biz/pi-session/l2-pi-session-contract'
-import type {
-  L3PiSessionSearchQuery,
-  L3PiSessionSearchScope
-} from '@common/l3_modules/pi/l3-pi-session-search-contract'
+import type { L3PiSessionSearchQuery } from '@common/l3_modules/pi/l3-pi-session-search-contract'
 import type { L2WorkbenchBiz } from '../l2-workbench-biz'
 import { useL2WorkbenchSessionSearch } from './l2-workbench-session-search'
 
@@ -41,14 +38,12 @@ export function useL2WorkbenchSessionHistory({
   active,
   cwd,
   query,
-  searchIn,
   listSessionHistory,
   listSessionUserMessages
 }: {
   active: boolean
   cwd: string | null
   query: string
-  searchIn: readonly L3PiSessionSearchScope[]
   listSessionHistory: L2WorkbenchBiz['listSessionHistory']
   listSessionUserMessages: L2WorkbenchBiz['listSessionUserMessages']
 }): L2WorkbenchSessionHistoryResult {
@@ -62,15 +57,11 @@ export function useL2WorkbenchSessionHistory({
     active: active && cwd !== null,
     scope: cwd,
     query,
-    searchIn,
     request,
     failureMessage: t('loadHistoryFailed')
   })
   const [expandedHistory, setExpandedHistory] = useState<L2ExpandedHistoryMessages | null>(null)
-  const messageContext = useMemo(
-    () => ({ active, cwd, query, searchIn }),
-    [active, cwd, query, searchIn]
-  )
+  const messageContext = useMemo(() => ({ active, cwd, query }), [active, cwd, query])
   const [previousMessageContext, setPreviousMessageContext] = useState(messageContext)
   if (previousMessageContext !== messageContext) {
     setPreviousMessageContext(messageContext)
@@ -88,7 +79,7 @@ export function useL2WorkbenchSessionHistory({
       messageControllerRef.current?.abort()
       messageControllerRef.current = null
     },
-    [active, cwd, query, searchIn]
+    [active, cwd, query]
   )
 
   const loadUserMessages = async (

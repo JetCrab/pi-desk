@@ -13,7 +13,7 @@ export function L4LoadingState({
       role="status"
       {...props}
       className={cn(
-        'flex min-w-0 items-center justify-center text-sm text-muted-foreground',
+        'pi-desk-wait flex min-w-0 items-center justify-center text-sm text-muted-foreground',
         compact ? 'gap-2 py-2' : 'min-h-40 flex-1 flex-col gap-3 px-4 py-8 text-center',
         className
       )}

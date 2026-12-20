@@ -19,26 +19,30 @@ export function useTiboRegion(host: BrowserPluginHost): HostRegion {
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot).region
 }
 
-export function useTiboPost(
-  host: BrowserPluginHost,
-  id: string,
-  signal: AbortSignal
-): {
+export type TiboPostState = {
   record: TiboRecord | null
   loading: boolean
   error: string | null
   retry(): void
-} {
+}
+
+export function useTiboPost(
+  host: BrowserPluginHost,
+  id: string | null,
+  signal: AbortSignal,
+  region: HostRegion,
+  translate = true
+): TiboPostState {
   const biz = useMemo(() => new TiboBrowserBiz(host), [host])
-  const region = useTiboRegion(host)
   const [record, setRecord] = useState<TiboRecord | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [attempt, setAttempt] = useState(0)
   useEffect(() => {
+    if (id === null) return
     let active = true
     const live = (): boolean => active && !signal.aborted
-    async function load(): Promise<void> {
+    async function load(id: string): Promise<void> {
       setLoading(true)
       setRecord(null)
       setError(null)
@@ -46,7 +50,7 @@ export function useTiboPost(
         const current = await biz.record(id)
         if (!live()) return
         setRecord(current)
-        if (current && !current.analysis) {
+        if (translate && current && !current.analysis) {
           const translated = await biz.translate(id)
           if (live()) setRecord(translated)
         }
@@ -56,11 +60,11 @@ export function useTiboPost(
         if (live()) setLoading(false)
       }
     }
-    void load()
+    void load(id)
     return () => {
       active = false
     }
-  }, [attempt, biz, id, region, signal])
+  }, [attempt, biz, id, region.locale, region.timeZone, signal, translate])
   return { record, loading, error, retry: () => setAttempt((value) => value + 1) }
 }
 
@@ -101,6 +105,7 @@ export function tiboPageReducer(state: TiboPageState, action: TiboPageAction): T
       return {
         ...state,
         snapshot,
+        error: state.view === 'posts' ? null : state.error,
         draft: state.draft ?? snapshot.settings,
         saved: state.saved ?? snapshot.settings,
         view:

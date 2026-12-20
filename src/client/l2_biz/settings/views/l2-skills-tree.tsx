@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { L4LoadingSpinner } from '@client/l4_foundation/ui/loading/l4-loading-spinner'
-import { L4LoadingState } from '@client/l4_foundation/ui/loading/l4-loading-state'
 import { selectL4LocalizedText } from '@common/l4_foundation/locale/l4-localized-text'
 import { useL4Region } from '@client/l4_foundation/locale/l4-region-provider'
 import {
@@ -65,7 +64,7 @@ function Directory({
   props: TreeProps
   depth?: number
   skillName: string
-}): React.JSX.Element {
+}): React.JSX.Element | null {
   const { t } = useTranslation('skills')
   const state = props.directories[l2SkillDirectoryKey(target)]
   const { onLoadDirectory } = props
@@ -82,12 +81,7 @@ function Directory({
         </Button>
       </div>
     )
-  if (!state?.data)
-    return (
-      <L4LoadingState compact className="justify-start px-4">
-        {t('loadingFolder')}
-      </L4LoadingState>
-    )
+  if (!state?.data) return null
 
   return (
     <div className="relative ml-5 border-l border-border/70 py-1 pl-3">
@@ -113,6 +107,7 @@ function Directory({
             variant="ghost"
             aria-label={t('skillFile', { path: `${skillName}/${path}` })}
             aria-pressed={selected}
+            aria-busy={opening}
             title={path}
             className={cn(
               'min-h-9 w-full justify-start text-left font-normal text-muted-foreground',
@@ -121,13 +116,14 @@ function Directory({
             )}
             onClick={() => void props.onOpenFile(child)}
           >
-            {entry.name === 'SKILL.md' ? (
+            {opening ? (
+              <L4LoadingSpinner className="pi-desk-wait size-3.5 shrink-0" aria-hidden="true" />
+            ) : entry.name === 'SKILL.md' ? (
               <FileTextIcon className="size-3.5 shrink-0" />
             ) : (
               <FileCodeIcon className="size-3.5 shrink-0" />
             )}
             <span className="min-w-0 flex-1 truncate">{entry.name}</span>
-            {opening && <L4LoadingSpinner className="size-3.5 shrink-0" />}
           </Button>
         )
       })}
@@ -213,6 +209,7 @@ function Skill({
       <Button
         variant="ghost"
         aria-label={t('skillName', { name: skill.name })}
+        aria-busy={pending && !expanded}
         aria-expanded={expanded}
         title={`${skill.description}\n${skill.skillPath}`}
         className={cn(
@@ -235,8 +232,11 @@ function Skill({
             </p>
           )}
         </div>
-        {pending ? (
-          <L4LoadingSpinner className="size-3.5 shrink-0 text-muted-foreground" />
+        {pending && !expanded ? (
+          <L4LoadingSpinner
+            className="pi-desk-wait size-3.5 shrink-0 text-muted-foreground"
+            aria-hidden="true"
+          />
         ) : skill.packageSource ? (
           <PackageIcon
             aria-label={t('packageSkill')}
@@ -316,9 +316,7 @@ function Scope({
             </p>
           )}
         </div>
-        {state?.loading ? (
-          <L4LoadingSpinner className="size-3.5 shrink-0 text-muted-foreground" />
-        ) : state?.data ? (
+        {state?.data ? (
           <span className="text-xs tabular-nums text-muted-foreground">
             {query ? skills.length : state.data.skills.length}
           </span>

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
+  channelColumns,
   detailResources,
   formatCompactCountdown,
   formatTimestamp,
@@ -142,6 +143,43 @@ test('CommandCode 核心额度完整则无额外资源，购买余额才增加�
   assert.deepEqual(
     detailResources(withExtra).map((r) => r.key),
     ['purchased-credits']
+  )
+})
+
+test('共享列按可见周期对齐，部分账号缺少短周期不改变周额度的位置', () => {
+  const weekly = quota('codex/secondary')
+  const resets = balance('reset-credits', 0, '剩余重置次数')
+  const short = quota('codex/primary', '5 小时额度', 18000)
+  const sources = [
+    source('cpa', [account([weekly, resets]), account([short, weekly], { key: 'second' })])
+  ]
+  assert.deepEqual(
+    channelColumns(quotaRecords(sources), 'zh-CN').map((column) => column.label),
+    ['5 小时剩余', '每周剩余', '可重置次数']
+  )
+  const hidden = new Set([resourceVisibilityKey('codex', short)])
+  assert.deepEqual(
+    channelColumns(quotaRecords(sources, hidden), 'en').map((column) => column.label),
+    ['Weekly remaining', 'Resets left']
+  )
+})
+
+test('同列包含不同周期或不同余额时不共用误导性标题', () => {
+  const cpa = source('cpa', [
+    account([quota('codex/primary', '5 小时额度', 18000)]),
+    account([quota('daily', '日额度', 86400)], { key: 'second', type: 'devin' })
+  ])
+  assert.deepEqual(channelColumns(quotaRecords([cpa]), 'zh-CN'), [])
+  const command = source('commandcode', [
+    account([balance('monthly-credits', 4, '月度 Credits 余额')], { type: 'commandcode' }),
+    account([balance('purchased-credits', 5, '购买 Credits 余额')], {
+      type: 'commandcode',
+      key: 'second'
+    })
+  ])
+  assert.deepEqual(
+    channelColumns(quotaRecords([command]), 'zh-CN').map((column) => column.label),
+    ['购买 Credits 余额', '月余额']
   )
 })
 

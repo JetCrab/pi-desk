@@ -37,6 +37,8 @@ interface L2WorkbenchChatViewportManagerProps {
   visible?: boolean
   running: boolean
   ready: boolean
+  finding: boolean
+  findReturn: L2WorkbenchChatViewportSnapshot | null
   containsTail: boolean
   latestUserAnchor: string | null
   entrySnapshot: L2WorkbenchChatViewportSnapshot | null
@@ -51,7 +53,9 @@ function activeTailTurn(scrollElement: HTMLElement): HTMLElement | null {
   return scrollElement.querySelector<HTMLElement>('[data-chat-tail-space]')
 }
 
-function captureSnapshot(scrollElement: HTMLElement): L2WorkbenchChatViewportSnapshot | null {
+export function captureL2WorkbenchChatViewport(
+  scrollElement: HTMLElement
+): L2WorkbenchChatViewportSnapshot | null {
   const containerTop = scrollElement.getBoundingClientRect().top
   let closest: { messageId: string; offset: number; distance: number } | null = null
   for (const message of scrollElement.querySelectorAll<HTMLElement>('[data-chat-scroll-anchor]')) {
@@ -69,6 +73,8 @@ export function L2WorkbenchChatViewportManager({
   visible = true,
   running,
   ready,
+  finding,
+  findReturn,
   containsTail,
   latestUserAnchor,
   entrySnapshot,
@@ -86,6 +92,7 @@ export function L2WorkbenchChatViewportManager({
   )
   const previousPageVisibleRef = useRef(pageVisible)
   const positioningRef = useRef(false)
+  const restoredFindRef = useRef<L2WorkbenchChatViewportSnapshot | null>(null)
   const initializedRef = useRef(false)
   const positionedUserAnchorRef = useRef<string | null>(null)
   // 首屏定位目标跨布局效果重建保留，开始交互或离开视图时释放。
@@ -142,7 +149,10 @@ export function L2WorkbenchChatViewportManager({
         suspendedViewportRef.current =
           !active && containsTail && state.isAtBottom
             ? 'follow'
-            : { snapshot: captureSnapshot(scrollElement), scrollTop: scrollElement.scrollTop }
+            : {
+                snapshot: captureL2WorkbenchChatViewport(scrollElement),
+                scrollTop: scrollElement.scrollTop
+              }
         logL3ConversationScroll('viewport:suspend', scrollElement, {
           follow: suspendedViewportRef.current === 'follow'
         })
@@ -193,6 +203,15 @@ export function L2WorkbenchChatViewportManager({
   useLayoutEffect(() => {
     const returnedToPage = pageVisible && !previousPageVisibleRef.current
     previousPageVisibleRef.current = pageVisible
+    // 跨窗口返回时离屏轮次会重新排版，沿用首屏锚点校正，避免瞬时触底恢复跟随。
+    if (findReturn && findReturn !== restoredFindRef.current && !followRequested) {
+      restoredFindRef.current = findReturn
+      entryPositionRef.current = { anchor: findReturn, follow: false }
+    } else if (finding && !followRequested && initializedRef.current) {
+      entryPositionRef.current = null
+      stopScroll()
+      return
+    }
     if (returnedToPage && visible && !running) {
       initializedRef.current = false
       entrySnapshotRef.current = null
@@ -364,6 +383,8 @@ export function L2WorkbenchChatViewportManager({
     }
   }, [
     containsTail,
+    finding,
+    findReturn,
     followRequested,
     latestUserAnchor,
     onClearSnapshot,
@@ -381,7 +402,7 @@ export function L2WorkbenchChatViewportManager({
 
   useEffect(() => {
     const scrollElement = scrollRef.current
-    if (!scrollElement || !visible) return
+    if (!scrollElement || !visible || finding) return
 
     const resumeFollowAtBottom = (): void => {
       logL3ConversationScroll('viewport:scroll', scrollElement, {
@@ -408,7 +429,7 @@ export function L2WorkbenchChatViewportManager({
 
     scrollElement.addEventListener('scroll', resumeFollowAtBottom, { passive: true })
     return () => scrollElement.removeEventListener('scroll', resumeFollowAtBottom)
-  }, [latestUserAnchor, onClearSnapshot, scrollRef, scrollToBottom, state, visible])
+  }, [finding, latestUserAnchor, onClearSnapshot, scrollRef, scrollToBottom, state, visible])
 
   useLayoutEffect(() => {
     if (!running || !visible) return
@@ -422,7 +443,7 @@ export function L2WorkbenchChatViewportManager({
         onClearSnapshot()
         return
       }
-      const snapshot = captureSnapshot(scrollElement)
+      const snapshot = captureL2WorkbenchChatViewport(scrollElement)
       if (snapshot) onSaveSnapshot(snapshot)
       else onClearSnapshot()
     }

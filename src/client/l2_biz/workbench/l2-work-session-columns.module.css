@@ -3,6 +3,28 @@
   container-type: inline-size;
 }
 
+.findHost:empty,
+.findHost:has([role='search']) + div {
+  display: none;
+}
+
+.findHost:has([role='search']) {
+  width: min(68%, 26rem);
+  padding-block: 0.5rem;
+}
+
+@container work-session-chat (width < 33rem) {
+  .sessionHeader:has([role='search']) {
+    flex-wrap: wrap;
+    row-gap: 0;
+    padding-top: 0.5rem;
+  }
+
+  .findHost:has([role='search']) {
+    width: 100%;
+  }
+}
+
 .headerActionIcon {
   display: none;
 }

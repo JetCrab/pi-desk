@@ -18,6 +18,7 @@ import {
   waitFor,
   evaluate,
   clickAriaLabel,
+  clickText,
   screenshot,
   stopBrowserTree
 } from './l4-browser-cdp-runtime.mjs'
@@ -62,14 +63,15 @@ try {
     JSON.stringify({ packages: [], enableInstallTelemetry: false })
   )
   await writeFile(
-    join(agentDir, 'config/pi-desk-settings.json'),
-    JSON.stringify({ region: { locale: 'zh-CN', timeZone: 'UTC' } })
+    join(agentDir, 'config/pi-desk.yaml'),
+    JSON.stringify({ 'pi-desk': { settings: { region: { locale: 'zh-CN', timeZone: 'UTC' } } } })
   )
   server = spawnE2eServer({
     projectRoot,
     agentDir,
     port,
     development: true,
+    managed: true,
     nextDirectory: join(build, '.next'),
     environment: {
       HOME: join(root, 'home'),
@@ -77,8 +79,7 @@ try {
       PI_OFFLINE: '1',
       PI_DESK_STANDBY: '',
       PI_DESK_DESKTOP_CONFIG: '',
-      PI_DESK_DESKTOP_EXECUTABLE: '',
-      PI_DESK_MANAGED_RESTART: ''
+      PI_DESK_DESKTOP_EXECUTABLE: ''
     },
     onOutput: (text) => {
       log = (log + text).slice(-80000)
@@ -134,24 +135,85 @@ try {
   )
   await clickAriaLabel(page, '设置')
   await clickAriaLabel(page, '设置分类：系统与数据')
-  await evaluate(
-    page,
-    `[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='访问保护').click()`
-  )
+  const overview = `['环境备份与恢复','访问保护','关于','修改密码','当前版本'].every(text=>document.body.innerText.includes(text)) && document.querySelector('button[aria-label="登录记录"] time')?.dateTime === ${JSON.stringify(new Date(records[0].loggedInAt).toISOString())}`
+  const history = `document.querySelector('[role="dialog"] table')`
+  const passwordInput = `document.querySelector('input[autocomplete="new-password"]')`
+  await waitFor(page, overview, '单页显示三组设置和最近成功登录时间', () => log)
+  assert.ok(await evaluate(page, `!${history} && !${passwordInput}`))
   await waitFor(
     page,
-    `document.querySelector('#login-activity-title')?.parentElement.parentElement.innerText.includes('192.0.2.43')`,
-    '最近登录摘要',
-    () => log
+    `document.querySelector('[aria-label="导出备份"]')?.disabled === false`,
+    '受管备份入口就绪'
   )
-  const section = `document.querySelector('#login-activity-title').closest('section')`
-  assert.equal(await evaluate(page, `${section}.querySelector('details').open`), false)
-  await evaluate(page, `${section}.querySelector('summary').click()`)
-  assert.equal(await evaluate(page, `${section}.querySelectorAll('tbody tr').length`), 3)
+  await evaluate(page, `document.documentElement.classList.add('dark')`)
+  await writeFile(join(evidence, 'overview.png'), await screenshot(page))
+  await evaluate(page, `document.querySelector('input[aria-label="搜索设置"]').focus()`)
+  await page.send('Input.insertText', { text: '访问保护' })
+  await waitFor(
+    page,
+    `!!document.querySelector('[aria-label="设置分类：访问保护"]')`,
+    '搜索访问保护'
+  )
+  await clickAriaLabel(page, '设置分类：访问保护')
+  await waitFor(
+    page,
+    `document.activeElement?.textContent.trim() === '访问保护' && ${overview}`,
+    '搜索定位后保留其他两组设置'
+  )
+  await clickAriaLabel(page, '更多保护选项')
+  await waitFor(page, `document.body.innerText.includes('关闭保护')`, '更多保护操作')
+  await clickText(page, '关闭保护')
+  await waitFor(page, `document.body.innerText.includes('关闭登录保护？')`, '关闭保护前确认')
+  await clickText(page, '取消')
+  await waitFor(
+    page,
+    `!document.body.innerText.includes('关闭登录保护？') && ${overview}`,
+    '取消关闭保护'
+  )
+  await clickText(page, '修改密码')
+  await waitFor(page, `!!${passwordInput}`, '按需显示改密表单')
+  await clickText(page, '生成密码')
+  await waitFor(page, `${passwordInput}?.value.length === 16`, '生成密码')
+  await clickText(page, '取消')
+  await waitFor(page, `!${passwordInput}`, '取消改密')
+  await clickText(page, '修改密码')
+  await waitFor(page, `${passwordInput}?.value === ''`, '再次改密不保留密码')
+  await writeFile(join(evidence, 'password.png'), await screenshot(page))
+  await clickText(page, '取消')
+  await waitFor(page, `!${passwordInput}`, '回到设置页')
+  await clickAriaLabel(page, '来源 IP 设置')
+  await waitFor(
+    page,
+    `document.querySelector('[role="dialog"] textarea')?.value === '127.0.0.1'`,
+    '显示已保存的来源设置'
+  )
   await evaluate(
     page,
-    `document.documentElement.classList.add('dark');${section}.scrollIntoView({block:'center'})`
+    `(() => {
+    const select = document.querySelector('[role="dialog"] select')
+    select.value = 'all'
+    select.dispatchEvent(new Event('change', { bubbles: true }))
+  })()`
   )
+  await clickText(page, '保存来源设置')
+  await waitFor(
+    page,
+    `document.activeElement?.textContent.trim() === '取消' && document.activeElement.closest('[role="dialog"]')?.innerText.includes('信任所有入口的转发头')`,
+    '来源风险确认框获得焦点'
+  )
+  await clickText(page, '取消')
+  await waitFor(
+    page,
+    `document.querySelector('[role="dialog"] select')?.disabled === false`,
+    '取消确认后保留来源设置弹窗'
+  )
+  await clickText(page, '取消')
+  await waitFor(page, `!document.querySelector('[role="dialog"] select')`, '取消来源设置')
+  assert.deepEqual((await settings()).data.activity.source, policy)
+  await clickAriaLabel(page, '登录记录')
+  await waitFor(page, `${history}?.innerText.includes('192.0.2.43')`, '查看失败登录来源', () => log)
+  assert.equal(await evaluate(page, `${history}.tBodies[0].rows.length`), 3)
+  assert.ok(await evaluate(page, `${history}.innerText.includes('192.0.2.42')`))
   await writeFile(join(evidence, 'desktop.png'), await screenshot(page))
   console.log('桌面历史已验证，检查窄屏布局')
   let timer
@@ -161,22 +223,22 @@ try {
         await setViewport(page, 390, 844, true)
         await waitFor(
           page,
-          `document.documentElement.clientWidth <= 390 && !!document.querySelector('#login-activity-title')`,
+          `document.documentElement.clientWidth <= 390 && !!${history}`,
           '窄屏登录记录'
         )
-        await evaluate(
-          page,
-          `document.documentElement.classList.remove('dark');${section}.scrollIntoView({block:'center',behavior:'instant'})`
-        )
+        await evaluate(page, `document.documentElement.classList.remove('dark')`)
         assert.equal(
           await evaluate(page, 'document.documentElement.scrollWidth <= innerWidth + 1'),
           true
         )
-        const { data } = await page.send('Page.captureScreenshot', {
-          format: 'png',
-          fromSurface: true
-        })
-        await writeFile(join(evidence, 'mobile.png'), Buffer.from(data, 'base64'))
+        assert.ok(await evaluate(page, `${history}.getBoundingClientRect().right <= innerWidth`))
+        await writeFile(join(evidence, 'mobile.png'), await screenshot(page))
+        await evaluate(
+          page,
+          `${history}.closest('[role="dialog"]').querySelector('[aria-label="关闭弹窗"]').click()`
+        )
+        await waitFor(page, `!${history} && ${overview}`, '关闭历史返回单页')
+        await writeFile(join(evidence, 'mobile-overview.png'), await screenshot(page))
       })(),
       new Promise((_, reject) => {
         timer = setTimeout(() => reject(new Error('窄屏布局或截图超时')), 35000)
@@ -185,6 +247,23 @@ try {
   } finally {
     clearTimeout(timer)
   }
+  await clickText(page, '备份范围')
+  await waitFor(page, `document.body.innerText.includes('普通项目源码')`, '备份范围弹窗')
+  await evaluate(
+    page,
+    `[...document.querySelectorAll('[role="dialog"]')].find(dialog => dialog.innerText.includes('普通项目源码')).querySelector('[aria-label="关闭弹窗"]').click()`
+  )
+  await waitFor(page, `!document.body.innerText.includes('普通项目源码')`, '关闭备份范围')
+  await evaluate(
+    page,
+    `Object.defineProperty(navigator,'clipboard',{value:{writeText: async text => { window.copiedVersion = text }}}); true`
+  )
+  await clickAriaLabel(page, '复制版本号')
+  await waitFor(
+    page,
+    `window.copiedVersion?.startsWith('v') && document.body.innerText.includes(window.copiedVersion) && document.body.innerText.includes('已复制版本号')`,
+    '复制实际显示的版本号'
+  )
   console.log('窄屏截图已生成，检查关闭保护后的历史访问')
   await post('/api/auth-settings/replace', { password: null }, { Cookie: cookie, Origin: origin })
   assert.equal((await settings()).data.activity, undefined)

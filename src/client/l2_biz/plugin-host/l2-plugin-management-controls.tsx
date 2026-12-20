@@ -1,6 +1,14 @@
 'use client'
 
-import { Trash2Icon } from 'lucide-react'
+import { useState } from 'react'
+import {
+  ArrowUpIcon,
+  EllipsisIcon,
+  PanelsTopLeftIcon,
+  RotateCcwIcon,
+  Trash2Icon
+} from 'lucide-react'
+import { Popover, PopoverContent, PopoverTrigger } from '@client/l4_foundation/ui/shadcn/popover'
 import { L4LoadingSpinner } from '@client/l4_foundation/ui/loading/l4-loading-spinner'
 import { useTranslation } from 'react-i18next'
 import type { L2PluginManagementItem } from '@common/l2_biz/plugin/l2-plugin-management-contract'
@@ -21,6 +29,7 @@ interface L2PluginManagementControlsProps {
   displayName: string
   disabled: boolean
   pending: boolean
+  onDetail?: () => void
   onAction: (action: L2PluginManagementControlAction) => void
 }
 
@@ -29,49 +38,136 @@ export function L2PluginManagementControls({
   displayName,
   disabled,
   pending,
+  onDetail,
   onAction
 }: L2PluginManagementControlsProps): React.JSX.Element {
   const { t } = useTranslation('pluginManagement')
+  const [open, setOpen] = useState(false)
   const enabled = plugin.status !== 'disabled'
+  const blocked = disabled || pending
+  const canUpdate = plugin.kind !== 'extension' && plugin.updateAvailable
+  const updateLabel = plugin.availableVersion
+    ? `${t('update')} v${plugin.availableVersion}`
+    : t('update')
+  const run = (action: L2PluginManagementControlAction): void => {
+    setOpen(false)
+    onAction(action)
+  }
+  const reload = (
+    <Button
+      variant={onDetail ? 'ghost' : 'outline'}
+      aria-label={t('reloadSource', { name: displayName })}
+      disabled={blocked}
+      onClick={() => run('reload')}
+    >
+      <RotateCcwIcon />
+      {t('reloadOne')}
+    </Button>
+  )
+  const remove =
+    plugin.kind !== 'extension' ? (
+      <Button
+        variant="ghost"
+        className="text-destructive hover:text-destructive"
+        aria-label={t('removeNamed', { name: displayName })}
+        disabled={blocked}
+        onClick={() => run('remove')}
+      >
+        {onDetail ? <Trash2Icon /> : null}
+        {t('remove')}
+      </Button>
+    ) : null
+  if (!onDetail) {
+    return (
+      <div className="flex w-full flex-wrap items-center justify-end gap-2">
+        {remove}
+        <span className="flex-1" />
+        <Button
+          variant="outline"
+          disabled={blocked}
+          onClick={() => onAction(enabled ? 'disable' : 'enable')}
+        >
+          {t(enabled ? 'disable' : 'enable')}
+        </Button>
+        {reload}
+        {canUpdate ? (
+          <Button disabled={blocked} onClick={() => onAction('update')}>
+            {t('update')}
+          </Button>
+        ) : null}
+      </div>
+    )
+  }
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      {plugin.updateAvailable && plugin.kind !== 'extension' ? (
-        <Button size="sm" disabled={disabled || pending} onClick={() => onAction('update')}>
-          {t('update')}
+    <>
+      {canUpdate ? (
+        <Button
+          size="sm"
+          variant="ghost"
+          className="col-start-2 row-start-1 gap-1 bg-blue-600/10 px-2 text-[0.8125rem] text-blue-700 hover:bg-blue-600/15 hover:text-blue-700 dark:text-blue-300 dark:hover:text-blue-300"
+          title={updateLabel}
+          aria-label={updateLabel}
+          disabled={blocked}
+          onClick={() => onAction('update')}
+        >
+          <ArrowUpIcon className="size-3.5" />
+          <span className="@max-lg/plugins:hidden">{t('update')}</span>
+          {plugin.availableVersion ? (
+            <span className="tabular-nums @max-3xl/plugins:hidden">v{plugin.availableVersion}</span>
+          ) : null}
         </Button>
       ) : null}
-      <Button
-        size="sm"
-        variant="outline"
-        aria-label={t('reloadSource', { name: displayName })}
-        disabled={disabled || pending}
-        onClick={() => onAction('reload')}
+      <label
+        className="col-start-4 row-start-1 flex min-h-8 cursor-pointer items-center"
+        title={t(enabled ? 'enabled' : 'disabled')}
       >
-        {t('reloadOne')}
-      </Button>
-      <label className="flex min-h-8 cursor-pointer items-center gap-2 text-sm text-muted-foreground">
         <Switch
           checked={enabled}
           aria-label={t('togglePlugin', { name: displayName })}
           disabled={disabled || pending}
           onCheckedChange={(checked) => onAction(checked ? 'enable' : 'disable')}
         />
-        {t(enabled ? 'enabled' : 'disabled')}
       </label>
-      {plugin.kind !== 'extension' ? (
-        <Button
-          size="icon-sm"
-          variant="ghost"
-          className="text-muted-foreground hover:text-destructive"
-          aria-label={t('removeNamed', { name: displayName })}
-          title={t('remove')}
-          disabled={disabled || pending}
-          onClick={() => onAction('remove')}
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger
+          render={
+            <Button
+              size="icon"
+              variant="ghost"
+              className="col-start-5 row-start-1 text-muted-foreground"
+              aria-label={t('moreNamed', { name: displayName })}
+              title={t('more')}
+            />
+          }
         >
-          <Trash2Icon />
-        </Button>
-      ) : null}
-    </div>
+          <EllipsisIcon className="size-[1.125rem]" />
+        </PopoverTrigger>
+        <PopoverContent
+          align="end"
+          positionerClassName="z-[120]"
+          finalFocus
+          className="w-fit min-w-40 gap-0.5 p-1 [&_button]:justify-start"
+        >
+          <Button
+            variant="ghost"
+            onClick={() => {
+              setOpen(false)
+              onDetail()
+            }}
+          >
+            <PanelsTopLeftIcon />
+            {t('pluginDetails')}
+          </Button>
+          {reload}
+          {remove ? (
+            <>
+              <div className="my-1 border-t" />
+              {remove}
+            </>
+          ) : null}
+        </PopoverContent>
+      </Popover>
+    </>
   )
 }
 

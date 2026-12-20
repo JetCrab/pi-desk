@@ -389,23 +389,19 @@ export class L3ProjectFileRuntime {
   setTreeScrollTop(value: number): void {
     this.state.treeScrollTop = value
   }
-  refreshTree(): void {
+  async refreshTree(): Promise<void> {
     this.compactRequests.clear()
     for (const request of this.directoryRequests.values()) request.controller.abort()
     this.directoryRequests.clear()
-    this.state.directories.clear()
+    for (const path of this.state.directories.keys()) {
+      if (path && !this.state.expandedPaths.has(path)) this.state.directories.delete(path)
+    }
     this.cancelSearch()
-    this.state.search = emptySearch(this.searchInput())
-    this.publish()
-    void this.ensureRoot().then(() => {
-      if (this.disposed) return
-      for (const path of this.state.expandedPaths) void this.ensureDirectory(path)
-      if (this.state.searchOpen && this.state.search.query.trim()) {
-        this.cancelSearch()
-        this.state.search = { ...this.state.search, status: 'loading' }
-        void this.search(this.state.search.query)
-      }
-    })
+    const paths = new Set(['', ...this.state.expandedPaths])
+    await Promise.all([
+      ...Array.from(paths, (path) => this.ensureDirectory(path, true)),
+      this.state.searchOpen && this.search(this.state.search.query, true)
+    ])
   }
   setSearchQuery(query: string): void {
     if (this.disposed || this.state.search.query === query) return
@@ -433,20 +429,22 @@ export class L3ProjectFileRuntime {
     const { query, scope, caseSensitive, wholeWord, regex } = this.state.search
     return { query, scope, caseSensitive, wholeWord, regex }
   }
-  async search(query: string): Promise<void> {
+  async search(query: string, refresh = false): Promise<void> {
     if (
       this.disposed ||
       !query.trim() ||
       this.state.search.query !== query ||
-      this.state.search.status === 'ready' ||
+      (!refresh && this.state.search.status === 'ready') ||
       this.searchRequest
     )
       return
     const request = new AbortController()
     this.searchRequest = request
     const input = this.searchInput()
-    this.state.search = emptySearch(input)
-    this.publish()
+    if (this.state.search.status !== 'ready') {
+      this.state.search = emptySearch(input)
+      this.publish()
+    }
     try {
       const result = await this.reader.search(input, request.signal)
       if (this.searchRequest !== request) return
@@ -554,16 +552,10 @@ export class L3ProjectFileRuntime {
     else if (state.activePath && previousActive !== state.activePath)
       void this.ensureDocument(state.activePath)
   }
-  reloadFile(path: string): void {
-    if (!this.state.tabs.includes(path)) return
-    if (this.state.activePath === path && this.navigation) {
-      // 面板显示时的自动重读与搜索定位共用刷新，不能清除待消费的目标行。
-      void this.ensureDocument(path, true)
-      return
-    }
-    this.invalidateDocument(path)
-    this.publish()
-    void this.ensureDocument(path)
+  reloadFile(path: string): Promise<void> {
+    // 主动重载图片需要替换 Blob URL；后台校验仍能复用同一张图。
+    if (this.state.documents.get(path)?.status === 'image') this.invalidateDocument(path)
+    return this.ensureDocument(path, true)
   }
   async ensureDocument(path: string, refresh = false): Promise<void> {
     if (this.disposed || !this.state.tabs.includes(path) || this.documentRequests.has(path)) return
@@ -758,12 +750,9 @@ export class L3ProjectFileRuntime {
   closeDiff(): void {
     this.closeTabs(null, 'current')
   }
-  reloadDiff(): void {
+  async reloadDiff(): Promise<void> {
     const diff = this.state.activeDiff
-    if (!diff || this.disposed) return
-    this.invalidateDiff(diff)
-    this.publish()
-    void this.ensureDiff(diff)
+    if (diff) await this.ensureDiff(diff, true)
   }
   refreshDiff(): void {
     const diff = this.state.activeDiff
@@ -785,7 +774,9 @@ export class L3ProjectFileRuntime {
     if (this.state.activeDiff) saveL4CodePreferences({ collapseUnchanged })
   }
   handleGitBranchChanged(repositoryRoot: string): void {
-    this.refreshTree()
+    this.state.directories.clear()
+    this.state.search = emptySearch(this.searchInput())
+    void this.refreshTree()
     for (const path of this.state.tabs) {
       if (repositoryRoot && path !== repositoryRoot && !path.startsWith(`${repositoryRoot}/`))
         continue

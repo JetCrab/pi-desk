@@ -54,6 +54,7 @@ test('后台分析读取共享地区，改变地区及重启后不误用旧缓�
           id: 'post',
           title: 'Post',
           text: 'Original text',
+          quote: { author: '@bob', text: 'Original quote', link: 'https://x.com/bob/status/2' },
           publishedAt: 1000,
           link: 'https://x.com/alice/status/1',
           analysis: { translation: '旧中文译文', reset: { level: 'none', reason: '无' }, times: [] }
@@ -74,6 +75,7 @@ test('后台分析读取共享地区，改变地区及重启后不误用旧缓�
       regions.push({ ...target })
       return {
         translation: target.locale === 'en' ? 'English translation' : '中文译文',
+        quoteTranslation: target.locale === 'en' ? 'English quote' : '引用译文',
         reset: { level: 'none' as const, reason: 'none' },
         times: []
       }
@@ -86,10 +88,12 @@ test('后台分析读取共享地区，改变地区及重启后不误用旧缓�
     'English translation'
   )
   assert.deepEqual(regions, [{ locale: 'en', timeZone: 'America/New_York' }])
+  assert.equal(runtime.snapshot().records[0]?.quotePreview, '@bob · English quote')
   region = { locale: 'zh-CN', timeZone: 'Asia/Kathmandu' }
   for (const listener of listeners) listener()
   assert.equal(runtime.snapshot().records[0]?.translated, false)
   assert.equal(runtime.snapshot().records[0]?.preview, 'Original text')
+  assert.equal(runtime.snapshot().records[0]?.quotePreview, '@bob · Original quote')
   await waitFor(() => runtime.record('post')?.analysis === null)
   assert.equal((await runtime.translateRecord('post'))?.analysis?.translation, '中文译文')
   assert.equal(runtime.record('post')?.text, 'Original text')

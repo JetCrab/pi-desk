@@ -58,7 +58,7 @@ export function L2WorkbenchSlashCommandMenu({
       aria-busy={loading}
       className="absolute bottom-full left-[-1px] z-20 mb-2 flex w-[calc(100%+2px)] origin-bottom-left flex-col overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-md animate-in fade-in-0 zoom-in-95 slide-in-from-bottom-2 duration-100"
     >
-      <div className="pi-desk-chat-scrollbar max-h-72 overflow-x-hidden overflow-y-auto overscroll-contain p-1 scroll-py-8 max-sm:max-h-[40dvh]">
+      <div className="pi-desk-chat-scrollbar h-[min(16rem,40dvh)] overflow-x-hidden overflow-y-auto overscroll-contain p-1 scroll-py-8">
         {groups.map((group, groupIndex) => (
           <section
             key={group.source}
@@ -116,23 +116,25 @@ export function L2WorkbenchSlashCommandMenu({
         ))}
 
         {!hasCommands ? (
-          <div className="flex min-h-20 items-center justify-center gap-2 px-4 text-xs text-muted-foreground">
+          <div
+            className={cn(
+              'flex min-h-20 items-center justify-center gap-2 px-4 text-xs text-muted-foreground',
+              loading && 'pi-desk-wait'
+            )}
+          >
             {loading ? <L4LoadingSpinner className="size-3.5" /> : null}
             <span>{loading ? t('slashLoading') : error ? t('slashFailed') : t('slashEmpty')}</span>
-          </div>
-        ) : status ? (
-          <div className="flex min-h-7 items-center gap-2 px-2 text-xs text-muted-foreground">
-            {loading ? <L4LoadingSpinner className="size-3" /> : null}
-            <span>{status}</span>
           </div>
         ) : null}
       </div>
 
       <div className="flex min-h-7 items-center justify-between gap-3 border-t px-2.5 text-xs text-muted-foreground">
-        <span className="tabular-nums">
-          {groups.length > 0
-            ? t('slashSummary', { commands: commandCount, groups: groups.length })
-            : t('slashCount', { count: commandCount })}
+        <span className={cn('truncate tabular-nums', hasCommands && loading && 'pi-desk-wait')}>
+          {hasCommands && status
+            ? status
+            : groups.length > 0
+              ? t('slashSummary', { commands: commandCount, groups: groups.length })
+              : t('slashCount', { count: commandCount })}
         </span>
         <span className="flex items-center gap-2 max-sm:hidden" aria-hidden="true">
           <span>{t('slashUpDown')}</span>

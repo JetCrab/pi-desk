@@ -88,7 +88,9 @@ export class TiboRuntime {
       records: this.data.records.map(({ text, quote, analysis, ...post }) => ({
         ...post,
         preview: (analysisCurrent ? (analysis?.translation ?? text) : text).slice(0, 240),
-        quotePreview: quote ? `${quote.author} · ${quote.text.slice(0, 120)}` : null,
+        quotePreview: quote
+          ? `${quote.author} · ${(analysisCurrent ? (analysis?.quoteTranslation ?? quote.text) : quote.text).slice(0, 120)}`
+          : null,
         resetLevel: analysisCurrent ? (analysis?.reset.level ?? null) : null,
         translated: analysisCurrent && analysis !== null
       }))

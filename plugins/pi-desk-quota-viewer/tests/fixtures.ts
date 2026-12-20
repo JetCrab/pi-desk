@@ -23,7 +23,8 @@ export function balance(key: string, value = 0, label = '余额'): QuotaResource
     kind: 'balance',
     label,
     scope: {},
-    unit: { kind: 'currency', code: 'USD' },
+    unit:
+      key === 'reset-credits' ? { kind: 'custom', label: '次' } : { kind: 'currency', code: 'USD' },
     available: { state: 'known', value },
     expiresAt: null
   }

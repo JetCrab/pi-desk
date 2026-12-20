@@ -240,15 +240,21 @@ function Settings({
             >
               使用说明 ↗
             </a>
-            <PluginButton disabled={!dirty || saving} onClick={() => void save()}>
-              {saving ? <PluginSpinner /> : null}
-              {saving ? '保存中…' : '保存设置'}
+            <PluginButton
+              disabled={!dirty || saving}
+              aria-label="保存设置"
+              aria-busy={saving}
+              style={{ minWidth: '5rem' }}
+              onClick={() => void save()}
+            >
+              {saving ? <PluginSpinner /> : '保存设置'}
             </PluginButton>
           </PluginActionRow>
         }
       />
       <div className="subagent-settings-content">
         <PluginLoadingState
+          className={loading ? 'pi-desk-wait' : undefined}
           loading={loading && !snapshot}
           error={!snapshot ? error : null}
           onRetry={() => void retry()}

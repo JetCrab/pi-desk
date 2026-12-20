@@ -1,12 +1,10 @@
 'use client'
 
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type {
-  L3PiSessionSearchQuery,
-  L3PiSessionSearchScope
+import {
+  L3PiSessionSearchScopeSchema,
+  type L3PiSessionSearchQuery
 } from '@common/l3_modules/pi/l3-pi-session-search-contract'
-
-export const L2_WORKBENCH_DEFAULT_SEARCH_IN: readonly L3PiSessionSearchScope[] = ['title', 'user']
 
 export interface L2WorkbenchSessionSearchResult<T> {
   data: T | null
@@ -19,14 +17,12 @@ export function useL2WorkbenchSessionSearch<T>({
   active,
   scope,
   query,
-  searchIn,
   request,
   failureMessage
 }: {
   active: boolean
   scope: unknown
   query: string
-  searchIn: readonly L3PiSessionSearchScope[]
   request: (input: L3PiSessionSearchQuery, signal: AbortSignal, forceRefresh: boolean) => Promise<T>
   failureMessage: string
 }): L2WorkbenchSessionSearchResult<T> {
@@ -34,8 +30,8 @@ export function useL2WorkbenchSessionSearch<T>({
   const forceRefreshRef = useRef(false)
   const normalizedQuery = query.trim()
   const key = useMemo(
-    () => ({ active, scope, query: normalizedQuery, searchIn, request, attempt, failureMessage }),
-    [active, scope, normalizedQuery, searchIn, request, attempt, failureMessage]
+    () => ({ active, scope, query: normalizedQuery, request, attempt, failureMessage }),
+    [active, scope, normalizedQuery, request, attempt, failureMessage]
   )
   const [state, setState] = useState<{
     key: typeof key
@@ -56,7 +52,7 @@ export function useL2WorkbenchSessionSearch<T>({
     const timer = window.setTimeout(
       () => {
         void request(
-          { query: key.query, searchIn: [...key.searchIn] },
+          { query: key.query, searchIn: L3PiSessionSearchScopeSchema.options },
           controller.signal,
           forceRefresh
         ).then(

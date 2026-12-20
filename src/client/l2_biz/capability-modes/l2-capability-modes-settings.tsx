@@ -133,6 +133,7 @@ export function L2CapabilityModesSettings({
             size="icon-sm"
             variant="ghost"
             aria-label={t('refreshCatalog')}
+            aria-busy={editor.loading}
             title={t('refreshCatalog')}
             disabled={busy || editor.loading}
             onClick={() => void editor.load(true)}
@@ -151,15 +152,6 @@ export function L2CapabilityModesSettings({
           className="shrink-0 whitespace-pre-wrap border-b px-4 py-3 text-sm text-destructive"
         >
           {editor.error}
-        </div>
-      )}
-      {editor.loading && drafts.saved === null && (
-        <div
-          role="status"
-          className="flex shrink-0 items-center gap-2 border-b px-4 py-3 text-sm text-muted-foreground"
-        >
-          <L4LoadingSpinner className="size-4" />
-          {t('loadingCatalog')}
         </div>
       )}
       <div className="grid min-h-0 flex-1 grid-cols-1 @min-[640px]:grid-cols-[13rem_minmax(0,1fr)]">

@@ -144,6 +144,15 @@ runtime:
 
 支持会话多目录预览的宿主会登记选中工作区的 root，供文件查看器使用；这不会改变 Pi CWD。独立 Pi 使用同一工具与项目配置，不提供 Web 侧栏。
 
+## 同会话扩展访问工作区目录
+
+原生扩展可通过 `pi.events.emit('pi-workspace:directories/v1', request)` 按需查询。插件同步调用 `request.reply(promise)`，未安装或未就绪时没有回调。该事件只在当前 Pi 会话内使用。
+
+- `{ reply }`：Promise 返回 `{ active, workspaces: [{ workspaceRef, label }] }`，仅列出已占用且通过校验的工作区。
+- `{ workspaceRef, until, reply }`：`until` 为调用方的 `AbortSignal`。Promise 返回本次占用的绝对目录；未受信任、占用失效或正在执行项目命令时拒绝。调用方在目录操作全部结束后必须在 `finally` 中调用对应 `AbortController.abort()`，包括失败或取消。后台排队的操作要等到实际结束再释放。
+
+使用目录不会切换会话选择或释放占用。多个扩展可以同时使用目录，使用期间同一服务进程中的项目命令会拒绝启动。此保护不阻止进程外的文件修改。
+
 ## 开发
 
 在仓库根目录安装依赖后，构建 SDK 和本插件：

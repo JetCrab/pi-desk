@@ -1,7 +1,6 @@
 'use client'
 
 import { ArrowRightIcon } from 'lucide-react'
-import { L4LoadingSpinner } from '@client/l4_foundation/ui/loading/l4-loading-spinner'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { PromptInputButton } from '@client/l4_foundation/ui/ai-elements/prompt-input'
@@ -139,14 +138,11 @@ export function L2WorkbenchComposerActions({
         variant="default"
         tooltip={mainLabel}
         aria-label={mainLabel}
-        disabled={stopping ? stopDisabled : sendDisabled}
+        aria-busy={!ready}
+        disabled={!ready || (stopping ? stopDisabled : sendDisabled)}
         onClick={stopping ? onInterrupt : undefined}
       >
-        {!ready ? (
-          <L4LoadingSpinner className="size-4" />
-        ) : (
-          <ComposerMorphIcon stopping={stopping} />
-        )}
+        <ComposerMorphIcon stopping={stopping} />
       </PromptInputButton>
     </div>
   )

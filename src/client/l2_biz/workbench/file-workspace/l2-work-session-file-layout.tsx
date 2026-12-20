@@ -19,7 +19,16 @@ import styles from './l2-work-session-file-layout.module.css'
 
 export const L2LazyFileWorkspaceView = dynamic(
   () => import('./l2-file-workspace-view').then((module) => module.L2FileWorkspaceView),
-  { ssr: false }
+  {
+    ssr: false,
+    loading: () => (
+      <div aria-busy="true" className="size-full bg-background">
+        <div className="flex h-10 items-center border-b px-3">
+          <div className="h-4 w-28 rounded bg-muted" />
+        </div>
+      </div>
+    )
+  }
 )
 
 interface L2WorkSessionFileLayoutProps {

@@ -117,12 +117,24 @@ export function L2WorkbenchModelPicker({
       <DropdownMenuContent
         align="start"
         side="top"
-        className="flex max-h-96 w-72 flex-col overflow-hidden p-0"
+        aria-busy={pending || catalog.status === 'loading'}
+        className="flex h-[min(22rem,var(--available-height))] w-72 flex-col overflow-hidden p-0"
       >
         <DropdownMenuGroup className="shrink-0 p-1">
           <DropdownMenuLabel>{t('currentModel')}</DropdownMenuLabel>
           <div className="mx-1 mb-1 flex items-center gap-2 rounded-md border bg-muted/50 px-2 py-2">
-            <BotIcon className="size-4 shrink-0 text-muted-foreground" />
+            {pending || (catalog.status === 'loading' && catalog.models.length === 0) ? (
+              <L4LoadingSpinner
+                className="pi-desk-wait size-4 shrink-0"
+                aria-label={
+                  pending
+                    ? t('modelChanging', { defaultValue: '正在切换模型…' })
+                    : t('modelsLoading')
+                }
+              />
+            ) : (
+              <BotIcon className="size-4 shrink-0 text-muted-foreground" />
+            )}
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-medium">
                 {selected?.name || current?.modelId || t('selectModel')}
@@ -142,20 +154,9 @@ export function L2WorkbenchModelPicker({
               {error}
             </p>
           ) : null}
-          {pending ? (
-            <p role="status" className="px-2 py-1 text-sm text-muted-foreground">
-              {t('modelChanging', { defaultValue: '正在切换模型…' })}
-            </p>
-          ) : null}
         </DropdownMenuGroup>
         <DropdownMenuSeparator className="mx-0 my-0 shrink-0" />
         <div className="pi-desk-chat-scrollbar min-h-0 flex-auto overflow-x-hidden overflow-y-auto overscroll-contain p-1">
-          {catalog.status === 'loading' ? (
-            <DropdownMenuItem disabled>
-              <L4LoadingSpinner className="size-4" />
-              {t('modelsLoading')}
-            </DropdownMenuItem>
-          ) : null}
           {catalog.status === 'error' ? (
             <>
               <p role="alert" className="wrap-anywhere px-2 py-1 text-sm text-destructive">
@@ -238,7 +239,7 @@ export function L2WorkbenchModelPicker({
         {catalog.status === 'ready' || catalog.presets.length > 0 ? (
           <>
             <DropdownMenuSeparator className="mx-0 my-0 shrink-0" />
-            <DropdownMenuGroup className="shrink-0 p-1">
+            <DropdownMenuGroup className="pi-desk-chat-scrollbar max-h-[45%] shrink-0 overflow-y-auto p-1">
               <DropdownMenuLabel>{t('presets')}</DropdownMenuLabel>
               {catalog.presets.length === 0 ? (
                 <>

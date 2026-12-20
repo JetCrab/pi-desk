@@ -196,10 +196,10 @@ export class L2ProjectHistoryRuntime {
       void this.reload()
     }, 220)
   }
-  refresh(): void {
-    this.resetSelection()
-    void this.loadBranches()
-    void this.reload()
+  async refresh(): Promise<void> {
+    if (this.queryTimer) clearTimeout(this.queryTimer)
+    this.queryTimer = null
+    await Promise.all([this.loadBranches(), this.reload()])
   }
   async reload(): Promise<void> {
     if (this.disposed || this.state.repositoryRoot === null) return
@@ -307,7 +307,8 @@ export class L2ProjectHistoryRuntime {
       previous?.exclude ?? (this.state.mode === 'compare' ? this.range?.base : undefined)
     if (!tip) return
     const request = this.begin('log')
-    this.state.log = { status: 'loading', data: previous, error: null }
+    // 筛选、仓库和版本变化已在 resetSelection 清空旧结果；刷新第一页只保留展示，不拼接旧页。
+    this.state.log = { status: 'loading', data: this.state.log.data, error: null }
     this.publish()
     try {
       const data = await this.reader.log(
@@ -337,13 +338,25 @@ export class L2ProjectHistoryRuntime {
         data: { ...data, items: [...(previous?.items ?? []), ...data.items].slice(0, 2000) },
         error: null
       }
-      if (page === 1 && data.items[0]) {
-        const restored = data.items.find((item) => item.oid === this.restoredCommit)
+      if (page === 1) {
+        const selected = this.state.selectedCommit ?? this.restoredCommit
+        const current = data.items.find((item) => item.oid === selected)
         this.restoredCommit = null
-        if (restored) {
-          this.state.selectedCommit = restored.oid
-          void this.loadChanges({ commit: restored.oid }, 1)
-        } else if (this.state.mode === 'history') this.selectCommit(data.items[0])
+        if (current) {
+          this.state.selectedCommit = current.oid
+          if (this.state.changes.data?.commit?.oid !== current.oid) {
+            void this.loadChanges({ commit: current.oid }, 1)
+          }
+        } else if (this.state.mode === 'history' && data.items[0]) {
+          this.selectCommit(data.items[0])
+        } else if (this.state.selectedCommit) {
+          this.cancel('changes')
+          this.state.selectedCommit = null
+          this.selection = null
+          this.state.changes = empty()
+          this.resetChangeTree()
+          if (this.state.mode === 'compare') this.showAggregate()
+        }
       }
     } catch (cause) {
       if (!this.current('log', request)) return
@@ -361,9 +374,12 @@ export class L2ProjectHistoryRuntime {
     if (this.disposed || root === null) return
     const request = this.begin('changes')
     const previous = page > 1 ? this.state.changes.data : null
-    if (page === 1) this.resetChangeTree()
-    this.selection = selection
-    this.state.changes = { status: 'loading', data: previous, error: null }
+    const refreshingRange = initializeRange && this.range !== null
+    const keepCommit = refreshingRange && this.state.selectedCommit !== null
+    if (page === 1 && !refreshingRange) this.resetChangeTree()
+    if (!keepCommit) this.selection = selection
+    const displayed = refreshingRange ? this.state.changes.data : previous
+    this.state.changes = { status: 'loading', data: displayed, error: null }
     this.publish()
     try {
       const data = await this.reader.changes(
@@ -372,8 +388,33 @@ export class L2ProjectHistoryRuntime {
         request.signal
       )
       if (!this.current('changes', request)) return
+      const resolved: L4GitHistorySelection =
+        'commit' in selection
+          ? {
+              commit: data.comparison.target,
+              ...(data.commit?.selectedParent ? { parent: data.commit.selectedParent } : {})
+            }
+          : {
+              base: data.comparison.base!,
+              target: data.comparison.target,
+              strategy: selection.strategy
+            }
+      if (initializeRange && 'base' in resolved) this.range = resolved
+      if (keepCommit) {
+        // 比较范围更新不应把当前的单次提交替换成累计变更。
+        this.state.changes = { status: 'ready', data: displayed, error: null }
+        this.requests.delete('changes')
+        return this.loadLog(1)
+      }
+      this.selection = resolved
       this.changesPage = page
       const items = [...(previous?.items ?? []), ...data.items]
+      if (
+        this.state.selectedChangePath &&
+        !items.some((item) => item.path === this.state.selectedChangePath)
+      ) {
+        this.state.selectedChangePath = null
+      }
       this.state.changes = { status: 'ready', data: { ...data, items }, error: null }
       this.changeTree = buildL3ProjectPathTree(items.map((item) => item.path))
       if (this.restoredChangesScroll !== null) {
@@ -385,24 +426,13 @@ export class L2ProjectHistoryRuntime {
         this.state.selectedChangePath = this.restoredChangePath
         this.restoredChangePath = null
       }
-      this.selection =
-        'commit' in selection
-          ? {
-              commit: data.comparison.target,
-              ...(data.commit?.selectedParent ? { parent: data.commit.selectedParent } : {})
-            }
-          : {
-              base: data.comparison.base!,
-              target: data.comparison.target,
-              strategy: selection.strategy
-            }
-      if (initializeRange && 'base' in this.selection) {
-        this.range = this.selection
-        void this.loadLog(1)
+      if (initializeRange) {
+        this.requests.delete('changes')
+        return this.loadLog(1)
       }
     } catch (cause) {
       if (!this.current('changes', request)) return
-      this.state.changes = { status: 'error', data: previous, error: this.error(cause) }
+      this.state.changes = { status: 'error', data: displayed, error: this.error(cause) }
     }
     this.requests.delete('changes')
     this.publish()

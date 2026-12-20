@@ -1,0 +1,88 @@
+.conversation {
+  --match-bg: #ffea99;
+  --match-text: #443004;
+  --current-bg: #ffb641;
+  --current-text: #271a00;
+  --tick: #c59a23;
+  --tick-current: #ad5400;
+}
+
+:global(.dark) .conversation {
+  --match-bg: #665323;
+  --match-text: #fff0bc;
+  --current-bg: #ffc363;
+  --current-text: #281600;
+  --tick: #9e8245;
+  --tick-current: #ffc363;
+}
+
+.conversation:has([data-chat-find-return]) {
+  padding-bottom: 2.5rem;
+}
+
+/* HighlightRegistry 使用文档级名称，不能由 CSS Modules 改写。 */
+.conversation :global(::highlight(pi-desk-chat-matches)) {
+  background-color: var(--match-bg);
+  color: var(--match-text);
+}
+
+.conversation :global(::highlight(pi-desk-chat-current)) {
+  background-color: var(--current-bg);
+  color: var(--current-text);
+  text-decoration: underline 2px;
+}
+
+.mark {
+  color: #443004;
+  background: #ffea99;
+  border-radius: 3px;
+}
+
+:global(.dark) .mark {
+  color: #fff0bc;
+  background: #665323;
+}
+
+.rail {
+  position: absolute;
+  pointer-events: none;
+  inset: 2px 6px calc(2.5rem + 2px) auto;
+  width: 6px;
+}
+
+.rail i,
+.rail b {
+  position: absolute;
+  right: 0;
+  width: 100%;
+  height: 3px;
+  border-radius: 1px;
+  background: var(--tick);
+}
+
+.rail b {
+  width: 10px;
+  height: 4px;
+  background: var(--tick-current);
+}
+
+@container work-session-chat (width < 24rem) {
+  .clear {
+    display: none;
+  }
+}
+
+@container work-session-chat (width < 20rem) {
+  .controls {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  .controls input {
+    flex-basis: calc(100% - 2rem);
+  }
+
+  .controls button[aria-expanded] {
+    margin-right: auto;
+  }
+}

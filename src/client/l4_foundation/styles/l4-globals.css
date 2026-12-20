@@ -452,6 +452,17 @@ body:has(.pi-desk-workbench) {
   background: color-mix(in oklab, var(--muted-foreground) 70%, transparent);
 }
 
+/* 仅延迟等待提示的绘制，数据、可访问状态和交互禁用立即生效。 */
+@keyframes pi-desk-wait {
+  from {
+    opacity: 0;
+  }
+}
+
+.pi-desk-wait {
+  animation: pi-desk-wait 180ms step-end;
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;

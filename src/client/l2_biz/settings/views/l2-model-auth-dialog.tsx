@@ -177,6 +177,7 @@ export function L2ModelAuthDialog({
 }): React.JSX.Element {
   const { t } = useTranslation('settings')
   const running = state?.status === 'running'
+  const choosingProvider = !state || state.status === 'cancelled' || state.status === 'error'
   return (
     <L4AppDialogRoot
       open={open}
@@ -184,7 +185,9 @@ export function L2ModelAuthDialog({
         if (!next) onClose()
       }}
     >
-      <L4AppDialogContent className="max-w-lg">
+      <L4AppDialogContent
+        className={choosingProvider ? 'h-[min(38rem,80dvh)] max-w-lg' : 'max-w-lg'}
+      >
         <L4AppDialogHeader className="border-b p-4 pr-12">
           <L4AppDialogTitle>
             {state
@@ -192,7 +195,7 @@ export function L2ModelAuthDialog({
               : t('accountLogin')}
           </L4AppDialogTitle>
         </L4AppDialogHeader>
-        <L4AppDialogBody className="max-h-[65dvh]">
+        <L4AppDialogBody className={choosingProvider ? undefined : 'max-h-[65dvh]'}>
           <div className="space-y-4 p-4">
             {error ? (
               <p role="alert" className="whitespace-pre-wrap text-sm text-destructive">
@@ -207,9 +210,11 @@ export function L2ModelAuthDialog({
                 {state.message}
               </p>
             ) : null}
-            {!state || state.status === 'cancelled' || state.status === 'error' ? (
+            {choosingProvider ? (
               loading ? (
-                <L4LoadingState>{t('accountLoadingProviders')}</L4LoadingState>
+                <L4LoadingState className="min-h-[min(26rem,50dvh)]">
+                  {t('accountLoadingProviders')}
+                </L4LoadingState>
               ) : (
                 <div className="grid gap-2">
                   <h3 className="text-sm font-semibold">{t('accountChooseProvider')}</h3>

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
+import { once } from 'node:events'
 import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { promisify } from 'node:util'
@@ -231,8 +232,9 @@ async function createFixture() {
       2
     )}\n`
   )
-  await mkdir(pinnedProjectDirA, { recursive: true })
-  await writeFile(join(pinnedProjectDirA, 'README.md'), 'pinned project A without Git\n')
+  await initRepository(pinnedProjectDirA)
+  await writeFile(join(pinnedProjectDirA, 'README.md'), 'pinned project A\n')
+  await commitAll(pinnedProjectDirA, 'pinned initial')
   await mkdir(pinnedProjectDirB, { recursive: true })
   await writeFile(join(pinnedProjectDirB, 'README.md'), 'pinned project B without Git\n')
 
@@ -258,7 +260,7 @@ async function createFixture() {
     content: [{ type: 'text', text: '固定列 A。' }],
     timestamp: timestamp + 4
   })
-  pinnedSessionA.appendMessage(assistant('固定列 A 没有 Git。', timestamp + 5))
+  pinnedSessionA.appendMessage(assistant('固定列 A 使用 main 分支。', timestamp + 5))
   const pinnedSessionB = SessionManager.create(pinnedProjectDirB)
   pinnedSessionB.appendMessage({
     role: 'user',
@@ -372,8 +374,6 @@ async function assertRepositoryView(client) {
   const repositoryState = await evaluate(
     client,
     `(() => {
-      const model = document.querySelector('[aria-label="选择模型与思考等级"]');
-      const git = document.querySelector('[data-testid="composer-git-branch"]');
       const repositoryHeaders = [...document.querySelectorAll('section[data-testid^="project-git-repository-"]')]
         .map((section) => section.firstElementChild?.getBoundingClientRect().height ?? 999);
       return {
@@ -387,9 +387,7 @@ async function assertRepositoryView(client) {
         branchA: document.querySelector('[data-testid="project-git-branch-root"]')?.textContent ?? '',
         branchB: document.querySelector('[data-testid="project-git-branch-B"]')?.textContent ?? '',
         branchC: document.querySelector('[data-testid="project-git-branch-C"]')?.textContent ?? '',
-        branchD: document.querySelector('[data-testid="project-git-branch-D"]')?.textContent ?? '',
-        modelBeforeGit: Boolean(model && git && (model.compareDocumentPosition(git) & Node.DOCUMENT_POSITION_FOLLOWING)),
-        composerSummary: git?.textContent ?? ''
+        branchD: document.querySelector('[data-testid="project-git-branch-D"]')?.textContent ?? ''
       };
     })()`
   )
@@ -404,8 +402,6 @@ async function assertRepositoryView(client) {
   assert.match(repositoryState.branchB, /feature\/b/)
   assert.match(repositoryState.branchC, /develop/)
   assert.match(repositoryState.branchD, /main/)
-  assert.equal(repositoryState.modelBeforeGit, false)
-  assert.equal(repositoryState.composerSummary.trim(), '')
 }
 
 async function readComposerLayout(client, targetWorkId = workId) {
@@ -447,13 +443,10 @@ async function readComposerLayout(client, targetWorkId = workId) {
         footer: rect(footer),
         order: ordered.map(([name]) => name),
         more: readNode('more'),
-        attachment: readNode('attachment'),
         context: readNode('context'),
-        git: readNode('git'),
         model: readNode('model'),
         modelText: find('[aria-label="选择模型与思考等级"]')?.textContent?.trim() ?? '',
         send: readNode('send'),
-        gitText: find('[data-testid="composer-git-branch"]')?.textContent?.trim() ?? '',
         modelDetailsDisplay: modelDetails instanceof HTMLElement ? getComputedStyle(modelDetails).display : null,
         modelDetailsWidth: modelDetails instanceof HTMLElement ? modelDetails.getBoundingClientRect().width : null
       };
@@ -463,14 +456,11 @@ async function readComposerLayout(client, targetWorkId = workId) {
 
 function assertComposerBounds(layout, label) {
   assert.ok(layout, `${label}输入区不存在`)
-  if (layout.git) {
-    assert.equal(layout.gitText, '', `${label}Git 应只显示图标：${JSON.stringify(layout)}`)
-    assert.equal(layout.git.width, 32, `${label}Git 图标按钮宽度：${JSON.stringify(layout)}`)
-  }
-  const controls = ['attachment', 'context', 'git', 'model', 'send']
-    .map((name) => layout[name])
-    .filter(Boolean)
-  assert.ok(controls.length >= 4, `${label}输入区控件不完整：${JSON.stringify(layout)}`)
+  const controls = ['more', 'context', 'model', 'send'].map((name) => layout[name]).filter(Boolean)
+  assert.ok(
+    layout.more && layout.model && layout.send,
+    `${label}输入区控件不完整：${JSON.stringify(layout)}`
+  )
   for (const control of controls) {
     assert.ok(control.left >= layout.frame.left - 1, `${label}左侧溢出：${JSON.stringify(layout)}`)
     assert.ok(
@@ -480,36 +470,12 @@ function assertComposerBounds(layout, label) {
   }
 }
 
-function assertComposerOrder(layout, label, gitVisible = true) {
-  const index = (name) => layout.order.indexOf(name)
-  assert.ok(index('attachment') >= 0, `${label}缺少附件按钮：${JSON.stringify(layout)}`)
-  assert.ok(index('model') >= 0, `${label}缺少模型按钮：${JSON.stringify(layout)}`)
-  assert.ok(index('send') >= 0, `${label}缺少发送按钮：${JSON.stringify(layout)}`)
-  if (gitVisible) {
-    assert.ok(index('git') >= 0, `${label}缺少 Git 按钮：${JSON.stringify(layout)}`)
-    assert.ok(
-      index('attachment') < index('git'),
-      `${label}附件应在 Git 前：${JSON.stringify(layout)}`
-    )
-    assert.ok(index('git') < index('model'), `${label}Git 应在模型前：${JSON.stringify(layout)}`)
-  } else {
-    assert.equal(index('git'), -1, `${label}无 Git时不应显示 Git按钮：${JSON.stringify(layout)}`)
-  }
-  assert.ok(
-    index('attachment') < index('model'),
-    `${label}附件应在模型前：${JSON.stringify(layout)}`
+function assertComposerOrder(layout, label) {
+  assert.deepEqual(
+    layout.order,
+    layout.context ? ['more', 'context', 'model', 'send'] : ['more', 'model', 'send'],
+    `${label}图片和 Git 分支仅应出现在更多操作菜单中`
   )
-  assert.ok(index('model') < index('send'), `${label}模型应在发送前：${JSON.stringify(layout)}`)
-  if (layout.context) {
-    assert.ok(
-      index('attachment') < index('context'),
-      `${label}附件应在上下文圆环前：${JSON.stringify(layout)}`
-    )
-    assert.ok(
-      index('context') < index(gitVisible ? 'git' : 'model'),
-      `${label}上下文圆环应在元数据控件前：${JSON.stringify(layout)}`
-    )
-  }
 }
 
 function assertSameTop(layout, names, label) {
@@ -528,18 +494,18 @@ async function assertComposerWideLayout(client) {
   assertComposerOrder(layout, '桌面宽列')
   assert.equal(layout.mobile, 'false', JSON.stringify(layout))
   assert.equal(layout.metadataRow, 'false', JSON.stringify(layout))
-  assertSameTop(layout, ['attachment', 'context', 'git', 'model', 'send'], '桌面宽列单行')
+  assertSameTop(layout, layout.order, '桌面宽列单行')
 }
 
 async function assertComposerDesktopSingleLayout(client, targetWorkId, label) {
   const layout = await readComposerLayout(client, targetWorkId)
   assertComposerBounds(layout, label)
-  assertComposerOrder(layout, label, false)
+  assertComposerOrder(layout, label)
   assert.equal(layout.mobile, 'false', JSON.stringify(layout))
   assert.equal(layout.metadataRow, 'false', JSON.stringify(layout))
   assert.ok(layout.frame.width >= 430 && layout.frame.width <= 500, JSON.stringify(layout))
   assert.match(layout.modelText, /gpt-5\.6-terra · 高/)
-  assertSameTop(layout, ['attachment', 'context', 'git', 'model', 'send'], `${label}单行`)
+  assertSameTop(layout, layout.order, `${label}单行`)
 }
 
 async function assertComposerDesktopNarrowLayout(client) {
@@ -548,9 +514,8 @@ async function assertComposerDesktopNarrowLayout(client) {
   assertComposerOrder(layout, '桌面窄列')
   assert.equal(layout.mobile, 'false', JSON.stringify(layout))
   assert.equal(layout.metadataRow, 'true', JSON.stringify(layout))
-  assert.ok(layout.git && layout.model && layout.attachment && layout.send, JSON.stringify(layout))
-  assertSameTop(layout, ['attachment', 'context', 'git', 'send'], '桌面窄列下一行')
-  assert.ok(layout.model.bottom + 2 <= layout.git.top, JSON.stringify(layout))
+  assertSameTop(layout, ['more', 'context', 'send'], '桌面窄列下一行')
+  assert.ok(layout.model.bottom + 2 <= layout.more.top, JSON.stringify(layout))
 }
 
 async function assertComposerMobileLayout(client, width) {
@@ -558,7 +523,8 @@ async function assertComposerMobileLayout(client, width) {
   assertComposerBounds(layout, `移动端 ${width}px`)
   assertComposerOrder(layout, `移动端 ${width}px`)
   assert.equal(layout.mobile, 'true', JSON.stringify(layout))
-  assertSameTop(layout, ['attachment', 'context', 'git', 'model', 'send'], `移动端 ${width}px 单行`)
+  assert.ok(layout.frame.left >= 0 && layout.frame.right <= width, JSON.stringify(layout))
+  assertSameTop(layout, layout.order, `移动端 ${width}px 单行`)
   assert.notEqual(layout.modelDetailsDisplay, 'none', JSON.stringify(layout))
   assert.ok(layout.modelDetailsWidth > 0, JSON.stringify(layout))
   assert.ok(layout.footer.height <= 50, JSON.stringify(layout))
@@ -622,47 +588,62 @@ async function dragWorkSessionDivider(client, delta) {
   })
 }
 
-async function assertNoGitComposer(client, targetWorkId, previousSettledCount) {
-  const deadline = Date.now() + 60_000
-  const selector = JSON.stringify(`[data-work-id="${targetWorkId}"]`)
-  while (Date.now() < deadline) {
-    const state = await evaluate(
+async function openComposerMenu(client, targetWorkId = workId) {
+  await evaluate(
+    client,
+    `document.querySelector('[data-work-id="${targetWorkId}"] form [aria-label="更多操作"]').click()`
+  )
+  await waitFor(
+    client,
+    `document.querySelector('[role="menuitem"][aria-label="切换会话分支"]') !== null`,
+    '会话菜单打开'
+  )
+  if (targetWorkId === noGitWorkId) {
+    await waitFor(client, 'window.__noGitHeadsReady', '非 Git 项目分支摘要已返回')
+  } else {
+    await waitFor(
       client,
-      `(() => {
-        const column = document.querySelector(${selector});
-        return {
-          settledCount: window.__piDeskGitGetSettledCount,
-          column: column !== null,
-          git: column?.querySelector('[data-testid="composer-git-branch"]') !== null,
-          model: column?.querySelector('[aria-label="选择模型与思考等级"]') !== null,
-          attachment: column?.querySelector('[aria-label="添加图片"]') !== null,
-          send: column?.querySelector('[aria-label="发送消息"]') !== null
-        };
-      })()`
+      `document.querySelector('[data-testid="composer-git-branch"]') !== null`,
+      '菜单显示 Git 分支'
     )
-    if (
-      state.settledCount > previousSettledCount &&
-      state.column &&
-      !state.git &&
-      state.model &&
-      state.attachment &&
-      state.send
-    ) {
-      assert.deepEqual(
-        {
-          column: state.column,
-          git: state.git,
-          model: state.model,
-          attachment: state.attachment,
-          send: state.send
-        },
-        { column: true, git: false, model: true, attachment: true, send: true }
-      )
-      return
-    }
-    await new Promise((resolve) => setTimeout(resolve, 100))
   }
-  throw new Error(`无 Git 项目composer未在同一采样达到ready：${serverOutput.slice(-6000)}`)
+  const items = await evaluate(
+    client,
+    `Array.from(document.querySelectorAll('[role="menuitem"]'), item => item.textContent.trim())`
+  )
+  assert.equal(items[0], '添加图片')
+  if (targetWorkId === noGitWorkId) {
+    assert.ok(!items.some((item) => item.startsWith('Git 分支')), JSON.stringify(items))
+  } else {
+    assert.equal(items[1], targetWorkId === pinnedWorkIdA ? 'Git 分支main' : 'Git 分支4 个仓库')
+  }
+}
+
+async function selectComposerImage(client, image) {
+  const imagePath = join(testRoot, 'menu.png')
+  await writeFile(imagePath, image)
+  await client.send('Page.setInterceptFileChooserDialog', { enabled: true })
+  const chooser = client.once('Page.fileChooserOpened')
+  await client.send('Runtime.evaluate', {
+    expression: `Array.from(document.querySelectorAll('[role="menuitem"]')).find(item => item.textContent.trim() === '添加图片').click()`,
+    userGesture: true
+  })
+  const { backendNodeId } = await Promise.race([
+    chooser,
+    once(AbortSignal.timeout(10000), 'abort').then(() => {
+      throw new Error('添加图片未打开文件选择器')
+    })
+  ])
+  await client.send('DOM.setFileInputFiles', { backendNodeId, files: [imagePath] })
+  await client.send('Page.setInterceptFileChooserDialog', { enabled: false })
+  const form = `document.querySelector('[data-work-id="${noGitWorkId}"] form')`
+  await waitFor(
+    client,
+    `${form}.querySelector('button[aria-label^="预览 "]:enabled') !== null && !document.querySelector('[role="menu"]')`,
+    '菜单关闭，所选图片可预览'
+  )
+  await evaluate(client, `${form}.querySelector('button[aria-label^="移除 "]').click()`)
+  await waitFor(client, `!${form}.querySelector('button[aria-label^="预览 "]')`, '移除所选图片')
 }
 
 async function openDiff(client) {
@@ -766,16 +747,8 @@ async function openAndSwitchBranch(client) {
     '关闭最后Diff并退出文件窗口',
     () => serverOutput
   )
-  const opened = await evaluate(
-    client,
-    `(() => {
-      const button = document.querySelector('[data-testid="composer-git-branch"]');
-      if (!(button instanceof HTMLElement)) return false;
-      button.click();
-      return true;
-    })()`
-  )
-  assert.equal(opened, true, '未找到 Composer Git 分支入口')
+  await openComposerMenu(client)
+  await evaluate(client, `document.querySelector('[data-testid="composer-git-branch"]').click()`)
   await waitFor(
     client,
     `document.querySelector('[data-testid="git-branch-picker"]') !== null`,
@@ -886,12 +859,17 @@ async function main() {
         window.__piDeskE2eErrors = [];
         window.__piDeskGitGetSettled = false;
         window.__piDeskGitGetSettledCount = 0;
+        window.__noGitHeadsReady = false;
         const originalFetch = window.fetch.bind(window);
         window.fetch = async (...args) => {
           const input = args[0];
           const requestUrl = typeof input === 'string' ? input : input instanceof Request ? input.url : String(input);
           const response = await originalFetch(...args);
-          if (new URL(requestUrl, location.href).pathname === '/api/project-git/get') {
+          const path = new URL(requestUrl, location.href).pathname;
+          if (path === '/api/project-git-heads/get' && JSON.parse(args[1].body).workId === '${noGitWorkId}') {
+            window.__noGitHeadsReady = (await response.clone().json()).data?.repositories.length === 0;
+          }
+          if (path === '/api/project-git/get') {
             await new Promise((resolve) => setTimeout(resolve, 1500));
             window.__piDeskGitGetSettled = true;
             window.__piDeskGitGetSettledCount += 1;
@@ -958,7 +936,8 @@ async function main() {
       '分支切换成功提示消失',
       () => serverOutput
     )
-    await evaluate(client, `document.querySelector('[data-testid="composer-git-branch"]')?.click()`)
+    await openComposerMenu(client)
+    await evaluate(client, `document.querySelector('[data-testid="composer-git-branch"]').click()`)
     await waitFor(
       client,
       `document.querySelector('[data-testid="git-branch-picker"]') !== null`,
@@ -990,9 +969,7 @@ async function main() {
 
     await setViewport(client, 1800, 900, false)
     await waitFor(client, 'window.innerWidth === 1800', '桌面460窄列视口', () => serverOutput)
-    const previousGitSettledCount = await evaluate(client, 'window.__piDeskGitGetSettledCount')
     await selectWorkSession(client, noGitWorkId)
-    await assertNoGitComposer(client, noGitWorkId, previousGitSettledCount)
     await waitFor(
       client,
       `(() => {
@@ -1005,32 +982,17 @@ async function main() {
     )
     await assertComposerDesktopSingleLayout(client, noGitWorkId, '无 Git 长模型桌面460px')
     composerDesktopSingleCapture = await screenshot(client)
+    await openComposerMenu(client, noGitWorkId)
+    await selectComposerImage(client, composerDesktopSingleCapture)
 
     await selectWorkSession(client, workId)
     await setViewport(client, 1800, 900, false)
     await waitFor(client, 'window.innerWidth === 1800', 'Git超宽桌面视口', () => serverOutput)
-    await dragWorkSessionDivider(client, -180)
+    await dragWorkSessionDivider(client, -240)
     await waitFor(
       client,
-      `(() => {
-        const column = document.querySelector('[data-work-id="${workId}"]');
-        return column?.querySelector('[data-testid="composer-git-branch"]') !== null && column?.querySelector('form[data-composer-metadata-row="true"]') !== null;
-      })()`,
-      'Git 异步出现后重新判断桌面换行',
-      () => serverOutput,
-      60_000
-    )
-    await waitFor(
-      client,
-      `(() => {
-        const form = document.querySelector('[data-work-id="${workId}"] form[data-composer-mobile="false"]');
-        const git = form?.querySelector('[data-testid="composer-git-branch"]')?.getBoundingClientRect();
-        const model = form?.querySelector('[aria-label="选择模型与思考等级"]')?.getBoundingClientRect();
-        const attachment = form?.querySelector('[aria-label="添加图片"]')?.getBoundingClientRect();
-        const send = form?.querySelector('[aria-label="发送消息"]')?.getBoundingClientRect();
-        return Boolean(git && model && attachment && send) && Math.abs(git.top - attachment.top) <= 2 && Math.abs(attachment.top - send.top) <= 2 && model.bottom + 2 <= git.top;
-      })()`,
-      '桌面窄列模型独立上移，Git 留在底行',
+      `document.querySelector('[data-work-id="${workId}"] form[data-composer-metadata-row="true"]') !== null`,
+      '桌面窄列模型独立上移，更多操作留在底行',
       () => serverOutput
     )
     await assertComposerDesktopNarrowLayout(client)
@@ -1043,7 +1005,18 @@ async function main() {
     })
     await waitFor(client, `!document.documentElement.classList.contains('dark')`, '桌面浅色主题')
     await assertComposerDesktopNarrowLayout(client)
+    await evaluate(
+      client,
+      `document.querySelector('[data-work-id="${pinnedWorkIdA}"] textarea').focus()`
+    )
+    await openComposerMenu(client, pinnedWorkIdA)
     composerDesktopLightCapture = await screenshot(client)
+    await evaluate(
+      client,
+      `document.querySelector('[data-work-id="${pinnedWorkIdA}"] form [aria-label="更多操作"]').click()`
+    )
+    await waitFor(client, `!document.querySelector('[role="menu"]')`, '收起固定会话菜单')
+    await evaluate(client, `document.querySelector('[data-work-id="${workId}"] textarea').focus()`)
     await client.send('Emulation.setEmulatedMedia', {
       features: [
         { name: 'prefers-color-scheme', value: 'dark' },
@@ -1055,13 +1028,7 @@ async function main() {
     await setViewport(client, 443, 844, true)
     await waitFor(
       client,
-      `(() => {
-        const form = document.querySelector('[data-work-id="${workId}"] form[data-composer-mobile="true"]');
-        const git = form?.querySelector('[data-testid="composer-git-branch"]');
-        const modelDetails = form?.querySelector('[data-model-trigger-details]');
-        const buttons = [form?.querySelector('[aria-label="添加图片"]'), git, form?.querySelector('[aria-label="选择模型与思考等级"]'), form?.querySelector('[aria-label="发送消息"]')].filter(Boolean).map((node) => node.getBoundingClientRect().top);
-        return Boolean(form && git && modelDetails && buttons.length === 4) && git.textContent.trim() === '' && getComputedStyle(modelDetails).display !== 'none' && Math.max(...buttons) - Math.min(...buttons) <= 2;
-      })()`,
+      `document.querySelector('[data-work-id="${workId}"] form[data-composer-mobile="true"] [aria-label="更多操作"]') !== null`,
       '443px 移动端输入区单行布局',
       () => serverOutput
     )
@@ -1089,17 +1056,8 @@ async function main() {
     )
 
     await setViewport(client, 390, 844, true)
-    await waitFor(
-      client,
-      `(() => {
-        const git = document.querySelector('[data-work-id="${workId}"] [data-testid="composer-git-branch"]');
-        const modelDetails = document.querySelector('[data-work-id="${workId}"] [data-model-trigger-details]');
-        const controls = ['[aria-label="添加图片"]', '[data-testid="composer-git-branch"]', '[aria-label="选择模型与思考等级"]', '[aria-label="发送消息"]'].map((selector) => document.querySelector('[data-work-id="${workId}"] ' + selector)?.getBoundingClientRect().top).filter((top) => typeof top === 'number');
-        return git && modelDetails && git.textContent.trim() === '' && getComputedStyle(modelDetails).display !== 'none' && controls.length === 4 && Math.max(...controls) - Math.min(...controls) <= 2;
-      })()`,
-      '390px 移动端 Git 优先图标化',
-      () => serverOutput
-    )
+    await waitFor(client, 'window.innerWidth === 390', '390px 移动端视口')
+    await assertComposerMobileLayout(client, 390)
     await waitFor(
       client,
       `document.querySelector('[aria-label="显示工作会话菜单"]') !== null`,
@@ -1121,7 +1079,9 @@ async function main() {
       '关闭移动端仓库抽屉',
       () => serverOutput
     )
-    await evaluate(client, `document.querySelector('[data-testid="composer-git-branch"]')?.click()`)
+    await openComposerMenu(client)
+    const mobileMenuCapture = await screenshot(client)
+    await evaluate(client, `document.querySelector('[data-testid="composer-git-branch"]').click()`)
     await waitFor(
       client,
       `document.querySelector('[data-testid="git-branch-picker-repository-C"]') !== null`,
@@ -1166,11 +1126,9 @@ async function main() {
       [mobileBranchesOutput, mobileBranchesCapture],
       [composerDesktopSingleRunOutput, composerDesktopSingleCapture],
       [composerDesktopRunOutput, composerDesktopCapture],
-      [
-        join(outputRoot, '客户端_浅色', '聊天输入区__桌面窄列两行.png'),
-        composerDesktopLightCapture
-      ],
+      [join(outputRoot, '客户端_浅色', '聊天输入区__单仓库菜单.png'), composerDesktopLightCapture],
       [composerMobileRunOutput, composerMobileCapture],
+      [join(outputRoot, '客户端_移动端暗色', '聊天输入区__多仓库菜单.png'), mobileMenuCapture],
       [
         join(outputRoot, '客户端_浅色', '聊天输入区__移动端443px单行.png'),
         composerMobileLightCapture
@@ -1188,6 +1146,7 @@ async function main() {
         client,
         `({ settled: window.__piDeskGitGetSettled, settledCount: window.__piDeskGitGetSettledCount, errors: window.__piDeskE2eErrors ?? [], body: document.body.innerText })`
       )
+      evidence.composer = await readComposerLayout(client)
       await writeFile(join(failureRoot, 'browser.json'), JSON.stringify(evidence, null, 2), 'utf8')
       const image = await client.send('Page.captureScreenshot', {
         format: 'png',

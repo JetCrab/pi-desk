@@ -261,7 +261,13 @@ function ToolState({ state }: { state: L2PluginManagementToolDetail['state'] }):
   )
 }
 
-function CopyTextButton({ text, label }: { text: string; label: string }): React.JSX.Element {
+export function CopyTextButton({
+  text,
+  label
+}: {
+  text: string
+  label: string
+}): React.JSX.Element {
   const { t } = useTranslation('pluginManagement')
   const [copied, setCopied] = useState(false)
   return (
@@ -708,7 +714,7 @@ export function L2PluginCapabilityDetails({
       ) : null}
 
       {detailLoading ? (
-        <div className="flex items-center gap-2 py-2 text-sm text-muted-foreground">
+        <div className="pi-desk-wait flex items-center gap-2 py-2 text-sm text-muted-foreground">
           <L4LoadingSpinner className="size-4" />
           {t('loadingFullDetails')}
         </div>

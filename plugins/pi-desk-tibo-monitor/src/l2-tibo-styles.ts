@@ -1,48 +1,107 @@
 export const TIBO_STYLES = `
-.tibo-page{display:grid;gap:1.5rem;min-width:0;padding:1rem;container-type:inline-size}
-.tibo-page-header,.tibo-header-context,.tibo-header-actions{display:flex;align-items:center;gap:.5rem 1rem;flex-wrap:wrap;min-width:0}
-.tibo-page-header{justify-content:space-between}
-.tibo-header-actions{margin-left:auto}
-.tibo-page-title{margin:0;font-size:1.125rem;font-weight:600;line-height:1.4}
-.tibo-root-title{display:none}
-.tibo-guide{display:inline-flex;align-items:center;min-height:2rem;color:var(--muted-foreground);font-size:.875rem;text-decoration:underline;text-underline-offset:.2em}
-.tibo-settings,.tibo-feed{display:grid;gap:1.5rem;min-width:0}
-.tibo-form{display:grid;gap:1.5rem;max-width:40rem;min-width:0}
-.tibo-model-field{display:grid;gap:.5rem;min-width:0}
-.tibo-form-actions{padding-top:.75rem;border-top:1px solid var(--border)}
-.tibo-history{min-width:0}
-.tibo-history>summary{width:fit-content;min-height:2rem;align-content:center;font-size:.875rem;cursor:pointer}
-.tibo-history>summary:focus-visible,.tibo-original>summary:focus-visible,.tibo-analysis>summary:focus-visible,.tibo-time-details>summary:focus-visible{outline:2px solid var(--ring);outline-offset:2px;border-radius:.375rem}
-.tibo-toggle{display:flex;align-items:center;gap:.5rem;min-height:2rem;cursor:pointer;width:fit-content}
-.tibo-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem}
-.tibo-record-top,.tibo-meta{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}
-.tibo-note{color:var(--muted-foreground);font-size:.75rem;line-height:1.5;overflow-wrap:anywhere}
+.tibo-page{container-type:inline-size;min-width:0;padding:1rem;font-size:.875rem;line-height:1.5;font-variant-numeric:tabular-nums}
+.tibo-page,.tibo-post{overflow-wrap:anywhere}
+.tibo-page :is(h2,h3,h4,p),.tibo-post p{margin:0}
+.tibo-page a,.tibo-post a{text-underline-offset:.2em}
+.tibo-page :is(a,button):focus-visible,.tibo-post a:focus-visible{outline:2px solid var(--ring);outline-offset:2px;border-radius:.375rem}
+.tibo-page a:hover,.tibo-post a:hover,.tibo-source button:hover{color:var(--foreground);text-decoration:underline}
+.tibo-feed,.tibo-post,.tibo-info,.tibo-basis,.tibo-config,.tibo-form,.tibo-model-field{display:grid;min-width:0;grid-template-columns:minmax(0,1fr);gap:1rem}
+.tibo-bar,.tibo-inline,.tibo-filters,.tibo-toggle,.tibo-source button,.tibo-help{display:flex;min-width:0;align-items:center;gap:.5rem}
+.tibo-bar{justify-content:space-between;flex-wrap:wrap}
+.tibo-note{font-size:.75rem;line-height:1.5;font-weight:400;color:var(--muted-foreground)}
+.tibo-page-title{font-size:1.125rem;line-height:1.4;font-weight:600}
+.tibo-icon{flex:none;width:1rem;height:1rem}
+.tibo-icon:is(.tibo-icon-external,.tibo-icon-source,.tibo-icon-down,.tibo-icon-quote,.tibo-icon-warning){width:.875rem;height:.875rem}
+.tibo-icon-down{transition:transform .2s ease-out}
+.tibo-page [aria-expanded=true] .tibo-icon-down{transform:rotate(180deg)}
+.tibo-profile a{display:inline-flex;gap:.125rem;align-items:center;color:var(--muted-foreground);min-height:2rem}
+.tibo-actions{gap:.25rem;flex-wrap:wrap;color:var(--muted-foreground)}
+.tibo-actions .tibo-sync{gap:.375rem;font-size:.75rem;font-weight:400}
+.tibo-sync .tibo-updated:before{content:'· ';}
+.tibo-actions>.tibo-note{padding-right:.5rem}
+.tibo-help{width:2rem;height:2rem;border-radius:.375rem;justify-content:center}
+.tibo-help:hover{background:var(--accent)}
+.tibo-failure{color:var(--destructive);gap:.375rem}
+.tibo-error{padding-left:.75rem;border-left:2px solid var(--destructive)}
+.tibo-error .tibo-note{margin-top:.25rem}
+
+.tibo-forecast{border:1px solid color-mix(in srgb,var(--foreground) 14%,transparent);background:color-mix(in srgb,var(--foreground) 4%,transparent);border-radius:.75rem;padding:.875rem 1.25rem 1rem}
+.tibo-forecast h3{font-weight:600;font-size:.875rem;flex-wrap:wrap}
+.tibo-forecast .tibo-icon-clock{width:1.125rem;height:1.125rem;color:var(--status-warning)}
+.tibo-forecast .tibo-bar>.pi-desk-ui-button{margin-right:-.5rem}
+.tibo-statement{margin:.375rem 0 .625rem;line-height:1.5;max-width:48rem;text-wrap:balance}
+.tibo-statement strong{font-size:1.25rem;font-weight:600}
+.tibo-statement .tibo-note{margin-left:.625rem;display:inline-block}
+.tibo-source{flex-wrap:wrap;row-gap:.125rem}
+.tibo-source button{gap:.125rem;min-height:1.5rem;padding:0;border:0;background:none;color:var(--foreground);font:inherit;cursor:pointer;text-underline-offset:.2em}
+.tibo-basis,.tibo-reason,.tibo-time{border-top:1px solid color-mix(in srgb,var(--foreground) 12%,transparent);padding-top:.75rem;margin-top:.25rem}
+.tibo-basis{gap:.5rem;margin-top:.75rem}
+.tibo-reference{color:var(--muted-foreground)}
+.tibo-time p+p,.tibo-reason p{margin-top:.25rem}
+
+.tibo-feed-head{margin:.5rem 0 .875rem}
+.tibo-feed-head h3{font-size:1rem;font-weight:600}
+.tibo-filters{background:var(--muted);border-radius:.5rem;padding:.125rem;gap:.125rem}
+.tibo-filters .pi-desk-ui-button{padding-inline:.875rem}
+.tibo-filters button[aria-pressed=true]{background:color-mix(in srgb,var(--foreground) 10%,var(--popover));box-shadow:0 1px 3px #0002}
+.tibo-date{display:flex;gap:.75rem;align-items:center;font-size:.75rem;line-height:2;color:var(--muted-foreground);font-weight:400}
+.tibo-date:after{content:'';height:1px;background:color-mix(in srgb,var(--foreground) 12%,transparent);flex:1}
+.tibo-item+.tibo-item .tibo-date{margin-top:1rem}
+.tibo-row{--clock:3.375rem;--gap:1.25rem;position:relative}
+.tibo-connected:before{content:'';position:absolute;pointer-events:none;top:2.375rem;bottom:-.875rem;left:var(--clock);width:1px;background:color-mix(in srgb,var(--foreground) 16%,transparent)}
+.tibo-summary{display:grid;grid-template-columns:var(--clock) minmax(0,1fr) auto;align-items:start;position:relative;width:100%;padding:.875rem .5rem .875rem 0;background:transparent;border:0;border-radius:.5rem;font:inherit;color:inherit;text-align:left;cursor:pointer;transition:background-color .15s ease-out}
+.tibo-summary:hover{background:color-mix(in srgb,var(--foreground) 5%,transparent)}
+.tibo-summary:active{background:color-mix(in srgb,var(--foreground) 10%,transparent)}
+.tibo-summary time{color:var(--muted-foreground);font-size:.8125rem;line-height:1.5rem}
+.tibo-summary time:after{content:'';position:absolute;left:calc(var(--clock) + .5px);top:1.625rem;transform:translate(-50%,-50%);width:.4375rem;height:.4375rem;background:color-mix(in srgb,var(--foreground) 48%,transparent);border-radius:50%}
+.tibo-summary:has(.tibo-tag) time:after{background:var(--status-warning);width:.5rem;height:.5rem;outline:1px solid color-mix(in srgb,var(--status-warning) 48%,transparent);outline-offset:.25rem}
+.tibo-text{min-width:0;padding:0 .75rem 0 var(--gap)}
+.tibo-message{display:block;max-width:48rem;line-height:1.5rem;white-space:pre-wrap;overflow-wrap:anywhere}
+.tibo-summary[aria-expanded=false] .tibo-message{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+.tibo-summary>.tibo-icon-down{color:var(--muted-foreground);margin-top:.3125rem}
+.tibo-tag.pi-desk-ui-badge{margin-right:.5rem;vertical-align:.0625rem;background:color-mix(in srgb,var(--status-warning) 10%,transparent)}
+.tibo-tag.tibo-possible{background:transparent;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--status-warning) 42%,transparent)}
+.tibo-quote-preview{gap:.375rem;align-items:flex-start;margin-top:.375rem;line-height:1.625;color:var(--muted-foreground)}
+.tibo-quote-preview svg{margin-top:.25rem}
+.tibo-summary[aria-expanded=false] .tibo-quote-preview span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tibo-detail{margin-left:calc(var(--clock) + var(--gap));padding:0 1.75rem 1rem 0}
+.tibo-info{background:var(--muted);border-radius:.5rem;padding:.875rem 1rem;gap:.5rem;line-height:1.625;font-size:.875rem}
+.tibo-info p,.tibo-copy{white-space:pre-wrap;max-width:48rem}
+.tibo-info a{text-decoration:underline}
+.tibo-info blockquote,.tibo-post>blockquote{margin:0;border-left:2px solid var(--border);padding-left:.75rem;color:var(--muted-foreground)}
+.tibo-info blockquote .tibo-note{display:block}
+.tibo-info+.pi-desk-ui-alert{margin-top:.5rem}
+.tibo-copy{font-size:1rem;line-height:1.8}
+.tibo-feed .tibo-more{display:flex;margin:1rem auto}
+.tibo-feed .tibo-empty{padding:1.5rem 0;text-align:center;color:var(--muted-foreground)}
+
+.tibo-config{max-width:40rem;margin-inline:auto;gap:1.5rem}
+.tibo-form{gap:1.5rem}
 .tibo-form>p.tibo-note{font-size:.875rem}
-.tibo-page p,.tibo-post p{margin:0}
-.tibo-records{display:grid;min-width:0;margin-bottom:.75rem}
-.tibo-record{display:grid;gap:.375rem;width:100%;min-width:0;padding:.75rem .5rem;text-align:left;font:inherit;color:inherit;background:transparent;border:0;border-bottom:1px solid var(--border);border-radius:.375rem;cursor:pointer;transition:background-color 150ms ease-out}
-.tibo-record:hover,.tibo-record[aria-current=true]{background:var(--accent)}.tibo-record:active{background:var(--muted)}.tibo-record:focus-visible{outline:2px solid var(--ring);outline-offset:-2px}
-.tibo-preview{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;line-height:1.5}
-.tibo-preview-quote{color:var(--muted-foreground);font-size:.875rem;-webkit-line-clamp:1}
-.tibo-empty{display:grid;gap:.75rem;justify-items:start;padding:1.5rem 0;color:var(--muted-foreground);line-height:1.5}
-.tibo-post{display:grid;gap:1.25rem;min-width:0;overflow-wrap:anywhere}
-.tibo-post .tibo-copy{white-space:pre-wrap;line-height:1.8;font-size:1rem;margin:0}
-.tibo-post .tibo-meta{font-size:.75rem;color:var(--muted-foreground);justify-content:space-between}
-.tibo-post a{color:var(--foreground);text-decoration:underline;text-underline-offset:3px}
-.tibo-story{display:grid;gap:1.25rem;max-width:46rem;min-width:0}
-.tibo-main-post{display:grid;gap:.5rem}
-.tibo-author{font-size:.875rem;font-weight:600;line-height:1.5}
-.tibo-author span{font-size:.75rem;color:var(--muted-foreground);font-weight:400;margin-left:.25rem}
-.tibo-quote{display:grid;gap:.5rem;min-width:0;margin:0;padding:.25rem 0 .25rem 1rem;border-left:2px solid var(--border)}
-.tibo-quote-head{display:flex;gap:.5rem 1rem;flex-wrap:wrap;justify-content:space-between;align-items:baseline;font-size:.875rem}
-.tibo-quote-head a,.tibo-original{font-size:.75rem;color:var(--muted-foreground)}
-.tibo-original summary,.tibo-analysis summary,.tibo-time-details summary{width:fit-content;min-height:1.75rem;align-content:center;cursor:pointer}
-.tibo-analysis summary{display:list-item}
-.tibo-time-details{font-size:.875rem;color:var(--muted-foreground)}
-.tibo-original .tibo-copy{margin-top:.5rem;font-size:.875rem;line-height:1.6}
-.tibo-reason{max-width:46rem;line-height:1.6;margin:.5rem 0}
-.tibo-time{display:grid;gap:.25rem;padding:.5rem 0;border-bottom:1px solid var(--border)}
-@container(max-width:40rem){.tibo-root-title{display:block}}
-@container(max-width:32rem){.tibo-fields{grid-template-columns:minmax(0,1fr)}}
-@media(prefers-reduced-motion:reduce){.tibo-record{transition:none}}
+.tibo-model-field{gap:.5rem}
+.tibo-form-actions{padding-top:1rem;border-top:1px solid var(--border)}
+.tibo-toggle{min-height:2rem;cursor:pointer;width:fit-content}
+.tibo-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}
+@container(max-width:38rem){
+  .tibo-profile a{font-size:.75rem}
+  .tibo-config-button span,.tibo-actions .tibo-updated{display:none}
+  .tibo-actions{gap:0}
+  .tibo-forecast{padding:.625rem .875rem .875rem}
+  .tibo-statement strong{font-size:1.125rem}
+  .tibo-row{--clock:2.875rem;--gap:1rem}
+  .tibo-summary,.tibo-detail{padding-right:0}
+  .tibo-text{padding-right:.5rem}
+  .tibo-filters .pi-desk-ui-button{padding-inline:.625rem}
+}
+@container(max-width:30rem){
+  .tibo-fields{grid-template-columns:minmax(0,1fr)}
+  .tibo-message{text-wrap:balance}
+  .tibo-forecast h3,.tibo-forecast .tibo-bar>.pi-desk-ui-button{gap:.375rem}
+}
+@container(max-width:21rem){
+  .tibo-profile a,.tibo-forecast .tibo-bar button span{display:none}
+  .tibo-forecast .tibo-bar{flex-wrap:nowrap}
+  .tibo-forecast .tibo-bar button{flex:none}
+}
+@media(prefers-reduced-motion:reduce){.tibo-summary,.tibo-icon-down{transition:none}}
 `

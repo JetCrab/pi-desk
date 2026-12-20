@@ -89,7 +89,7 @@ function DirectoryFeedback({
   const { t } = useTranslation('projectFiles')
   if (!state || state.status === 'idle' || state.status === 'loading') {
     return (
-      <div className="flex min-h-8 items-center gap-2 px-2 text-xs text-muted-foreground">
+      <div className="pi-desk-wait flex min-h-8 items-center gap-2 px-2 text-xs text-muted-foreground">
         <L4LoadingSpinner className="size-3.5" /> {t('reading')}
       </div>
     )
@@ -362,19 +362,25 @@ export function L3ProjectFileBrowser({
               false
             )
           const directory = runtime.compactDirectory(childPath, boundaries)
+          const expanded = workspace.expandedPaths.has(childPath)
+          const reading =
+            expanded && workspace.directories.get(directory.targetPath)?.status === 'loading'
           return directoryMenu(
             directory,
             <L3ProjectTreeFolder
               directory={directory}
-              expanded={workspace.expandedPaths.has(childPath)}
-              onToggle={() => toggleDirectory(directory, !workspace.expandedPaths.has(childPath))}
+              expanded={expanded}
+              aria-busy={reading}
+              onToggle={() => toggleDirectory(directory, !expanded)}
               data-testid={`project-folder-${childPath}`}
             >
-              {renderDirectory(
-                directory.targetPath,
-                currentRepositoryRoot,
-                respectRepositoryBoundaries
-              )}
+              {reading
+                ? null
+                : renderDirectory(
+                    directory.targetPath,
+                    currentRepositoryRoot,
+                    respectRepositoryBoundaries
+                  )}
             </L3ProjectTreeFolder>
           )
         })}

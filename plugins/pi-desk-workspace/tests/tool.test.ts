@@ -200,6 +200,29 @@ definitions:
       default: true
     })
 
+    const directories = eventHandlers.get('pi-workspace:directories/v1')
+    assert.ok(directories)
+    const query = (input: object): Promise<unknown> =>
+      new Promise((reply) => {
+        directories({ ...input, reply })
+      })
+    const ref = acquired.details.workspaceRef as string
+    assert.deepEqual(await query({}), {
+      active: ref,
+      workspaces: [{ workspaceRef: ref, label: '最小结果测试' }]
+    })
+    const use = new AbortController()
+    assert.equal(await query({ workspaceRef: ref, until: use.signal }), acquired.details.root)
+    await assert.rejects(
+      tool.execute('reset-held', { action: 'run', command: 'reset' }, signal, undefined, context),
+      /正在被使用/
+    )
+    use.abort()
+    await assert.rejects(
+      query({ workspaceRef: ref.split('@')[0] + '@as-0000000000000000', until: signal }),
+      /已释放或重新分配/
+    )
+
     const repository = join(String(acquired.details.root), 'server')
     await mkdir(repository, { recursive: true })
     const externalOperation = eventHandlers.get('pi-workspace:operation/v1')

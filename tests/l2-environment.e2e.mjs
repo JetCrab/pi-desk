@@ -275,8 +275,7 @@ async function capturePreview() {
     () => output.slice(-12000),
     60000
   )
-  const envButton = (label) =>
-    `[...document.querySelectorAll('button')].find(e => e.textContent.trim() === ${JSON.stringify(label)})`
+  const envButton = (label) => `document.querySelector('button[aria-label="${label}"]')`
   assert.equal(
     await evaluate(
       client,
@@ -284,6 +283,7 @@ async function capturePreview() {
     ),
     true
   )
+  await waitFor(client, `document.body.innerText.includes('设置密码')`, '未启用保护时可设置密码')
   await put(join(evidence, 'backup-home.png'), await screenshot(client))
   await evaluate(client, `${envButton('导出备份')}.click()`)
   await waitFor(

@@ -20,6 +20,7 @@ import {
   changeL3RegionTimeZone,
   listL3RegionTimeZones
 } from '@client/l3_modules/region/l3-region-biz'
+import styles from './views/l2-preferences.module.css'
 
 export function L2RegionSettings({
   canLeave
@@ -38,12 +39,27 @@ export function L2RegionSettings({
     const timer = window.setInterval(() => setSampleTime(new Date()), 60_000)
     return () => window.clearInterval(timer)
   }, [])
-  const timeZones = useMemo(
-    () => [
-      ...listL3RegionTimeZones().map((zone) => ({ value: zone, label: zone.replaceAll('_', ' ') }))
-    ],
-    []
-  )
+  const offset = new Intl.DateTimeFormat('en', {
+    timeZone: region.timeZone,
+    timeZoneName: 'longOffset'
+  })
+    .formatToParts(sampleTime)
+    .find((part) => part.type === 'timeZoneName')
+    ?.value.replace('GMT', 'UTC')
+  const timeZones = useMemo(() => {
+    const zones = listL3RegionTimeZones()
+    // 浏览器可识别服务器提供的时区别名，但不一定会在 supportedValuesOf 中枚举它。
+    if (!zones.includes(region.timeZone)) zones.unshift(region.timeZone)
+    const cities = t('timeZoneCities', { returnObjects: true }) as Record<string, string>
+    return zones.map((zone) => {
+      const city = zone.slice(zone.lastIndexOf('/') + 1).replaceAll('_', ' ')
+      let label = cities[city] ?? city
+      if (zone === region.timeZone && offset) {
+        label = zone.startsWith('Etc/GMT') || label === offset ? offset : `${label} (${offset})`
+      }
+      return { value: zone, label, description: zone === label ? undefined : zone }
+    })
+  }, [region.timeZone, offset, t])
 
   const chooseLanguage = async (value: L4Locale): Promise<void> => {
     if (languagePending.current) return
@@ -76,80 +92,67 @@ export function L2RegionSettings({
   }
 
   return (
-    <section className="@container min-w-0 space-y-6" aria-labelledby="region-settings-title">
+    <section className={styles.group} aria-label={t('region')}>
       {dialog}
-      <h2 id="region-settings-title" className="text-xl font-semibold sm:sr-only">
-        {t('region')}
-      </h2>
-      <div className="grid max-w-[40rem] gap-6 @min-[32rem]:grid-cols-2">
-        <div className="min-w-0 space-y-2">
-          <label className="block text-sm font-medium" htmlFor="region-language">
-            {t('language')}
-          </label>
-          <Select
-            value={region.localePreference}
-            disabled={changingLanguage}
-            onValueChange={(value) => {
-              if (value === 'zh-CN' || value === 'en') void chooseLanguage(value)
-            }}
-          >
-            <SelectTrigger id="region-language" className="w-full">
-              <SelectValue>
-                {region.localePreference === 'zh-CN' ? t('common:chinese') : 'English'}
-              </SelectValue>
-            </SelectTrigger>
-            <SelectContent positionerClassName="z-[120]">
-              <SelectItem value="zh-CN">{t('common:chinese')}</SelectItem>
-              <SelectItem value="en">English</SelectItem>
-            </SelectContent>
-          </Select>
-          <p className="text-xs text-muted-foreground">
-            {t('currentLanguage', { locale: region.locale })}
-          </p>
-          {region.pendingLocale && (
-            <div className="flex flex-wrap items-center gap-2">
-              <p className="text-xs text-muted-foreground">{t('common:languagePending')}</p>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={changingLanguage}
-                onClick={() => void chooseLanguage(region.localePreference)}
-              >
-                {t('reloadLanguage')}
-              </Button>
-            </div>
-          )}
-        </div>
-        <div className="min-w-0 space-y-2">
-          <span className="block text-sm font-medium">{t('timeZone')}</span>
-          <L4SearchSelect
-            value={region.timeZonePreference}
-            options={timeZones}
-            onChange={(value) => void chooseTimeZone(value)}
-            ariaLabel={t('timeZone')}
-            searchPlaceholder={t('searchTimeZones')}
-            emptyText={t('common:unavailable')}
-            className="w-full"
-          />
-          <p className="text-xs text-muted-foreground">
-            {t('currentTimeZone', { timeZone: region.timeZone })}
-          </p>
-        </div>
+      <div className={styles.row}>
+        <label htmlFor="preference-language">{t('language')}</label>
+        <Select
+          value={region.localePreference}
+          disabled={changingLanguage}
+          onValueChange={(value) => {
+            if (value === 'zh-CN' || value === 'en') void chooseLanguage(value)
+          }}
+        >
+          <SelectTrigger id="preference-language" aria-label={t('language')}>
+            <SelectValue>
+              {region.localePreference === 'zh-CN' ? t('common:chinese') : 'English'}
+            </SelectValue>
+          </SelectTrigger>
+          <SelectContent positionerClassName="z-[120]">
+            <SelectItem value="zh-CN">{t('common:chinese')}</SelectItem>
+            <SelectItem value="en">English</SelectItem>
+          </SelectContent>
+        </Select>
       </div>
-      <div className="space-y-1 rounded-xl bg-muted p-4">
-        <p className="text-xs text-muted-foreground">{t('timeExample')}</p>
-        <p className="text-sm font-medium tabular-nums">
-          {new Intl.DateTimeFormat(region.locale === 'en' ? 'en-US' : 'zh-CN', {
-            timeZone: region.timeZone,
-            year: 'numeric',
-            month: 'long',
-            day: 'numeric',
-            hour: '2-digit',
-            minute: '2-digit',
-            hourCycle: 'h23'
-          }).format(sampleTime)}
-        </p>
+      {region.pendingLocale && (
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="text-xs text-muted-foreground">{t('common:languagePending')}</p>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={changingLanguage}
+            onClick={() => void chooseLanguage(region.localePreference)}
+          >
+            {t('reloadLanguage')}
+          </Button>
+        </div>
+      )}
+      <div id="preference-zone" className={styles.row}>
+        <div className="flex flex-col gap-x-3 gap-y-1 @min-[27rem]:flex-row @min-[27rem]:items-center @max-[19rem]:flex-row @max-[19rem]:items-center @max-[19rem]:justify-between">
+          <span>{t('timeZone')}</span>
+          <time
+            title={t('timeExample')}
+            className="text-[0.8125rem] font-normal text-muted-foreground tabular-nums @max-[27rem]:text-xs"
+          >
+            {new Intl.DateTimeFormat(region.locale === 'en' ? 'en-US' : 'zh-CN', {
+              timeZone: region.timeZone,
+              month: 'short',
+              day: 'numeric',
+              hour: '2-digit',
+              minute: '2-digit',
+              hourCycle: 'h23'
+            }).format(sampleTime)}
+          </time>
+        </div>
+        <L4SearchSelect
+          value={region.timeZonePreference}
+          options={timeZones}
+          onChange={(value) => void chooseTimeZone(value)}
+          ariaLabel={t('timeZone')}
+          searchPlaceholder={t('searchTimeZones')}
+          emptyText={t('common:unavailable')}
+        />
       </div>
       {error && (
         <p role="alert" className="text-sm text-destructive">

@@ -109,9 +109,12 @@ export function L2Login(): React.JSX.Element {
               </p>
             ) : null}
             <Button className={styles.submit} type="submit" disabled={submitting}>
-              {submitting ? <L4LoadingSpinner aria-hidden="true" /> : null}
-              {submitting ? t('submitting') : t('submit')}
-              {!submitting ? <ArrowRightIcon aria-hidden="true" /> : null}
+              {t('submit')}
+              {submitting ? (
+                <L4LoadingSpinner aria-hidden="true" />
+              ) : (
+                <ArrowRightIcon aria-hidden="true" />
+              )}
             </Button>
           </form>
         </section>
