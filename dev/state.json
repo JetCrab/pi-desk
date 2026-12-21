@@ -1,5 +1,5 @@
 {
-  "checks": "965b4b74c196cfe044e8a5a4333637f938cc6446",
+  "checks": "c0d0cb3576589a972be154d2464cd0e4bdca10e9",
   "units": {
     "windows": {
       "version": "1.1.41",
@@ -12,9 +12,9 @@
       "runId": "50637049244"
     },
     "android": {
-      "version": "1.1.4",
-      "source": "6f1c8f91d12142ad5c898be7c6d3e318167d1df5",
-      "runId": "50637049244"
+      "version": "1.1.5",
+      "source": "c0d0cb3576589a972be154d2464cd0e4bdca10e9",
+      "runId": "50705976827"
     },
     "ios": {
       "version": "1.1.2",
@@ -27,9 +27,9 @@
       "runId": "43779870630"
     },
     "pi-desk": {
-      "version": "1.1.59",
-      "source": "6f1c8f91d12142ad5c898be7c6d3e318167d1df5",
-      "runId": "50637049244"
+      "version": "1.1.60",
+      "source": "c0d0cb3576589a972be154d2464cd0e4bdca10e9",
+      "runId": "50705976827"
     },
     "pi-desk-bg-run": {
       "version": "1.1.18",
@@ -42,9 +42,9 @@
       "runId": "50619121286"
     },
     "pi-desk-deliverables": {
-      "version": "1.1.23",
-      "source": "6f1c8f91d12142ad5c898be7c6d3e318167d1df5",
-      "runId": "50637049244"
+      "version": "1.1.24",
+      "source": "c0d0cb3576589a972be154d2464cd0e4bdca10e9",
+      "runId": "50705976827"
     },
     "pi-desk-quota-viewer": {
       "version": "1.1.26",
@@ -87,9 +87,9 @@
       "runId": "50637049244"
     },
     "pi-desk-workspace": {
-      "version": "1.1.24",
-      "source": "6f1c8f91d12142ad5c898be7c6d3e318167d1df5",
-      "runId": "50637049244"
+      "version": "1.1.25",
+      "source": "c0d0cb3576589a972be154d2464cd0e4bdca10e9",
+      "runId": "50705976827"
     },
     "pi-desk-todo": {
       "version": "1.0.21",
