@@ -1,5 +1,5 @@
 {
-  "checks": "2e6db5c90b2220b0dfe7d6d943c97d8476fdc9f3",
+  "checks": "593d70f92b04dc8170fef9221ae273bf504497eb",
   "units": {
     "windows": {
       "version": "1.1.41",
@@ -27,9 +27,9 @@
       "runId": "43779870630"
     },
     "pi-desk": {
-      "version": "1.1.60",
-      "source": "c0d0cb3576589a972be154d2464cd0e4bdca10e9",
-      "runId": "50705976827"
+      "version": "1.1.61",
+      "source": "593d70f92b04dc8170fef9221ae273bf504497eb",
+      "runId": "50813103306"
     },
     "pi-desk-bg-run": {
       "version": "1.1.18",
@@ -62,14 +62,14 @@
       "runId": "50637049244"
     },
     "pi-desk-subagent": {
-      "version": "1.1.25",
-      "source": "6d51763c807c4b10959be8529a64efbc54b634a4",
-      "runId": "50592403671"
+      "version": "1.1.26",
+      "source": "593d70f92b04dc8170fef9221ae273bf504497eb",
+      "runId": "50813103306"
     },
     "pi-desk-tibo-monitor": {
-      "version": "1.1.23",
-      "source": "6d51763c807c4b10959be8529a64efbc54b634a4",
-      "runId": "50592403671"
+      "version": "1.1.24",
+      "source": "593d70f92b04dc8170fef9221ae273bf504497eb",
+      "runId": "50813103306"
     },
     "pi-desk-tool-reason": {
       "version": "1.1.5",
