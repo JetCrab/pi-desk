@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import childProcess from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { promisify } from 'node:util'
@@ -7,6 +8,7 @@ import { syncBuiltinESMExports } from 'node:module'
 import { join, resolve } from 'node:path'
 import test from 'node:test'
 import { pathToFileURL } from 'node:url'
+import { attachWindowsInstallJob } from '../.github/scripts/npm-install-windows-job.mjs'
 import { verifyNpmInstall } from '../.github/scripts/verify-npm-install.mjs'
 import { waitForPortReleased } from './l4-browser-cdp-runtime.mjs'
 import { selectCiChecks } from '../.github/scripts/select-ci-checks.mjs'
@@ -189,6 +191,7 @@ async function withVerificationWorker(t, scenarios, check, modes = ['--worker'])
       const directory = process.argv[1]
       mkdirSync(directory, { recursive: true })
       const [kind, phase] = process.argv[2].split(':')
+      function run() {
       if (phase === 'install-pi' || phase === 'commands') process.send({ phase: 'install-host', status: 'complete' })
       if (phase === 'commands') process.send({ phase: 'install-pi', status: 'complete' })
       if (kind === 'success') {
@@ -206,10 +209,14 @@ async function withVerificationWorker(t, scenarios, check, modes = ['--worker'])
         const child = spawn(process.execPath, ['-e', \`
           const server = require('node:http').createServer()
           server.listen(0, '127.0.0.1', () => process.send({ port: server.address().port }))
-        \`], { stdio: ['ignore', 'ignore', 'ignore', 'ipc'], detached: process.platform !== 'win32' })
+        \`], {
+          stdio: kind === 'exited' ? ['ignore', 'inherit', 'inherit', 'ipc'] : ['ignore', 'ignore', 'ignore', 'ipc'],
+          detached: kind === 'exited' || process.platform !== 'win32'
+        })
         child.once('message', ({ port }) => {
           writeFileSync(join(directory, 'state.json'), JSON.stringify({ pid: child.pid, port }))
-          if (kind === 'verified') {
+          process.send({ port })
+          if (kind === 'verified' || kind === 'exited') {
             process.send({ phase: 'commands', status: 'complete' })
           } else if (phase === 'cleanup') {
             writeFileSync(join(directory, 'failure.log'), '最初的验收错误\\n')
@@ -217,14 +224,25 @@ async function withVerificationWorker(t, scenarios, check, modes = ['--worker'])
           }
           process.send({ phase })
           console.log('阻塞前的命令输出')
-          execFileSync(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'inherit' })
+          if (kind === 'exited') {
+            process.once('message', () => process.exit(0))
+          } else {
+            execFileSync(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'inherit' })
+          }
         })
       }
+      }
+      if (process.argv[3]) process.once('message', run)
+      else run()
     `
-    const worker = spawn(command, ['-e', script, args[6], scenario], options)
+    const worker = spawn(
+      command,
+      ['-e', script, args[6], scenario, ...(args[9] ? ['--', args[9]] : [])],
+      options
+    )
     const phaseStarted = new Promise((done) =>
       worker.on('message', (message) => {
-        if (!message.status) done()
+        if (message.phase && !message.status) done()
       })
     )
     const ready = Promise.all([phaseStarted, once(worker.stdout, 'data')])
@@ -400,6 +418,59 @@ test('功能验收通过后收尾卡住，强制释放成功就保留验收结�
     }
   )
 })
+
+test(
+  'Windows worker 先退出时仍回收持有输出管道和端口的后代',
+  {
+    skip: process.platform !== 'win32',
+    timeout: 30_000
+  },
+  async (t) => {
+    await withVerificationWorker(
+      t,
+      ['exited:cleanup'],
+      async ({ verification, next, launches }) => {
+        const launch = await next()
+        await launch.ready
+        const state = JSON.parse(
+          await readFile(join(launch.attemptDirectory, 'state.json'), 'utf8')
+        )
+        launch.worker.send('finish')
+        await verification
+        t.mock.timers.reset()
+        await assertWorkerReleased(launch, state)
+        assert.equal(launches.length, 1)
+      }
+    )
+  }
+)
+
+test(
+  'Windows Job 拒绝启动令牌不匹配的进程',
+  {
+    skip: process.platform !== 'win32',
+    timeout: 15_000
+  },
+  async () => {
+    const unrelated = childProcess.spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {
+      windowsHide: true,
+      stdio: 'ignore'
+    })
+    const closed = once(unrelated, 'close')
+    try {
+      const job = attachWindowsInstallJob(unrelated.pid, randomUUID())
+      try {
+        await assert.rejects(job.ready, /Unable to verify npm install worker/)
+      } finally {
+        await assert.rejects(job.stop(), /Unable to verify npm install worker/)
+      }
+      assert.equal(unrelated.exitCode, null)
+    } finally {
+      unrelated.kill()
+      await closed
+    }
+  }
+)
 
 test('验收成功后临时目录删除失败只告警，不推翻验收', { timeout: 30_000 }, async (t) => {
   const warning = t.mock.method(console, 'warn', () => {})
@@ -712,7 +783,9 @@ test('命令运行依赖与回归入口触发源码检查，纯UI、官网和桌
     '.github/workflows/release-npm.yml',
     '.github/scripts/select-ci-checks.mjs',
     '.github/scripts/release-npm.mjs',
-    '.github/scripts/verify-npm-install.mjs'
+    '.github/scripts/verify-npm-install.mjs',
+    '.github/scripts/npm-install-windows-job.mjs',
+    '.github/scripts/npm-install-windows-job.ps1'
   ])
     assert.equal(selectCiChecks([path], false).pidesk, true, path)
   const manifest = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
