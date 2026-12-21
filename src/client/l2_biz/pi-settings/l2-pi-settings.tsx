@@ -5,7 +5,6 @@ import { useMemo } from 'react'
 import type { BrowserBeforeLeaveHandler } from '@jetcrab/pi-desk-sdk/browser'
 import { useL4AppSocket } from '@client/l4_foundation/realtime/app-socket/l4-app-socket'
 import { L4LoadingSpinner } from '@client/l4_foundation/ui/loading/l4-loading-spinner'
-import { L4LoadingState } from '@client/l4_foundation/ui/loading/l4-loading-state'
 import { Button } from '@client/l4_foundation/ui/shadcn/button'
 import { useL2PiSettings } from './hooks/l2-use-pi-settings'
 import { useL2PiSettingsText } from './l2-pi-settings-locale'
@@ -82,25 +81,24 @@ export function L2PiSettings({
               onChange={(value) => void state.setCwd(value || null)}
             />
           </div>
-          {state.loading && mcp ? (
+          {rows.length > 0 && (
+            <span className="hidden text-[0.8125rem] text-muted-foreground tabular-nums @min-[40rem]/mcp:inline">
+              {t('{count} 个服务 · {enabled} 个已启用')
+                .replace('{count}', String(rows.length))
+                .replace(
+                  '{enabled}',
+                  String(rows.filter((row) => row.config.enabled !== false).length)
+                )}
+            </span>
+          )}
+          {state.loading && mcp && (
             <L4LoadingSpinner
               role="status"
               aria-label={t('正在读取配置…')}
-              className="size-4 text-muted-foreground"
+              className="pi-desk-wait size-4 text-muted-foreground"
             />
-          ) : (
-            rows.length > 0 && (
-              <span className="hidden text-[0.8125rem] text-muted-foreground tabular-nums @min-[40rem]/mcp:inline">
-                {t('{count} 个服务 · {enabled} 个已启用')
-                  .replace('{count}', String(rows.length))
-                  .replace(
-                    '{enabled}',
-                    String(rows.filter((row) => row.config.enabled !== false).length)
-                  )}
-              </span>
-            )
           )}
-          {rows.length > 0 && (
+          {(rows.length > 0 || (state.loading && !mcp)) && (
             <div className="ml-auto flex flex-wrap justify-end gap-2 @max-[23rem]/mcp:[&_svg]:hidden">
               <Button variant="outline" disabled={disabled} onClick={importJson}>
                 <FileJsonIcon aria-hidden="true" />
@@ -145,8 +143,7 @@ export function L2PiSettings({
           </Button>
         </div>
       )}
-      {state.loading && !mcp && <L4LoadingState>{t('正在读取配置…')}</L4LoadingState>}
-      {mcp && (
+      {(mcp || state.loading) && (
         <div
           aria-busy={state.loading}
           className={editor ? 'hidden' : 'flex min-h-0 min-w-0 flex-1 flex-col'}
@@ -156,13 +153,13 @@ export function L2PiSettings({
               <L2PiSettingsError message={state.error.message} />
             </div>
           )}
-          {rows.length > 0 ? (
+          {rows.length > 0 || !mcp ? (
             <L2McpSettingsList
               key={displayCwd}
               rows={rows}
               checks={state.checks}
               pending={disabled}
-              canCheck={mcp.projectTrusted !== false}
+              canCheck={mcp?.projectTrusted !== false}
               onCheck={(name) => void state.runCheck(name)}
               onEnabled={(row, enabled) => void state.setEnabled(row, enabled)}
               onSelect={state.startManual}

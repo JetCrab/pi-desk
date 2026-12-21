@@ -6,6 +6,8 @@ export async function register(): Promise<void> {
   const [
     { registerL1AppSocketRuntime },
     { registerL1WebAuthRuntime },
+    { registerL1PreviewHttp },
+    { getL1ProjectPreview },
     { getL1AppSocketRuntime },
     { getL1WebAuthRuntime },
     { createL2PluginAppRuntimeSink },
@@ -18,6 +20,8 @@ export async function register(): Promise<void> {
   ] = await Promise.all([
     import('@server/l1_entry/node/l1-app-socket-bridge'),
     import('@server/l1_entry/node/l1-web-auth-bridge'),
+    import('@server/l1_entry/node/l1-preview-http'),
+    import('@server/l1_entry/api/l1-project-preview-route'),
     import('@server/l1_entry/websocket/l1-app-socket-runtime'),
     import('@server/l1_entry/l1-web-auth-runtime'),
     import('@server/l2_biz/app-runtime/l2-app-runtime'),
@@ -39,6 +43,7 @@ export async function register(): Promise<void> {
   })
   initializeL2Environment({ runPluginRestart: (operation) => manage.runPluginRestart(operation) })
   registerL1WebAuthRuntime(getL1WebAuthRuntime())
+  registerL1PreviewHttp(getL1ProjectPreview)
   await initializeL4PiDeskCommands(executeL2PluginCommand)
   const commandsInitializedAt = performance.now()
   console.info('[Pi Desk][Instrumentation] 命令入口初始化完成，开始恢复基础工作会话', {

@@ -1,7 +1,7 @@
 'use client'
 
 import { CopyIcon, PanelLeftIcon } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Activity, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { BrowserBeforeLeaveHandler } from '@jetcrab/pi-desk-sdk/browser'
 import type { L3CapabilityModeNames } from '@common/l3_modules/capability-modes/l3-capability-modes-contract'
@@ -75,6 +75,52 @@ function ExternalSettingsSection<Input>({
   input: Input
 }): ReactNode {
   return render(input)
+}
+
+// 插件有独立 React 根，Skills 持有编辑器。隐藏时保留挂载，但只有当前页能关闭窗口或阻止离开。
+function MountedSettingsPage({
+  active,
+  onClose,
+  onBeforeLeaveChange,
+  children
+}: {
+  active: boolean
+  onClose: () => void
+  onBeforeLeaveChange: (handler: BrowserBeforeLeaveHandler | null) => void
+  children: (
+    controls: Pick<
+      Parameters<L2SettingsProps['renderPluginSettingsPage']>[0],
+      'onClose' | 'onBeforeLeaveChange'
+    >
+  ) => ReactNode
+}): React.JSX.Element {
+  const guard = useRef<BrowserBeforeLeaveHandler | null>(null)
+  const close = useRef<(() => void) | null>(null)
+  const controls = useMemo(
+    () => ({
+      onClose: (): void => {
+        close.current?.()
+      },
+      onBeforeLeaveChange: (handler: BrowserBeforeLeaveHandler | null): void => {
+        guard.current = handler
+      }
+    }),
+    []
+  )
+  useEffect(() => {
+    if (!active) return
+    close.current = onClose
+    onBeforeLeaveChange(() => guard.current?.() ?? true)
+    return () => {
+      close.current = null
+      onBeforeLeaveChange(null)
+    }
+  }, [active, onBeforeLeaveChange, onClose])
+  return (
+    <div hidden={!active} className="min-h-0 min-w-0 flex-1 overflow-hidden">
+      <ExternalSettingsSection render={children} input={controls} />
+    </div>
+  )
 }
 
 function formatVersionUpdatedAt(
@@ -265,23 +311,25 @@ export function L2Settings({
     (activeSection.startsWith('plugin:') && !activePluginPage)
       ? 'appearance'
       : activeSection
-  const preferences = effectiveSection === 'appearance'
+  const [retained, setRetained] = useState<SettingsSection[]>([])
   const system =
     effectiveSection === 'environment' ||
     effectiveSection === 'auth' ||
     effectiveSection === 'about'
   const navigationSection = system ? 'environment' : effectiveSection
   const category = SETTINGS_SECTIONS.find((section) => section.id === navigationSection)
+  const pages: SettingsSection[] = retained.includes(navigationSection)
+    ? retained
+    : [...retained, navigationSection]
 
-  const runAfterGuard = useCallback(async (action: () => void): Promise<void> => {
+  const runAfterGuard = useCallback(async (action: (confirmed: boolean) => void): Promise<void> => {
     if (guardPendingRef.current) return
     guardPendingRef.current = true
     setGuardPending(true)
     try {
-      const guard = beforeLeaveRef.current
-      if (guard && !(await guard())) return
-      beforeLeaveRef.current = null
-      action()
+      const result = beforeLeaveRef.current?.() ?? true
+      if (result !== true && !(await result)) return
+      action(result !== true)
     } finally {
       guardPendingRef.current = false
       setGuardPending(false)
@@ -302,11 +350,24 @@ export function L2Settings({
   }
   const selectSection = (section: SettingsSection, target?: string): void => {
     dismissNavigation()
-    const select = (): void => {
+    const select = (confirmed: boolean): void => {
+      // 这些页面通过卸载丢弃已确认放弃的草稿。插件异步确认后同样按原生命周期释放。
+      const release =
+        confirmed &&
+        (activePluginPage ||
+          navigationSection === 'models' ||
+          navigationSection === 'project-default')
+      setRetained(
+        pages.filter(
+          (id) =>
+            !(release && id === navigationSection) &&
+            (!id.startsWith('plugin:') || pluginPages.some((page) => page.id === id))
+        )
+      )
       setActiveSection(section)
       if (target) requestAnimationFrame(() => focusSetting(target))
     }
-    if (section === effectiveSection) select()
+    if (section === effectiveSection) select(false)
     else void runAfterGuard(select)
   }
   const SectionIcon = category?.icon
@@ -389,90 +450,95 @@ export function L2Settings({
           effectiveSection !== 'skills' ? (
             <L4AppDialogHeader className="p-4 pr-14 @3xl:pl-6">{sectionHeading}</L4AppDialogHeader>
           ) : null}
-          {system ? (
-            <L4AppDialogBody key="system" className="min-w-0 max-h-none">
-              {open && (
-                <div className={cn(styles.column, '@container space-y-5 pt-1 pb-7 md:space-y-6')}>
-                  {renderEnvironmentSettings()}
-                  <L2AuthSettings />
-                  <AboutSettings />
-                </div>
-              )}
-            </L4AppDialogBody>
-          ) : preferences ? (
-            <L4AppDialogBody key="preferences" className="min-w-0 max-h-none">
-              <div className={cn(styles.column, '@container pt-1 pb-7')}>
-                <L2AppearanceSettings />
-                <L2RegionSettings canLeave={onBeforeReload} />
-                <L2HabitSettings />
-              </div>
-            </L4AppDialogBody>
-          ) : activePluginPage ? (
-            <div className="min-h-0 flex-1 overflow-hidden">
-              <ExternalSettingsSection
-                render={renderPluginSettingsPage}
-                input={{
-                  pluginName: activePluginPage.pluginName,
-                  descriptor: activePluginPage.descriptor,
-                  onClose: requestClose,
-                  onBeforeLeaveChange: updateBeforeLeave
-                }}
-              />
-            </div>
-          ) : effectiveSection === 'skills' ? (
-            <div className="min-h-0 flex-1 overflow-hidden">
-              {open && (
-                <L2SkillsSettings
-                  sectionHeading={sectionHeading}
-                  projects={skillProjects}
-                  focusedCwd={focusedCwd}
-                  onBeforeLeaveChange={updateBeforeLeave}
-                />
-              )}
-            </div>
-          ) : effectiveSection === 'mcp-settings' ? (
-            <div className="min-h-0 min-w-0 flex-1 overflow-hidden">
-              {open && (
-                <ExternalSettingsSection
-                  render={renderMcpSettings}
-                  input={{ onBeforeLeaveChange: updateBeforeLeave }}
-                />
-              )}
-            </div>
-          ) : effectiveSection === 'capability-modes' ? (
-            <div className="min-h-0 min-w-0 flex-1 overflow-hidden">
-              {open && (
-                <ExternalSettingsSection
-                  render={renderCapabilityModesSettings}
-                  input={{ sectionHeading, onBeforeLeaveChange: updateBeforeLeave }}
-                />
-              )}
-            </div>
-          ) : effectiveSection === 'project-default' ? (
-            <div className="min-h-0 min-w-0 flex-1 overflow-hidden">
-              {open && (
-                <L2ProjectDefaultSettings
-                  modeNames={modeNames}
-                  onBeforeLeaveChange={updateBeforeLeave}
-                />
-              )}
-            </div>
-          ) : effectiveSection === 'models' ? (
-            <div className="min-h-0 flex-1 overflow-hidden">
-              {open && (
-                <L2ModelSettingsView
-                  sectionHeading={sectionHeading}
-                  connectionReady={connectionReady}
-                  initialTab={initialModelTab}
-                  onBeforeLeaveChange={updateBeforeLeave}
-                />
-              )}
-            </div>
-          ) : effectiveSection === 'plugins' ? (
-            <div className="min-h-0 flex-1 overflow-hidden">
-              {renderPluginManagement(sectionHeading)}
-            </div>
-          ) : null}
+          {open &&
+            pages.map((id) => {
+              const active = id === navigationSection
+              const heading = active ? sectionHeading : null
+              const plugin = pluginPages.find((page) => page.id === id)
+              if (plugin || id === 'skills') {
+                return (
+                  <MountedSettingsPage
+                    key={id}
+                    active={active}
+                    onClose={requestClose}
+                    onBeforeLeaveChange={updateBeforeLeave}
+                  >
+                    {(controls) =>
+                      plugin ? (
+                        renderPluginSettingsPage({
+                          pluginName: plugin.pluginName,
+                          descriptor: plugin.descriptor,
+                          ...controls
+                        })
+                      ) : (
+                        <L2SkillsSettings
+                          active={active}
+                          sectionHeading={heading}
+                          projects={skillProjects}
+                          focusedCwd={focusedCwd}
+                          onBeforeLeaveChange={controls.onBeforeLeaveChange}
+                        />
+                      )
+                    }
+                  </MountedSettingsPage>
+                )
+              }
+              if (id.startsWith('plugin:')) return null
+              return (
+                <Activity key={id} mode={active ? 'visible' : 'hidden'}>
+                  {id === 'environment' ? (
+                    <L4AppDialogBody className="min-w-0 max-h-none">
+                      <div
+                        className={cn(styles.column, '@container space-y-5 pt-1 pb-7 md:space-y-6')}
+                      >
+                        {renderEnvironmentSettings()}
+                        <L2AuthSettings />
+                        <AboutSettings />
+                      </div>
+                    </L4AppDialogBody>
+                  ) : id === 'appearance' ? (
+                    <L4AppDialogBody className="min-w-0 max-h-none">
+                      <div className={cn(styles.column, '@container pt-1 pb-7')}>
+                        <L2AppearanceSettings />
+                        <L2RegionSettings canLeave={onBeforeReload} />
+                        <L2HabitSettings />
+                      </div>
+                    </L4AppDialogBody>
+                  ) : (
+                    <div className="min-h-0 min-w-0 flex-1 overflow-hidden">
+                      {id === 'mcp-settings' ? (
+                        <ExternalSettingsSection
+                          render={renderMcpSettings}
+                          input={{ onBeforeLeaveChange: updateBeforeLeave }}
+                        />
+                      ) : id === 'capability-modes' ? (
+                        <ExternalSettingsSection
+                          render={renderCapabilityModesSettings}
+                          input={{
+                            sectionHeading: heading,
+                            onBeforeLeaveChange: updateBeforeLeave
+                          }}
+                        />
+                      ) : id === 'project-default' ? (
+                        <L2ProjectDefaultSettings
+                          modeNames={modeNames}
+                          onBeforeLeaveChange={updateBeforeLeave}
+                        />
+                      ) : id === 'models' ? (
+                        <L2ModelSettingsView
+                          sectionHeading={heading}
+                          connectionReady={connectionReady}
+                          initialTab={initialModelTab}
+                          onBeforeLeaveChange={updateBeforeLeave}
+                        />
+                      ) : id === 'plugins' ? (
+                        renderPluginManagement(heading)
+                      ) : null}
+                    </div>
+                  )}
+                </Activity>
+              )
+            })}
         </div>
       </L4AppDialogContent>
     </L4AppDialogRoot>

@@ -386,6 +386,29 @@ async function main() {
     await click('设置分类：Skills')
     await waitReading(releaseDescription)
     await checkSummary()
+    await click('Skill：testing')
+    await waitReading('验证创建订单')
+    await click('设置分类：MCP')
+    await wait(`!!document.querySelector('[aria-label="MCP"]')?.offsetHeight`, '切换到 MCP')
+    const testingFile = join(projectA, '.pi/skills/testing/SKILL.md')
+    const originalTesting = await readFile(testingFile, 'utf8')
+    await put(testingFile, `${originalTesting}\n外部更新的测试内容\n`)
+    await evaluate(client, `window.__skillsHoldFileGet = true`)
+    await click('设置分类：Skills')
+    await wait(`!!window.__skillsReleaseFileGet`, '切回后后台核对文件')
+    assert.equal(
+      await evaluate(
+        client,
+        `document.querySelector('[aria-label="Skill：testing"]')?.getAttribute('aria-pressed') === 'true' && document.querySelector('[data-testid="markdown-preview"]')?.innerText.includes('验证创建订单') && !document.body.innerText.includes('正在读取目录')`
+      ),
+      true,
+      '等待刷新时保留非首项及正文'
+    )
+    await evaluate(client, `window.__skillsReleaseFileGet(); true`)
+    await waitReading('外部更新的测试内容')
+    await put(testingFile, originalTesting)
+    await click('Skill：release-guide')
+    await waitReading(releaseDescription)
     assert.equal(
       await evaluate(
         client,

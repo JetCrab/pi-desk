@@ -61,7 +61,7 @@ function L3ConversationMarkdownTable({
   return (
     <div data-streamdown="table-wrapper">
       <div className={styles.tableCopy}>
-        <MessageCopyAction text={getMarkdown} copyLabel={translations.copyTable} alwaysVisible />
+        <MessageCopyAction text={getMarkdown} copyLabel={translations.copyTable} />
       </div>
       <div className="overflow-auto rounded-md border border-border bg-background">
         <table

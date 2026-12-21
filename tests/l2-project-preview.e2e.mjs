@@ -63,22 +63,36 @@ async function prepare() {
   await mkdir(project, { recursive: true })
   await mkdir(plain, { recursive: true })
   await writeFile(join(agentDir, 'settings.json'), JSON.stringify({ packages: [], extensions: [] }))
-  await writeFile(
-    join(agentDir, 'pi-desk-settings.json'),
-    JSON.stringify({ region: { locale: 'zh-CN', timeZone: 'UTC' } })
-  )
+  await mkdir(join(agentDir, 'config'), { recursive: true })
   await writeFile(join(agentDir, 'pi-desk/auth-session-key'), Buffer.alloc(32, 7).toString('hex'))
   const salt = Buffer.alloc(16, 5)
   const hash = scryptSync(password, salt, 64, { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 })
   await writeFile(
-    join(agentDir, 'pi-desk/auth.json'),
-    JSON.stringify({ passwordHash: `scrypt:${salt.toString('hex')}:${hash.toString('hex')}` })
+    join(agentDir, 'config/pi-desk.yaml'),
+    `pi-desk:\n  auth:\n    passwordHash: "scrypt:${salt.toString('hex')}:${hash.toString('hex')}"\n`
   )
   await writeFile(join(project, 'hello.ts'), 'export const greeting = "preview-original"\n')
   await writeFile(join(project, 'README.md'), '# 项目预览示例\n\n共享预览中的 **Markdown**。\n')
+  await mkdir(join(project, 'assets'), { recursive: true })
+  await writeFile(join(project, 'assets', 'classic.js'), `window.previewMarker='classic'`)
+  await writeFile(join(project, 'assets', 'style.css'), `h1{color:rgb(11,22,33)}`)
+  await writeFile(join(project, 'assets', 'number.js'), `export const value=42`)
+  await writeFile(join(project, 'assets', 'data.json'), JSON.stringify({ value: 'demo' }))
+  await writeFile(
+    join(project, 'assets', 'demo.js'),
+    `import {value} from './number.js';
+    const lazy=await import('./number.js?lazy');
+    const data=await (await fetch('./assets/data.json')).json();
+    parent.postMessage([window.previewMarker,value,lazy.value,data.value,getComputedStyle(document.querySelector('h1')).color,origin].join('|'),'*');
+    window.addEventListener('message',event=>{if(event.data==='open-details')document.querySelector('a').click()});`
+  )
+  await writeFile(
+    join(project, 'assets', 'details.html'),
+    `<script type="module">import {value} from '../assets/number.js';parent.postMessage('details:'+value,'*')</script>`
+  )
   await writeFile(
     join(project, 'demo.html'),
-    '<!doctype html><html><body><h1>静态页面示例</h1></body></html>'
+    `<!doctype html><link rel="stylesheet" href="./assets/style.css"><script src="./assets/classic.js"></script><script type="module" src="./assets/demo.js"></script><h1>静态页面示例</h1><a href="./assets/details.html">明细</a>`
   )
   await writeFile(
     join(project, 'pixel.png'),
@@ -115,7 +129,7 @@ window.fetch=async (...args)=>{
   const url=String(args[0]); const tracked=new URL(url,location.href).pathname.startsWith('/api/');
   const item=tracked?{url,body:args[1]?.body,clientId:new Headers(args[1]?.headers).get('X-Pi-Desk-Client-Id')}:null;
   if(item){window.__previewRequests.push(item);window.__previewPending++}
-  try{const response=await fetchOriginal(...args);if(item){item.status=response.status;item.result=await response.clone().json()}return response}
+  try{const response=await fetchOriginal(...args);if(item){item.status=response.status;if(args[1]?.method==='POST')item.result=await response.clone().json()}return response}
   finally{if(item)window.__previewPending--}
 };
 const Socket=window.WebSocket;
@@ -424,9 +438,45 @@ async function run() {
     await progress('定向复测：HTML、图片、搜索和页面隔离；不执行前序闲置场景')
   }
   await writeFile(join(project, 'hello.ts'), 'export const greeting = "preview-refreshed"\n')
+  await evaluate(
+    page,
+    `window.previewMessages=[];window.addEventListener('message',event=>{if(event.source===document.querySelector('iframe[srcdoc]')?.contentWindow && typeof event.data==='string')window.previewMessages.push(event.data)})`
+  )
   await click('[data-testid="project-file-demo.html"]')
   await textButton('预览')
   await wait(`Boolean(document.querySelector('iframe[srcdoc]'))`, 'HTML预览')
+  await wait(
+    `window.previewMessages.includes('classic|42|42|demo|rgb(11, 22, 33)|null')`,
+    '沙箱经典脚本、模块导入、JSON 与 CSS'
+  )
+  const fileId = await evaluate(
+    page,
+    `window.__previewRequests.findLast(item=>item.url==='/api/project-files/preview'&&item.result?.data?.sitePath==='demo.html').result.data.id`
+  )
+  const address = `/api/project-files/preview/${fileId}`
+  assert.equal(
+    (await fetch(`http://127.0.0.1:${port}${address}`)).status,
+    401,
+    '原件即使持有地址也需要登录'
+  )
+  const range = await evaluate(
+    page,
+    `(async()=>{
+    const response=await fetch(${JSON.stringify(address)},{headers:{'X-Pi-Desk-Client-Id':window.__previewRequests[0].clientId,Range:'bytes=0-8'}})
+    return [response.status,response.headers.get('content-length'),await response.text()]
+  })()`
+  )
+  assert.deepEqual(range, [206, '9', '<!doctype'], '保留正文分段长度')
+  await evaluate(
+    page,
+    `document.querySelector('iframe[srcdoc]').contentWindow.postMessage('open-details','*')`
+  )
+  await wait(`window.previewMessages.includes('details:42')`, '子页访问预览根内相对路径')
+  await click('[aria-label="后退"]')
+  await wait(
+    `window.previewMessages.filter(item=>item.startsWith('classic|')).length===2`,
+    '返回入口页面'
+  )
   await click('[data-testid="project-file-pixel.png"]')
   await wait(`Boolean(document.querySelector('img[src^="blob:"]'))`, '图片预览')
   await click('[aria-label="搜索项目"]')

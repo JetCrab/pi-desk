@@ -4,21 +4,17 @@ import { CheckIcon, CopyIcon } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { copyL4BrowserText } from '@client/l4_foundation/lib/l4-browser-clipboard'
-import { cn } from '@client/l4_foundation/lib/l4-utils'
 import { MessageAction } from '@client/l4_foundation/ui/ai-elements/message'
 import { useL4AppToast } from '@client/l4_foundation/ui/l4-app-toast'
-import styles from './l3-conversation-messages.module.css'
 
 const MESSAGE_COPY_FEEDBACK_MS = 1500
 
 export function MessageCopyAction({
   text,
-  copyLabel,
-  alwaysVisible = false
+  copyLabel
 }: {
   text: string | (() => string)
   copyLabel?: string
-  alwaysVisible?: boolean
 }): React.JSX.Element | null {
   const { t } = useTranslation('conversation')
   const toast = useL4AppToast()
@@ -59,7 +55,7 @@ export function MessageCopyAction({
       tooltip={label}
       label={label}
       size="icon-sm"
-      className={cn(!alwaysVisible && styles.messageCopyAction, 'text-muted-foreground')}
+      className="text-muted-foreground"
       onClick={() => void handleCopy()}
     >
       {copied ? <CheckIcon className="size-3.5" /> : <CopyIcon className="size-3.5" />}

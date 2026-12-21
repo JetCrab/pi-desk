@@ -1,5 +1,6 @@
 import { GlobeIcon, PencilIcon, TerminalIcon } from 'lucide-react'
 import { cn } from '@client/l4_foundation/lib/l4-utils'
+import { L4LoadingState } from '@client/l4_foundation/ui/loading/l4-loading-state'
 import { Button } from '@client/l4_foundation/ui/shadcn/button'
 import { Switch } from '@client/l4_foundation/ui/shadcn/switch'
 import type { L2McpCheck } from '../hooks/l2-use-pi-settings'
@@ -43,6 +44,7 @@ export function L2McpSettingsList({
         <span className="text-center">{t('启用')}</span>
         <span className="text-center">{t('编辑')}</span>
       </div>
+      {pending && !rows.length && <L4LoadingState compact>{t('正在读取配置…')}</L4LoadingState>}
       <ul aria-label={t('服务列表')} className="divide-y">
         {rows.map((row) => {
           const http = typeof row.config.url === 'string'

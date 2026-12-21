@@ -41,6 +41,8 @@ const cancellationFlag = join(fixtureRoot, 'cancel-resend')
 const originalText = '检查这张图片。\n保留这行文字并重新分析。'
 const draftText = '尚未发送的下一条草稿'
 const selectedMessage = `[...document.querySelectorAll('[data-chat-user-message]')].find(node => node.textContent.includes(${JSON.stringify(originalText)}))`
+const selectedReply = `[...document.querySelectorAll('[data-message-id]')].find(node => node.textContent.includes('旧回复：原有建议。'))`
+const editButton = `[...(${selectedMessage}).querySelectorAll('button')].find(button => button.textContent.trim() === '编辑消息')`
 const usage = {
   input: 10,
   output: 10,
@@ -328,9 +330,8 @@ async function main() {
     await evaluate(
       page,
       `(() => {
-      const message = ${selectedMessage};
-      const button = [...message.querySelectorAll('button')].find(item => item.textContent.trim() === '重发' || item.getAttribute('aria-label') === '重发');
-      if (!button) throw new Error('重发按钮不存在');
+      const button = ${editButton};
+      if (!button) throw new Error('编辑消息按钮不存在');
       button.click(); button.click();
     })()`
     )
@@ -403,22 +404,21 @@ async function main() {
       `document.querySelector('[role="log"]')?.innerText.includes('后续回复：历史内容保留')`,
       '旧分支恢复'
     )
-    const actionStyles = `(() => {
-      const message = ${selectedMessage};
-      return [...message.querySelectorAll('button')]
-        .filter(button => ['重发', '复制消息'].includes(button.textContent.trim()))
-        .map(button => ({
-          label: button.textContent.trim(),
-          opacity: getComputedStyle(button).opacity,
-          pointerEvents: getComputedStyle(button).pointerEvents
-        }));
+    const footersMatch = (userVisible, replyVisible) => `(() => {
+      const user = ${selectedMessage};
+      const reply = ${selectedReply};
+      if (!user || !reply) return false;
+      const copy = message => [...message.querySelectorAll('button')].find(button => button.textContent.trim() === '复制消息');
+      const usage = [...reply.querySelectorAll('span')].find(span =>
+        !span.childElementCount && span.textContent.includes('$') && span.getClientRects().length
+      );
+      const matches = (element, visible) => element?.getBoundingClientRect().height > 0 &&
+        element.checkVisibility({opacityProperty:true}) === visible &&
+        getComputedStyle(element).pointerEvents === (visible ? 'auto' : 'none');
+      return [${editButton}, copy(user), user.querySelector('time')].every(element => matches(element, ${userVisible})) &&
+        [usage, copy(reply), reply.querySelector('time')].every(element => matches(element, ${replyVisible}));
     })()`
-    const expectedActions = (visible) =>
-      ['重发', '复制消息'].map((label) => ({
-        label,
-        opacity: visible ? '1' : '0',
-        pointerEvents: visible ? 'auto' : 'none'
-      }))
+    const heights = `[(${selectedMessage}).getBoundingClientRect().height, (${selectedReply}).getBoundingClientRect().height]`
     for (const [name, width, height, mobile, theme] of [
       ['desktop-light', 1280, 900, false, 'light'],
       ['desktop-dark', 1280, 900, false, 'dark'],
@@ -438,44 +438,43 @@ async function main() {
         `(${selectedMessage})?.getBoundingClientRect().top > 0`,
         '消息操作栏位于视口内'
       )
-      await waitFor(
-        page,
-        `JSON.stringify(${actionStyles}) === ${JSON.stringify(JSON.stringify(expectedActions(mobile)))}`,
-        `${name}默认显示状态`
-      )
+      await waitFor(page, footersMatch(mobile, mobile), `${name}默认显示状态`)
       if (!mobile) {
-        await evaluate(
-          page,
-          `[...(${selectedMessage}).querySelectorAll('button')].find(button => button.textContent.trim() === '重发').focus()`
-        )
-        await waitFor(
-          page,
-          `JSON.stringify(${actionStyles}) === ${JSON.stringify(JSON.stringify(expectedActions(true)))}`,
-          `${name}键盘聚焦显示`
-        )
+        const initialHeights = await evaluate(page, heights)
+        await writeFile(join(runRoot, `${name}-default.png`), await screenshot(page))
+        await evaluate(page, `(${editButton}).focus()`)
+        await waitFor(page, footersMatch(true, false), `${name}键盘聚焦显示`)
         await evaluate(page, `document.querySelector('textarea').focus({ preventScroll: true })`)
-        const point = await evaluate(
-          page,
-          `(() => {
-          const rect = (${selectedMessage}).getBoundingClientRect();
-          return { x: rect.left + rect.width / 2, y: rect.top + 8 };
-        })()`
-        )
-        await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...point })
-        await waitFor(
-          page,
-          `(${actionStyles}).every(action => action.opacity === '1' && action.pointerEvents === 'auto')`,
-          '悬停同时显示重发和复制'
-        )
-        assert.deepEqual(
-          await evaluate(page, actionStyles),
-          expectedActions(true),
-          `${name}悬停显示`
-        )
+        for (const [message, user] of [
+          [selectedMessage, true],
+          [selectedReply, false]
+        ]) {
+          const point = await evaluate(
+            page,
+            `(() => {
+              const rect = (${message}).getBoundingClientRect();
+              return { x: rect.left + rect.width / 2, y: rect.top + 8 };
+            })()`
+          )
+          await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...point })
+          await waitFor(page, footersMatch(user, !user), `${name}仅显示悬停消息的底栏`)
+          assert.deepEqual(
+            await evaluate(page, heights),
+            initialHeights,
+            `${name}悬停不改变消息高度`
+          )
+          if (user) await writeFile(join(runRoot, `${name}.png`), await screenshot(page))
+        }
+        await writeFile(join(runRoot, `${name}-reply.png`), await screenshot(page))
+        await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 })
+        await waitFor(page, footersMatch(false, false), `${name}移出后隐藏`)
+      } else {
+        await writeFile(join(runRoot, `${name}.png`), await screenshot(page))
       }
-      await writeFile(join(runRoot, `${name}.png`), await screenshot(page))
     }
-    results.push('旧分支可恢复；桌面重发与复制默认隐藏、悬停和聚焦显示，窄屏常驻；明暗主题截图')
+    results.push(
+      '旧分支可恢复；桌面编辑、复制、时间和计费按消息显隐，占位不变，窄屏常驻；明暗主题截图'
+    )
     await setViewport(page, 1280, 900, false)
     const leafBefore = await api('work-session-tree/get', { workId, sessionId: data.sessionId })
     for (const [entry, binding, status] of [
@@ -492,10 +491,7 @@ async function main() {
     results.push('非用户节点、缺失节点和过期会话绑定均拒绝，不发送')
 
     await writeFile(cancellationFlag, '')
-    await evaluate(
-      page,
-      `[...(${selectedMessage}).querySelectorAll('button')].find(button => button.textContent.trim() === '重发').click()`
-    )
+    await evaluate(page, `(${editButton}).click()`)
     await waitFor(page, `document.body.innerText.includes('分支切换已取消')`, '导航取消错误可见')
     const cancelledTail = await branch(data.tailUser, 'resend', {
       workId: 'resend-tail',
@@ -551,10 +547,7 @@ async function main() {
     const count = requests.length
     const busy = await branch(data.selected)
     assert.equal(busy.status, 409, JSON.stringify(busy))
-    await evaluate(
-      page,
-      `[...(${selectedMessage}).querySelectorAll('button')].find(button => button.textContent.trim() === '重发').click()`
-    )
+    await evaluate(page, `(${editButton}).click()`)
     await waitFor(
       page,
       `document.body.innerText.includes('确认并继续') && document.body.innerText.includes('将内容放回输入框')`,

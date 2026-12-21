@@ -603,6 +603,11 @@ async function scenario() {
   await wait(projectMode, '浅色项目详情')
   await capture('project-defaults-light')
   await click('设置分类：模式')
+  await wait(
+    `document.querySelector('input[aria-label="模式名称"]')?.value === '代码审阅' && document.querySelector('textarea[aria-label="模式追加提示词"]')?.value.includes('CUSTOM_SETTINGS_E2E')`,
+    '切回保留选中的自定义模式及专属正文'
+  )
+  await click('全局提示词', true)
   await wait(`!!document.querySelector('textarea[aria-label="全局提示词"]')`, '浅色模式编辑')
   await capture('global-prompt-light')
   await setViewport(page, 1280, 850, false)
@@ -618,6 +623,11 @@ async function scenario() {
   await js("document.documentElement.style.removeProperty('font-size')")
   await setViewport(page, 390, 844, true)
   assert.equal(await js('document.documentElement.scrollWidth <= innerWidth'), true)
+  await wait(
+    `document.querySelector('textarea[aria-label="全局提示词"]')?.offsetWidth > 0`,
+    '切为窄屏后保留当前详情'
+  )
+  await click('提示词与模式')
   await capture('modes-mobile-list')
   await click('全局提示词', true)
   await wait(

@@ -1,0 +1,150 @@
+.host {
+  container-type: size;
+  display: flex;
+  width: 100%;
+  height: 100%;
+  overflow: auto;
+  padding: 1rem;
+}
+
+.content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: min(100%, 19rem);
+  margin: auto;
+  color: var(--foreground);
+  text-align: center;
+}
+
+.art {
+  display: grid;
+  place-items: center;
+  background: radial-gradient(ellipse 4.3rem 0.78rem at 50% 87%, rgb(0 0 0 / 20%), transparent 70%);
+}
+
+.name {
+  max-width: 100%;
+  margin-top: 0.75rem;
+  font-size: 1rem;
+  font-weight: 550;
+  line-height: 1.5;
+  letter-spacing: 0.02em;
+  overflow-wrap: anywhere;
+}
+
+.track {
+  width: 100%;
+  height: 5px;
+  margin-top: 1.3125rem;
+  border-radius: 8px;
+  background: color-mix(in oklab, var(--foreground) 13%, var(--background));
+}
+
+.bar {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--foreground);
+  box-shadow: 0 0 12px color-mix(in oklab, var(--foreground) 14%, transparent);
+  transition: width 250ms linear;
+}
+
+.track:not([aria-valuenow]) .bar {
+  width: 32%;
+  animation: scan 1.5s ease-in-out infinite alternate;
+}
+
+.art[data-busy='true'] svg {
+  animation: lift 1.6s ease-in-out infinite alternate;
+}
+
+.phase,
+.details {
+  width: 100%;
+  margin-top: 0.625rem;
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.details {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.25rem;
+  font-size: 0.78125rem;
+  white-space: nowrap;
+}
+
+.percent {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.625rem;
+  margin-right: 0.25rem;
+  font-weight: 560;
+  font-size: 0.8125rem;
+  color: var(--foreground);
+}
+
+.percent::after {
+  content: '';
+  height: 0.625rem;
+  width: 1px;
+  background: color-mix(in oklab, var(--foreground) 26%, transparent);
+}
+
+@keyframes scan {
+  to {
+    transform: translateX(212.5%);
+  }
+}
+
+@keyframes lift {
+  to {
+    transform: translateY(-4px);
+  }
+}
+
+@container (height < 20rem) {
+  .art svg {
+    width: 6.75rem;
+    height: 6rem;
+  }
+  .name {
+    margin-top: 0.25rem;
+  }
+  .track {
+    margin-top: 0.75rem;
+  }
+  .content button {
+    margin-top: 1rem;
+  }
+}
+
+@container (height < 15rem) {
+  .art {
+    display: none;
+  }
+}
+
+@container (width < 18rem) {
+  .details {
+    font-size: 0.75rem;
+  }
+  .percent {
+    gap: 0.375rem;
+    margin: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .track:not([aria-valuenow]) .bar,
+  .art[data-busy='true'] svg {
+    animation: none;
+  }
+  .bar {
+    transition: none;
+  }
+}

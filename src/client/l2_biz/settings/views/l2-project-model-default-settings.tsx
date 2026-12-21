@@ -423,7 +423,7 @@ export function L2ProjectModelDefaultSettings({
                 <L4SearchSelect
                   placeholder="—"
                   value={
-                    !state.modeReady
+                    !state.modeKnown
                       ? ''
                       : state.defaultMode === undefined
                         ? global

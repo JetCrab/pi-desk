@@ -1,10 +1,10 @@
 'use client'
 
-import { L4LoadingSpinner } from '@client/l4_foundation/ui/loading/l4-loading-spinner'
+import { L3FileCancelled, L3FileLoading } from '@client/l3_modules/project-files/l3-file-loading'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { readL3ImagePreviewMode } from '@client/l3_modules/preferences/l3-work-session-file-preferences'
-import { createL4Base64ImageBlob } from '@client/l4_foundation/media/l4-base64-image'
+import { l3ImageBlob, type L3Transfer } from '@client/l3_modules/project-files/l3-preview-resource'
 import { L4ImageViewer } from '@client/l4_foundation/ui/l4-image-viewer'
 import { Button } from '@client/l4_foundation/ui/shadcn/button'
 import type { L2WorkSessionFilesBiz } from './l2-work-session-files-biz'
@@ -15,7 +15,10 @@ import type { L2StandaloneImageCache, L2StandaloneImageLease } from './l2-standa
 const EMPTY_IMAGE =
   'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/%3E'
 
-type ImageDocument = { status: 'ready'; objectUrl: string } | { status: 'error'; message: string }
+type ImageDocument =
+  | { status: 'ready'; objectUrl: string }
+  | { status: 'error'; message: string }
+  | { status: 'cancelled' }
 
 export function L2StandaloneImageGallery({
   target,
@@ -34,6 +37,7 @@ export function L2StandaloneImageGallery({
 }): React.JSX.Element {
   const { t } = useTranslation('workbench')
   const [documents, setDocuments] = useState<Record<string, ImageDocument>>({})
+  const [progress, setProgress] = useState<L3Transfer & { path: string }>()
   const leasesRef = useRef(new Map<string, L2StandaloneImageLease>())
   const path = paths[index]
   const current = documents[path]
@@ -51,7 +55,7 @@ export function L2StandaloneImageGallery({
 
   useLayoutEffect(() => {
     const leases = leasesRef.current
-    if (current?.status === 'error' || leases.has(path)) return
+    if (current?.status === 'error' || current?.status === 'cancelled' || leases.has(path)) return
     const cached = images.get(target, path, mode)
     if (cached) {
       leases.set(path, cached)
@@ -68,11 +72,13 @@ export function L2StandaloneImageGallery({
             path,
             imagePreviewMode: mode
           },
-          controller.signal
+          controller.signal,
+          (value) => setProgress({ ...value, path })
         )
+        result.file?.release()
         if (controller.signal.aborted) return
         if (result.kind !== 'image') throw new Error(t('standaloneReadFailed'))
-        lease = images.store(target, path, mode, createL4Base64ImageBlob(result))
+        lease = images.store(target, path, mode, l3ImageBlob(result))
         const image = new Image()
         image.src = lease.url
         await image.decode()
@@ -104,6 +110,15 @@ export function L2StandaloneImageGallery({
     }
   }, [biz, current, images, mode, path, t, target])
 
+  function retry(): void {
+    images.invalidate(target, path, mode)
+    setProgress(undefined)
+    setDocuments((previous) => {
+      const next = { ...previous }
+      delete next[path]
+      return next
+    })
+  }
   return (
     <div className="relative size-full" data-testid="standalone-image-gallery">
       <L4ImageViewer
@@ -122,7 +137,10 @@ export function L2StandaloneImageGallery({
           }
         })}
         index={index}
-        onIndexChange={onIndexChange}
+        onIndexChange={(next) => {
+          setProgress(undefined)
+          onIndexChange(next)
+        }}
       />
       {!currentReady ? (
         <div className="pointer-events-none absolute inset-0 z-[2] flex items-center justify-center p-6 pb-20">
@@ -131,26 +149,20 @@ export function L2StandaloneImageGallery({
               <p role="alert" className="text-sm text-destructive">
                 {current.message}
               </p>
-              <Button
-                className="pointer-events-auto"
-                variant="outline"
-                onClick={() => {
-                  images.invalidate(target, path, readL3ImagePreviewMode())
-                  setDocuments((previous) => {
-                    const next = { ...previous }
-                    delete next[path]
-                    return next
-                  })
-                }}
-              >
+              <Button className="pointer-events-auto" variant="outline" onClick={retry}>
                 {t('reloadFile')}
               </Button>
             </div>
+          ) : current?.status === 'cancelled' ? (
+            <L3FileCancelled onRetry={retry} />
           ) : (
-            <div role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
-              <L4LoadingSpinner className="size-4" />
-              {t('loadingFile')}
-            </div>
+            <L3FileLoading
+              path={path}
+              progress={progress?.path === path ? progress : undefined}
+              onCancel={() =>
+                setDocuments((previous) => ({ ...previous, [path]: { status: 'cancelled' } }))
+              }
+            />
           )}
         </div>
       ) : null}

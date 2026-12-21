@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useEffectEvent, useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { L2SkillFileGetRequest, L2SkillItem } from '@common/l2_biz/settings/l2-skills-contract'
 import { useL4AppSocket } from '@client/l4_foundation/realtime/app-socket/l4-app-socket'
@@ -17,6 +17,7 @@ import { L2SkillsEditorView } from './views/l2-skills-editor-view'
 import { L2SkillsLeaveDialog } from './views/l2-skills-leave-dialog'
 
 interface SkillsProps {
+  active: boolean
   sectionHeading: ReactNode
   projects: readonly L2SkillProject[]
   focusedCwd: string | null
@@ -32,6 +33,7 @@ function entryTarget(cwd: string | null, skill: L2SkillItem): L2SkillFileGetRequ
 }
 
 export function L2SkillsSettings({
+  active,
   sectionHeading,
   projects,
   focusedCwd,
@@ -49,7 +51,7 @@ export function L2SkillsSettings({
     },
     [loadScope]
   )
-  const editor = useL2SkillsEditor(biz, onSaved)
+  const editor = useL2SkillsEditor(biz, onSaved, active)
   const { document: activeDocument, open } = editor
   const [cwd, setCwd] = useState(() => projects.find((p) => p.cwd === focusedCwd)?.cwd ?? null)
   const [lastProject, setLastProject] = useState(cwd)
@@ -65,7 +67,19 @@ export function L2SkillsSettings({
     return () => onBeforeLeaveChange(null)
   }, [editor.beforeLeave, onBeforeLeaveChange])
 
+  const refreshVisibleScopes = useEffectEvent((): void => {
+    const owners = cwd !== null && searching ? projects.map((item) => item.cwd) : [cwd]
+    for (const owner of owners) {
+      const scope = scopes[l2SkillScopeKey(owner)]
+      if (scope && !scope.loading) void loadScope(owner)
+    }
+  })
   useEffect(() => {
+    if (active) refreshVisibleScopes()
+  }, [active])
+
+  useEffect(() => {
+    if (!active) return
     if (cwd === null || project) {
       if (!state) void loadScope(cwd)
     }
@@ -74,12 +88,12 @@ export function L2SkillsSettings({
         if (item.cwd !== cwd && !scopes[l2SkillScopeKey(item.cwd)]) void loadScope(item.cwd)
       }
     }
-  }, [cwd, project, projects, state, searching, scopes, loadScope])
+  }, [active, cwd, project, projects, state, searching, scopes, loadScope])
 
   useEffect(() => {
     const first = state?.data?.skills[0]
-    if (!activeDocument && !state?.loading && first) void open(entryTarget(cwd, first))
-  }, [activeDocument, cwd, state, open])
+    if (active && !activeDocument && !state?.loading && first) void open(entryTarget(cwd, first))
+  }, [active, activeDocument, cwd, state, open])
 
   const changeScope = async (next: string | null): Promise<void> => {
     if (next === cwd || !(await open(null))) return

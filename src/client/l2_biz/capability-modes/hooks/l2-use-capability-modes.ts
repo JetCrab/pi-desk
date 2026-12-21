@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type {
   L3CapabilityCatalog,
@@ -96,9 +96,10 @@ export function useL2CapabilityModes(biz: L2CapabilityModesBiz): L2CapabilityMod
   )
 
   const ensurePrompt = useCallback(
-    (key?: string): Promise<string | null> => {
+    (key?: string, refresh = false): Promise<string | null> => {
       const known = key === undefined ? current.current.global : current.current.prompts[key]
-      if (known) return Promise.resolve(known.content)
+      if (known && (!refresh || known.content !== known.saved))
+        return Promise.resolve(known.content)
       const id = key === undefined ? 'global' : `mode:${key}`
       const pending = pendingPrompts.current.get(id)
       if (pending) return pending
@@ -113,8 +114,10 @@ export function useL2CapabilityModes(biz: L2CapabilityModesBiz): L2CapabilityMod
           if (signal?.aborted) return null
           change((state) => {
             if (key === undefined)
-              return state.global ? state : { ...state, global: { saved: content, content } }
-            if (!state.modes[key] || state.prompts[key]) return state
+              return state.global !== known
+                ? state
+                : { ...state, global: { saved: content, content } }
+            if (!state.modes[key] || state.prompts[key] !== known) return state
             const explicitEmpty =
               content === '' &&
               state.modes[key]?.promptSource === 'custom' &&
@@ -145,11 +148,19 @@ export function useL2CapabilityModes(biz: L2CapabilityModesBiz): L2CapabilityMod
     [biz, change, t]
   )
 
+  const resumeReads = useEffectEvent((): void => {
+    // Activity 隐藏会中止正在读取的目录，但保留原来的 loading 和选择。
+    if (loading) void load(true)
+    void ensurePrompt(undefined, true)
+    if (selected.kind === 'mode' && drafts.modes[selected.key]?.promptSource === 'custom')
+      void ensurePrompt(selected.key, true)
+  })
+
   useEffect(() => {
     const active = new AbortController()
     controller.current = active
     const requests = pendingPrompts.current
-    void ensurePrompt()
+    resumeReads()
     return (): void => {
       active.abort()
       requests.clear()
@@ -369,12 +380,14 @@ export function useL2CapabilityModes(biz: L2CapabilityModesBiz): L2CapabilityMod
         if (failures.length) return
       } else if (choice === 'discard') {
         change((state) => l2DirtyCapabilityItems(state).reduce(l2DiscardCapabilityItem, state))
+        if (selected.kind === 'mode' && !current.current.modes[selected.key])
+          setSelected({ kind: 'all' })
       }
       setLeaveOpen(false)
       leaveResolve.current?.(choice !== 'cancel')
       leaveResolve.current = null
     },
-    [change, persist, t]
+    [change, persist, selected, t]
   )
 
   return {

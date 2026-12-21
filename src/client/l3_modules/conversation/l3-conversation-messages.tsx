@@ -12,7 +12,7 @@ import {
   FileTextIcon,
   FolderIcon,
   Layers3Icon,
-  RotateCcwIcon,
+  PencilIcon,
   SearchIcon,
   TerminalIcon,
   WrenchIcon
@@ -231,6 +231,7 @@ function AssistantFooter({
   return (
     <MessageToolbar
       className={cn(
+        styles.messageFooter,
         styles.usageToolbar,
         'mt-1 flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground'
       )}
@@ -545,17 +546,22 @@ function UserMessage({
         ) : null}
       </MessageContent>
       {message.timestampMs === null ? null : (
-        <MessageToolbar className="mt-0 justify-end gap-1 text-xs text-muted-foreground">
+        <MessageToolbar
+          className={cn(
+            styles.messageFooter,
+            'mt-0 justify-end gap-1 text-xs text-muted-foreground'
+          )}
+        >
           {message.durable && onResend ? (
             <MessageAction
-              tooltip={t('resendMessage')}
-              label={t('resendMessage')}
+              tooltip={t('editMessage')}
+              label={t('editMessage')}
               size="icon-sm"
-              className={cn(styles.messageCopyAction, 'text-muted-foreground')}
+              className="text-muted-foreground"
               disabled={resendDisabled}
               onClick={() => onResend(message.durable!.location.entryId)}
             >
-              <RotateCcwIcon className="size-3.5" />
+              <PencilIcon className="size-3.5" />
             </MessageAction>
           ) : null}
           <MessageCopyAction text={message.summary.text} />
@@ -659,7 +665,7 @@ function AssistantReasoningContent({
           <p className="text-xs text-muted-foreground">
             {t('thinkingTruncated', { count: THINKING_RENDER_CHARACTER_LIMIT })}
           </p>
-          <MessageCopyAction text={content} copyLabel={t('copyThinking')} alwaysVisible />
+          <MessageCopyAction text={content} copyLabel={t('copyThinking')} />
         </div>
       ) : null}
     </>
@@ -1391,16 +1397,10 @@ function PiDeskToolView({
       error={error}
       onOpenChange={handleOpenChange}
       commandAction={
-        <MessageCopyAction
-          text={command.command}
-          copyLabel={t('pidesk.copyCommand')}
-          alwaysVisible
-        />
+        <MessageCopyAction text={command.command} copyLabel={t('pidesk.copyCommand')} />
       }
       outputAction={
-        output ? (
-          <MessageCopyAction text={output} copyLabel={t('pidesk.copyOutput')} alwaysVisible />
-        ) : null
+        output ? <MessageCopyAction text={output} copyLabel={t('pidesk.copyOutput')} /> : null
       }
     />
   )

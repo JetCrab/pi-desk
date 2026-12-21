@@ -13,7 +13,7 @@ import { createL1WorkSessionGitErrorResponse } from './l1-work-session-git-error
 
 export function createL1ProjectRoute<I extends contracts.L3ProjectReadContext, O>(
   contract: { path: string; request: z.ZodType<I>; response: z.ZodType<O> },
-  execute: (input: I, signal: AbortSignal) => Promise<O>
+  execute: (input: I, signal: AbortSignal, isCurrent?: () => boolean) => Promise<O>
 ): (request: Request) => Promise<Response> {
   return async (request: Request): Promise<Response> => {
     let payload: unknown
@@ -49,7 +49,7 @@ export function createL1ProjectRoute<I extends contracts.L3ProjectReadContext, O
         input.cwd = context.cwd
         isCurrent = context.isCurrent
       }
-      const result = await execute(input, request.signal)
+      const result = await execute(input, request.signal, isCurrent)
       if (isCurrent && !isCurrent())
         return createL4ApiErrorResponse(409, '工作会话项目已变化', {
           key: 'errors:projectChanged'

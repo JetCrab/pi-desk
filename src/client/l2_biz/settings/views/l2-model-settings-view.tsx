@@ -32,14 +32,14 @@ function ModelSettingsPlaceholder({
   const { t } = useTranslation('settings')
   return (
     <div
-      className="@container flex h-full flex-col items-center justify-center gap-3 bg-card text-sm text-muted-foreground"
+      className="@container flex h-full flex-col items-center justify-center gap-3 bg-background text-sm text-muted-foreground"
       aria-busy={loading}
     >
       {loading ? (
-        <div className="flex size-full">
+        <div className="flex size-full @min-[44rem]:py-4 @min-[44rem]:pl-4 @min-[51rem]:py-5 @min-[51rem]:pl-5">
           <div
             aria-hidden="true"
-            className="hidden w-60 shrink-0 space-y-4 border-r bg-sidebar p-4 @3xl:block"
+            className="hidden w-[clamp(14.5rem,30%,17.5rem)] shrink-0 space-y-4 rounded-xl border bg-sidebar p-3 @min-[44rem]:block"
           >
             <div className="h-8 rounded-lg border" />
             <div className="h-4 w-1/2 rounded bg-muted" />

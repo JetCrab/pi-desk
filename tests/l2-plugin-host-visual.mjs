@@ -942,7 +942,7 @@ async function assertFilePreviews(client) {
       nativeVirtualKeyCode: 27
     })
   }
-  const assertStandaloneChrome = async () => {
+  const assertStandaloneChrome = async (html = false) => {
     assert.deepEqual(
       await evaluate(
         client,
@@ -962,7 +962,7 @@ async function assertFilePreviews(client) {
         hasFileTabs: false,
         hasProjectDirectory: false,
         hasProjectFiles: false,
-        hasDisplayMode: false,
+        hasDisplayMode: html,
         hasSessionWorkspace: false
       },
       'standalone 不得带入会话文件Chrome'
@@ -979,7 +979,15 @@ async function assertFilePreviews(client) {
   await clickText(client, '桌面端 HTML 最终验收')
   const standaloneHtmlVisible = `document.querySelector(${JSON.stringify(`${standaloneSelector} iframe[title="artifact.html HTML 预览"]`)}) !== null`
   await waitFor(client, standaloneHtmlVisible, '交付物进入独立HTML预览')
-  await assertStandaloneChrome()
+  await assertStandaloneChrome(true)
+  await clickText(client, '源码')
+  await waitFor(
+    client,
+    `document.querySelector('${standaloneSelector} [data-testid="code-preview"]')?.textContent.includes('内联脚本已运行')`,
+    '独立 HTML 切到源码'
+  )
+  await clickText(client, '预览')
+  await waitFor(client, standaloneHtmlVisible, '独立 HTML 恢复预览')
   assert.deepEqual(
     await sessionFileState(),
     beforeDesktopStandalone,
@@ -1153,7 +1161,7 @@ async function assertFilePreviews(client) {
   const beforeMobileStandalone = await sessionFileState()
   await clickText(client, '桌面端 HTML 最终验收')
   await waitFor(client, standaloneHtmlVisible, '手机交付物进入独立HTML预览')
-  await assertStandaloneChrome()
+  await assertStandaloneChrome(true)
   assert.deepEqual(
     await sessionFileState(),
     beforeMobileStandalone,

@@ -298,7 +298,7 @@ export function L2EnvironmentSettings({ clientId }: { clientId: string }): React
           />
         </div>
       ) : null}
-      {state.pending === 'load' && !state.operationId ? (
+      {state.pending === 'load' && !state.capabilities && !state.operationId ? (
         <L4LoadingState compact className="justify-start py-0">
           {t('common:loading')}
         </L4LoadingState>

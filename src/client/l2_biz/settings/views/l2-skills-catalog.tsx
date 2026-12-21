@@ -156,11 +156,11 @@ export function L2SkillsToolbar(props: ToolbarProps): React.JSX.Element {
           disabled={props.refreshing}
           onClick={props.onRefresh}
         >
-          {props.refreshing ? (
-            <L4LoadingSpinner className="pi-desk-wait size-4" />
-          ) : (
-            <RefreshCwIcon />
-          )}
+          <RefreshCwIcon
+            className={
+              props.refreshing ? 'motion-safe:animate-spin [animation-delay:180ms]' : undefined
+            }
+          />
         </Button>
       </div>
     </header>
@@ -186,7 +186,8 @@ export function L2SkillsCatalog(props: CatalogProps): React.JSX.Element {
     return { owner, project, state, items }
   })
   const count = groups.reduce((total, group) => total + group.items.length, 0)
-  const busy = groups.some((group) => !group.state || group.state.loading)
+  const unknown = groups.some((group) => !group.state?.data)
+  const busy = groups.some((group) => !group.state || (!group.state.data && group.state.loading))
   const error = groups.some((group) => group.state?.error)
   return (
     <aside
@@ -195,7 +196,7 @@ export function L2SkillsCatalog(props: CatalogProps): React.JSX.Element {
     >
       <div className="hidden min-h-9 shrink-0 items-center gap-2 px-2.5 text-sm text-muted-foreground @min-[42rem]/skills:flex">
         {t('directory')}
-        <span className="text-xs tabular-nums">{count}</span>
+        {!unknown && <span className="text-xs tabular-nums">{count}</span>}
       </div>
       {groups.map(({ owner, project, state, items }) => {
         if (!items.length && !state?.error && !state?.data?.diagnostics.length) return null
@@ -292,7 +293,10 @@ export function L2SkillsCatalog(props: CatalogProps): React.JSX.Element {
         )
       })}
       {!count && !error && (
-        <div className="px-2 py-3 text-sm text-muted-foreground" role="status">
+        <div
+          className={cn('px-2 py-3 text-sm text-muted-foreground', busy && 'pi-desk-wait')}
+          role="status"
+        >
           {busy ? t('loadingFolder') : t(query ? 'noSkillMatches' : 'noSkills')}
         </div>
       )}

@@ -348,8 +348,8 @@ export class L2FileWorkspaceRuntime {
       {
         list: (path, signal) => this.biz.list({ ...context, path }, signal),
         search: (input, signal) => this.biz.search({ ...context, ...input }, signal),
-        get: (path, imagePreviewMode, signal) =>
-          this.biz.get({ ...context, path, imagePreviewMode }, signal),
+        get: (path, imagePreviewMode, signal, progress) =>
+          this.biz.get({ ...context, path, imagePreviewMode }, signal, progress),
         diff: (repositoryRoot, path, signal) =>
           this.gitBiz.getDiff({ ...context, repositoryRoot, path }, signal)
       },

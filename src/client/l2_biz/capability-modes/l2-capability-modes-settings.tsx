@@ -303,7 +303,13 @@ export function L2CapabilityModesSettings({
           )}
           <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t px-4 py-3 pb-[max(.75rem,env(safe-area-inset-bottom))]">
             <span role="status" className="text-xs text-muted-foreground">
-              {dirty ? t('unsaved') : builtin ? t('allDescription') : t('savedState')}
+              {dirty
+                ? t('unsaved')
+                : builtin
+                  ? t('allDescription')
+                  : content !== null
+                    ? t('savedState')
+                    : null}
               {editor.dirtyItems.length > (dirty ? 1 : 0) && (
                 <span className="block pt-1">
                   {t('otherDrafts', { count: editor.dirtyItems.length - (dirty ? 1 : 0) })}

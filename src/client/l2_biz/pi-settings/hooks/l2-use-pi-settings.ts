@@ -99,13 +99,18 @@ export function useL2PiSettings(
 
   const beforeLeave = useCallback(async (): Promise<boolean> => {
     if (pending) return false
-    if (!dirty) return true
-    const leave = await confirmRef.current({
-      title: textRef.current('放弃未保存的修改？'),
-      description: textRef.current('当前修改尚未保存。放弃后将保留已保存的配置。'),
-      confirmLabel: textRef.current('放弃修改')
-    })
-    return leave
+    if (
+      dirty &&
+      !(await confirmRef.current({
+        title: textRef.current('放弃未保存的修改？'),
+        description: textRef.current('当前修改尚未保存。放弃后将保留已保存的配置。'),
+        confirmLabel: textRef.current('放弃修改')
+      }))
+    )
+      return false
+    setEditor(null)
+    setError(null)
+    return true
   }, [dirty, pending])
 
   useEffect(() => {
@@ -121,7 +126,10 @@ export function useL2PiSettings(
         const result = await biz.getMcp(cwd, signal)
         if (signal.aborted || epoch.current !== currentEpoch) return false
         setSnapshot({ cwd, data: result })
-        if (resetEditor) setEditor(null)
+        if (resetEditor) {
+          setEditor(null)
+          setChecks(new Map())
+        }
         return true
       } catch (cause) {
         if (!signal.aborted && epoch.current === currentEpoch) {
@@ -150,9 +158,7 @@ export function useL2PiSettings(
   }
 
   const cancelEdit = async (): Promise<void> => {
-    if (!(await beforeLeave())) return
-    setEditor(null)
-    setError(null)
+    await beforeLeave()
   }
 
   const setCwd = async (next: string | null): Promise<void> => {

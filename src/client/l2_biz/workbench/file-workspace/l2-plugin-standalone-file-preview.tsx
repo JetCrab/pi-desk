@@ -1,11 +1,21 @@
 'use client'
 
-import { L4LoadingSpinner } from '@client/l4_foundation/ui/loading/l4-loading-spinner'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { DownloadIcon, RefreshCwIcon } from 'lucide-react'
+import { useLayoutEffect, useRef, useState } from 'react'
+import { L3FileCancelled, L3FileLoading } from '@client/l3_modules/project-files/l3-file-loading'
+import { L3HtmlDocument } from '@client/l3_modules/project-files/l3-html-document'
+import { L3CodeSurfaceToolbarButton } from '@client/l3_modules/project-files/l3-code-surface-toolbar-button'
+import { L3ResourceView, L3StructuredView } from '@client/l3_modules/project-files/l3-resource-view'
+import { useL4AppToast } from '@client/l4_foundation/ui/l4-app-toast'
 import { useTranslation } from 'react-i18next'
 import type { PluginSource } from '@jetcrab/pi-desk-sdk/browser'
-import type { L2WorkSessionFileGetResponse } from '@common/l2_biz/work-session/l2-work-session-file-contract'
-import { createL4Base64ImageBlob } from '@client/l4_foundation/media/l4-base64-image'
+import {
+  l3ImageBlob,
+  downloadL3Preview,
+  type L3PreviewResource,
+  type L3PreviewFormat,
+  type L3Transfer
+} from '@client/l3_modules/project-files/l3-preview-resource'
 import { readL3ImagePreviewMode } from '@client/l3_modules/preferences/l3-work-session-file-preferences'
 import {
   L4CodePreview,
@@ -20,7 +30,6 @@ import {
 } from '@client/l4_foundation/ui/l4-app-dialog'
 import { L4ImageViewer } from '@client/l4_foundation/ui/l4-image-viewer'
 import { Button } from '@client/l4_foundation/ui/shadcn/button'
-import { buildL2FilePreviewHtml } from './l2-file-preview-html'
 import { L2StandaloneImageGallery } from './l2-standalone-image-gallery'
 import type { L2WorkSessionFilesBiz } from './l2-work-session-files-biz'
 import type { L2StandaloneImageCache } from './l2-standalone-image-cache'
@@ -34,8 +43,9 @@ export interface L2PluginStandaloneFilePreviewTarget {
 }
 
 type StandaloneFileDocument =
-  | { status: 'loading' }
-  | { status: 'text'; content: string; size: number }
+  | { status: 'loading'; progress?: L3Transfer }
+  | { status: 'resource'; file: L3PreviewResource; format: L3PreviewFormat }
+  | { status: 'text'; content: string; size: number; file?: L3PreviewResource }
   | { status: 'image'; objectUrl: string }
   | { status: 'error'; message: string }
 
@@ -62,7 +72,7 @@ export function L2PluginStandaloneFilePreview({
 }): React.JSX.Element | null {
   const { t } = useTranslation('workbench')
   const { t: filesT } = useTranslation('projectFiles')
-  const iframeRef = useRef<HTMLIFrameElement>(null)
+  const toast = useL4AppToast()
   const [view, setView] = useState<{ mode: 'preview' | 'source'; scrollTop: number }>({
     mode: 'preview',
     scrollTop: 0
@@ -70,6 +80,7 @@ export function L2PluginStandaloneFilePreview({
   const previewScrollTop = useRef(0)
   const [editorState, setEditorState] = useState<L4CodePreviewState | null>(null)
   const [retry, setRetry] = useState(0)
+  const [cancelled, setCancelled] = useState(false)
   const [document, setDocument] = useState<StandaloneFileDocument>(() => {
     const url =
       target && !target.imagePaths
@@ -82,7 +93,7 @@ export function L2PluginStandaloneFilePreview({
   )
 
   useLayoutEffect(() => {
-    if (!target || target.imagePaths) return
+    if (!target || target.imagePaths || cancelled) return
     const controller = new AbortController()
     let active = true
     let release: (() => void) | undefined
@@ -97,15 +108,32 @@ export function L2PluginStandaloneFilePreview({
           path: target.path,
           imagePreviewMode: mode
         },
-        controller.signal
+        controller.signal,
+        (progress) => {
+          if (active) setDocument({ status: 'loading', progress })
+        }
       )
-      .then((result: L2WorkSessionFileGetResponse) => {
-        if (!active) return
-        if (result.kind === 'text') {
-          setDocument({ status: 'text', content: result.content, size: result.size })
+      .then((result) => {
+        if (!active) {
+          result.file?.release()
           return
         }
-        const image = images.store(target, target.path, mode, createL4Base64ImageBlob(result))
+        release = result.file?.release
+        if (result.kind === 'resource') {
+          setDocument({ status: 'resource', file: result.file, format: result.format })
+          return
+        }
+        if (result.kind === 'text') {
+          setDocument({
+            status: 'text',
+            content: result.content,
+            size: result.size,
+            file: result.file
+          })
+          return
+        }
+        result.file?.release()
+        const image = images.store(target, target.path, mode, l3ImageBlob(result))
         release = image.release
         setDocument({ status: 'image', objectUrl: image.url })
       })
@@ -123,21 +151,7 @@ export function L2PluginStandaloneFilePreview({
       controller.abort()
       release?.()
     }
-  }, [biz, images, retry, target, t])
-
-  useEffect(() => {
-    if (!target) return
-    const handleMessage = (event: MessageEvent): void => {
-      if (
-        event.source === iframeRef.current?.contentWindow &&
-        event.data === 'pi-desk:file-escape'
-      ) {
-        onClose()
-      }
-    }
-    window.addEventListener('message', handleMessage)
-    return () => window.removeEventListener('message', handleMessage)
-  }, [onClose, target])
+  }, [biz, images, retry, target, t, cancelled])
 
   if (!target) return null
   const path = target.imagePaths?.[imageIndex] ?? target.path
@@ -174,8 +188,18 @@ export function L2PluginStandaloneFilePreview({
                 {target.projectName} · {path}
               </p>
             </div>
-            {previewKind === 'markdown' && document.status === 'text' ? (
-              <div className="flex shrink-0" role="group" aria-label={filesT('markdownMode')}>
+            {previewKind && document.status === 'text' ? (
+              <div
+                className="flex shrink-0"
+                role="group"
+                aria-label={filesT(
+                  previewKind === 'structure'
+                    ? 'structure'
+                    : previewKind === 'markdown'
+                      ? 'markdownMode'
+                      : 'htmlMode'
+                )}
+              >
                 {(['preview', 'source'] as const).map((mode) => (
                   <Button
                     key={mode}
@@ -186,11 +210,46 @@ export function L2PluginStandaloneFilePreview({
                       if (view.mode !== mode) setView({ mode, scrollTop: previewScrollTop.current })
                     }}
                   >
-                    {filesT(mode === 'preview' ? 'previewMode' : 'sourceMode')}
+                    {filesT(
+                      mode === 'preview'
+                        ? previewKind === 'structure'
+                          ? 'structure'
+                          : 'previewMode'
+                        : 'sourceMode'
+                    )}
                   </Button>
                 ))}
               </div>
             ) : null}
+            {document.status === 'text' || document.status === 'resource' ? (
+              <L3CodeSurfaceToolbarButton
+                label={filesT('reloadCurrentFile')}
+                onClick={() => {
+                  setDocument({ status: 'loading' })
+                  setRetry((v) => v + 1)
+                }}
+              >
+                <RefreshCwIcon className="size-4" />
+              </L3CodeSurfaceToolbarButton>
+            ) : null}
+            <L3CodeSurfaceToolbarButton
+              label={filesT('downloadOriginal')}
+              onClick={() => {
+                if ((document.status === 'resource' || document.status === 'text') && document.file)
+                  downloadL3Preview(document.file)
+                else
+                  void biz
+                    .download({
+                      workId: target.source.workId,
+                      cwd: target.cwd,
+                      path,
+                      imagePreviewMode: 'original'
+                    })
+                    .catch((e: unknown) => toast.error(errorMessage(e, t('standaloneReadFailed'))))
+              }}
+            >
+              <DownloadIcon className="size-4" />
+            </L3CodeSurfaceToolbarButton>
           </header>
           <div className="min-h-0 flex-1 overflow-hidden pb-[env(safe-area-inset-bottom)]">
             {target.imagePaths ? (
@@ -202,8 +261,25 @@ export function L2PluginStandaloneFilePreview({
                 biz={biz}
                 images={images}
               />
+            ) : cancelled ? (
+              <L3FileCancelled onRetry={() => setCancelled(false)} />
             ) : document.status === 'loading' ? (
-              <Loading />
+              <L3FileLoading
+                path={path}
+                progress={document.progress}
+                onCancel={() => {
+                  setDocument({ status: 'loading' })
+                  setCancelled(true)
+                }}
+              />
+            ) : document.status === 'resource' ? (
+              <L3ResourceView
+                key={document.file.id}
+                path={path}
+                file={document.file}
+                format={document.format}
+                onEscape={onClose}
+              />
             ) : document.status === 'error' ? (
               <div className="flex size-full flex-col items-center justify-center gap-3 p-6 text-center">
                 <p role="alert" className="text-sm text-destructive">
@@ -235,14 +311,16 @@ export function L2PluginStandaloneFilePreview({
                   previewScrollTop.current = scrollTop
                 }}
               />
-            ) : previewKind === 'html' ? (
-              <iframe
-                ref={iframeRef}
-                className="block size-full border-0 bg-white"
-                sandbox="allow-scripts"
-                srcDoc={buildL2FilePreviewHtml(document.content)}
-                title={t('standaloneHtml', { name: target.path })}
+            ) : previewKind === 'html' && view.mode === 'preview' ? (
+              <L3HtmlDocument
+                key={document.file?.id}
+                file={document.file}
+                content={document.content}
+                title={t('standaloneHtml', { name: path })}
+                onEscape={onClose}
               />
+            ) : previewKind === 'structure' && view.mode === 'preview' ? (
+              <L3StructuredView path={path} content={document.content} />
             ) : (
               <L4CodePreview
                 path={target.path}
@@ -257,15 +335,5 @@ export function L2PluginStandaloneFilePreview({
         </section>
       </L4AppDialogContent>
     </L4AppDialogRoot>
-  )
-}
-
-function Loading(): React.JSX.Element {
-  const { t } = useTranslation('workbench')
-  return (
-    <div className="flex size-full items-center justify-center gap-2 text-sm text-muted-foreground">
-      <L4LoadingSpinner className="size-4" />
-      {t('loadingFile')}
-    </div>
   )
 }
