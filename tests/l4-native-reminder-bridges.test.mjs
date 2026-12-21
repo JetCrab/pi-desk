@@ -140,6 +140,24 @@ test('桌面提醒脚本不向子框架或其他来源注入能力', () => {
 
 function android() {
   const f = environment()
+  const root = new EventTarget()
+  root.style = {}
+  f.context.document = { documentElement: root }
+  f.context.MutationObserver = class {
+    constructor(callback) {
+      this.callback = callback
+    }
+    observe(target, { attributeFilter }) {
+      for (const attribute of attributeFilter) target.addEventListener(attribute, this.callback)
+    }
+    disconnect() {
+      root.removeEventListener('style', this.callback)
+    }
+  }
+  const setTheme = (theme) => {
+    root.style.colorScheme = theme
+    root.dispatchEvent(new Event('style'))
+  }
   const sent = []
   const port = {
     closed: false,
@@ -164,8 +182,22 @@ function android() {
     f.window.dispatchEvent(Object.assign(new Event('message'), { data: value, ports: [port] }))
   const reply = (id, result, error) =>
     port.onmessage({ data: JSON.stringify({ id, result, ...(error ? { error } : {}) }) })
-  return { ...f, port, token, sent, connect, reply }
+  return { ...f, port, token, sent, connect, reply, setTheme }
 }
+
+test('安卓状态栏跟随当前文档主题，连接前和释放后不发送', () => {
+  const f = android()
+  f.setTheme('dark')
+  f.connect('wrong-token')
+  assert.deepEqual(f.sent, [])
+  f.connect()
+  assert.deepEqual(f.sent, [{ statusBarTheme: 'dark' }])
+  f.setTheme('light')
+  f.window.dispatchEvent(new Event('pagehide'))
+  f.setTheme('dark')
+  assert.deepEqual(f.sent, [{ statusBarTheme: 'dark' }, { statusBarTheme: 'light' }])
+  assert.equal(f.timers.size, 0)
+})
 
 test('安卓只有正确主文档握手后提供能力，权限与通知各自按请求返回', async () => {
   const f = android()

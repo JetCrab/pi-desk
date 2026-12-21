@@ -26,7 +26,7 @@ import {
   type L3ConversationLoadDetail
 } from '@client/l3_modules/conversation/l3-conversation-messages'
 import type { L2WorkbenchChatRuntime, L2WorkbenchChatViewportSnapshot } from './l2-workbench-chat'
-import { L4BrandIcon } from '@client/l4_foundation/ui/l4-brand-icon'
+import { L4LoadingSpinner } from '@client/l4_foundation/ui/loading/l4-loading-spinner'
 import { L2WorkbenchEmptyState } from './l2-workbench-empty-state'
 import type { L2WorkbenchChatInputRuntime } from './l2-workbench-chat-input-runtime'
 import { L2WorkbenchChatNavigation } from './hooks/l2-workbench-chat-navigation'
@@ -245,12 +245,13 @@ function L2WorkbenchChatViewComponent({
         </L3ConversationProgressiveWindow>
         {visible && !hasMessages && (
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-            {state.syncStatus === 'ready' ? (
-              <div data-testid="workbench-empty-session">
-                <L4BrandIcon size={128} imprint />
-              </div>
+            {state.syncStatus !== 'ready' && workSession.messageCounts.total > 0 ? (
+              <L4LoadingSpinner
+                aria-label={t('loading')}
+                className="size-5 text-muted-foreground animate-in fade-in-0 fill-mode-both delay-500 duration-150 motion-reduce:duration-0"
+              />
             ) : (
-              <L2WorkbenchEmptyState variant="loading" />
+              <L2WorkbenchEmptyState />
             )}
           </div>
         )}

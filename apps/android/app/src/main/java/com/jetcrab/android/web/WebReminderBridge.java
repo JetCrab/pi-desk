@@ -25,7 +25,9 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 final class WebReminderBridge {
-    interface PermissionHost {
+    interface Host {
+        void applyStatusBarTheme(boolean dark);
+
         boolean requestNotificationPermission(Runnable result);
 
         void cancelNotificationPermissionRequest();
@@ -41,7 +43,7 @@ final class WebReminderBridge {
     private final String origin;
     private final WebUrlPolicy urlPolicy;
     private final NotificationManager notifications;
-    private PermissionHost permissionHost;
+    private Host host;
     private WebView webView;
     private WebMessagePort port;
     private WebMessagePort transferPort;
@@ -57,9 +59,9 @@ final class WebReminderBridge {
         notifications = context.getSystemService(NotificationManager.class);
     }
 
-    void setPermissionHost(PermissionHost host) {
+    void setHost(Host host) {
         disconnect();
-        permissionHost = host;
+        this.host = host;
         connect();
     }
 
@@ -79,13 +81,13 @@ final class WebReminderBridge {
 
     void destroy() {
         disconnect();
-        permissionHost = null;
+        host = null;
         webView = null;
         notifications.cancel(url, 0);
     }
 
     private void connect() {
-        if (permissionHost == null || webView == null || port != null
+        if (host == null || webView == null || port != null
                 || !urlPolicy.shouldOpenInApp(webView.getUrl())) {
             return;
         }
@@ -143,8 +145,8 @@ final class WebReminderBridge {
     }
 
     private void disconnect() {
-        if (permissionHost != null) {
-            permissionHost.cancelNotificationPermissionRequest();
+        if (host != null) {
+            host.cancelNotificationPermissionRequest();
         }
         permissionRequestId = null;
         if (webView != null && token != null) {
@@ -171,6 +173,12 @@ final class WebReminderBridge {
                 throw new JSONException("提醒请求过长或为空");
             }
             JSONObject message = new JSONObject(data);
+            // 主题是主文档的单向事件，不占用提醒请求或等待权限。
+            String theme = message.optString("statusBarTheme");
+            if (theme.equals("dark") || theme.equals("light")) {
+                host.applyStatusBarTheme(theme.equals("dark"));
+                return;
+            }
             Object rawId = message.get("id");
             if (!(rawId instanceof String)) {
                 throw new JSONException("提醒请求缺少标识");
@@ -222,7 +230,7 @@ final class WebReminderBridge {
             return;
         }
         permissionRequestId = id;
-        boolean started = permissionHost.requestNotificationPermission(() -> {
+        boolean started = host.requestNotificationPermission(() -> {
             if (port == source && id.equals(permissionRequestId)) {
                 permissionRequestId = null;
                 respond(source, id, permissionState(), null);

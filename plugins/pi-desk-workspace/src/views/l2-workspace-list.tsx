@@ -19,6 +19,7 @@ import {
   serviceLabels,
   type WorkspaceActions
 } from './l2-workspace-actions.js'
+import { WorkspaceEmpty } from './l2-workspace-empty.js'
 
 type Props = {
   workspaces: WorkspaceSnapshotItem[]
@@ -156,7 +157,7 @@ export function WorkspaceList({
       </section>
     )
   }
-  if (!workspaces.length) return <PluginEmptyState density="compact">暂无工作区</PluginEmptyState>
+  if (!workspaces.length) return <WorkspaceEmpty />
   return (
     <div
       className="workspace-list"

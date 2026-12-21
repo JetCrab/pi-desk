@@ -11,6 +11,43 @@ export const WORKSPACE_STYLES = `
 .workspace-project span {overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
 .workspace-project svg, .workspace-facts svg, .workspace-context-menu svg {flex:none}
 .workspace-panel>.pi-desk-ui-alert, .workspace-panel>.pi-desk-ui-loading-error {margin:0 .75rem .75rem; overflow:auto}
+.workspace-panel .workspace-empty {
+  flex:1; min-height:0; overflow:auto; flex-direction:column; justify-content:flex-start; padding:1.25rem .5rem;
+}
+.workspace-empty>* {flex:none}
+.workspace-empty::before, .workspace-empty::after {content:''; flex:4 0 0}
+.workspace-empty::after {flex:6 0 0}
+.workspace-empty strong {color:var(--foreground); font-weight:600}
+.workspace-empty p {margin:.375rem 0 0; line-height:1.6; text-wrap:balance}
+.workspace-empty p:last-child {margin-bottom:3.125rem}
+.workspace-empty-art {
+  --paper:light-dark(#fff,#383838); --face:light-dark(#f2f2f2,#303030); --edge:light-dark(#e6e6e6,#262626);
+  --shade:light-dark(#d5d5d5,#1b1b1b); --guide:light-dark(#b9b9b9,#626262);
+  position:relative; width:min(100%,10rem); margin-bottom:.75rem; color:light-dark(#909090,#818181);
+}
+.workspace-empty-art::before {
+  content:''; position:absolute; inset:0; opacity:.68;
+  background:radial-gradient(circle,var(--guide) .7px,transparent .95px) center / 9px 9px;
+  mask-image:radial-gradient(ellipse closest-side,black 25%,transparent);
+}
+.workspace-empty-art svg {display:block; position:relative; width:100%}
+.workspace-init {position:relative; margin-top:1rem; max-width:100%}
+.workspace-init .pi-desk-ui-button {
+  max-width:100%; min-height:2.125rem; gap:.875rem; padding:.375rem .625rem;
+  background:var(--background); border-color:var(--border); white-space:normal; box-shadow:0 1px 2px #00000006;
+}
+@media (hover:hover) {
+  .workspace-init .pi-desk-ui-button:hover {background:var(--accent)}
+}
+.workspace-init .pi-desk-ui-button:active {background:var(--border)}
+.workspace-init code {user-select:all; overflow-wrap:anywhere; font-weight:400}
+.workspace-init svg {color:var(--muted-foreground)}
+.workspace-init [role=status] {position:absolute; top:calc(100% + .375rem); inset-inline:0; font-size:.75rem}
+@container (width < 12.5rem) {
+  .workspace-panel:has(.workspace-empty) .pi-desk-ui-panel-header {padding-inline:.5rem}
+  .workspace-panel:has(.workspace-empty) .pi-desk-ui-panel-header-main {gap:.25rem}
+  .workspace-init .pi-desk-ui-button {gap:.375rem; padding-inline:.375rem}
+}
 .workspace-body {flex:1; min-height:0}
 .workspace-body-viewport {padding:.625rem .5rem 1rem}
 .workspace-count {border-top:1px solid var(--border); padding:.75rem 1rem; color:var(--muted-foreground); font-size:.75rem}
@@ -34,7 +71,7 @@ export const WORKSPACE_STYLES = `
   border:1px solid transparent; border-radius:.5rem; padding:.625rem .25rem .625rem .625rem;
   min-height:3.875rem; transition:background-color 150ms ease-out;
 }
-.workspace-row:is(:hover,:focus-within,[data-viewing=true]) {background:color-mix(in srgb,var(--foreground) 7%,transparent)}
+.workspace-row:is(:has(:focus-visible),[data-popup-open],[data-viewing=true]) {background:color-mix(in srgb,var(--foreground) 7%,transparent)}
 .workspace-row[data-current=true] {border-color:color-mix(in srgb,var(--foreground) 15%,transparent); background:var(--accent); min-height:4.25rem}
 .workspace-row[data-viewing=true]::before {content:''; position:absolute; left:-1px; top:calc(50% - .75rem); height:1.5rem; width:3px; border-radius:0 3px 3px 0; background:var(--foreground)}
 .workspace-row .workspace-row-main.pi-desk-ui-button {position:absolute; inset:0; border:0; padding:0; background:transparent}
@@ -48,7 +85,6 @@ export const WORKSPACE_STYLES = `
 .workspace-list-subtitle [data-state], .workspace-subtitle span {display:inline-flex; align-items:center; gap:.3125rem}
 .workspace-list-subtitle a {position:relative; pointer-events:auto; min-height:1.5rem; margin-block:-.1875rem}
 .workspace-list-subtitle [data-state=running] {color:var(--status-success)}
-.workspace-list-subtitle a:hover, .workspace-address a:hover, .workspace-text-action:hover {text-decoration:underline; text-underline-offset:3px}
 .workspace-dot {width:.4375rem; height:.4375rem; border-radius:50%; border:1px solid currentColor; flex:none}
 [data-state=running]>.workspace-dot {background:currentColor}
 [data-state=unknown]>.workspace-dot {border-style:dashed}
@@ -57,7 +93,7 @@ export const WORKSPACE_STYLES = `
   padding:0; color:var(--muted-foreground); border-radius:.375rem;
 }
 .workspace-icon.pi-desk-ui-button:disabled {cursor:default}
-.workspace-icon:hover, a.workspace-icon:hover {color:var(--foreground); background:color-mix(in srgb,var(--foreground) 8%,transparent)}
+.workspace-icon.pi-desk-ui-button[aria-expanded=true] {color:var(--foreground); background:color-mix(in srgb,var(--foreground) 8%,transparent)}
 .workspace-row .workspace-icon, .workspace-facts .workspace-icon, .workspace-address .workspace-icon {position:relative; width:1.75rem; min-height:1.75rem}
 .workspace-menu-trigger {display:inline-flex; flex:none}
 .workspace-context-menu.pi-desk-ui-context-menu {width:min(17rem,calc(100vw - 1rem)); max-height:min(75dvh,32rem,var(--available-height)); overflow:auto; padding:.3125rem}
@@ -114,7 +150,6 @@ export const WORKSPACE_STYLES = `
 .workspace-service-actions:empty {display:none}
 .workspace-service-actions .pi-desk-ui-button-secondary {background:var(--card); border:1px solid var(--border)}
 .workspace-open {display:inline-flex; align-items:center; gap:.5rem; padding:0 .75rem; border-radius:.5rem; min-height:2rem; background:var(--primary); color:var(--primary-foreground); font-weight:500}
-.workspace-open:hover {background:color-mix(in srgb,var(--primary),var(--primary-foreground) 10%)}
 .workspace-facts {display:grid; grid-template-columns:max-content minmax(0,1fr); align-items:center; gap:.375rem 1.5rem; margin:0}
 .workspace-facts dt, .workspace-facts dd {display:flex; align-items:center; gap:.5rem; min-height:1.75rem}
 .workspace-facts dt {color:var(--muted-foreground)}
@@ -138,7 +173,6 @@ export const WORKSPACE_STYLES = `
   align-items:center; gap:.625rem; border:0; border-radius:.375rem; background:none; text-align:start; cursor:pointer;
   padding:.35rem .125rem; font-size:.875rem; color:var(--foreground); font-variant-numeric:tabular-nums;
 }
-.workspace-record-row:hover {background:var(--muted)}
 .workspace-record-row time, .workspace-record-row small, .workspace-record-row>svg {font-size:.75rem; color:var(--muted-foreground)}
 .workspace-record-duration {margin-right:.625rem}
 .workspace-record-row span {overflow-wrap:anywhere}
@@ -172,6 +206,16 @@ export const WORKSPACE_STYLES = `
   .workspace-facts {grid-template-columns:minmax(0,1fr); gap:0}
   .workspace-facts .workspace-root-line {margin-top:0}
   .workspace-facts dd+dt {margin-top:.5rem}
+}
+@media (hover:hover) {
+  .workspace-row:where(:hover) {background:color-mix(in srgb,var(--foreground) 7%,transparent)}
+  .workspace-list-subtitle a:hover, .workspace-address a:hover, .workspace-text-action:hover {text-decoration:underline; text-underline-offset:3px}
+  .workspace-icon:hover, a.workspace-icon:hover {color:var(--foreground); background:color-mix(in srgb,var(--foreground) 8%,transparent)}
+  .workspace-open:hover {background:color-mix(in srgb,var(--primary),var(--primary-foreground) 10%)}
+  .workspace-record-row:hover {background:var(--muted)}
+}
+@media (hover:none) {
+  .workspace-panel .pi-desk-ui-button-ghost:hover:not(:active,[aria-pressed=true],.workspace-icon[aria-expanded=true]) {background:transparent}
 }
 @media (pointer:coarse) {
   .workspace-search kbd {display:none}

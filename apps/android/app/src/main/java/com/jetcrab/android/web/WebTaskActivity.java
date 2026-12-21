@@ -5,16 +5,19 @@ import android.app.Activity;
 import android.app.ActivityManager;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.content.res.Configuration;
+import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.MediaStore;
 import android.util.Log;
+import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.WebView;
 import android.widget.FrameLayout;
 
-public final class WebTaskActivity extends Activity implements WebReminderBridge.PermissionHost {
+public final class WebTaskActivity extends Activity implements WebReminderBridge.Host {
     private static final int IMAGE_PICK_REQUEST = 1001;
     private static final int NOTIFICATION_PERMISSION_REQUEST = 1002;
 
@@ -48,7 +51,7 @@ public final class WebTaskActivity extends Activity implements WebReminderBridge
         setContentView(container);
         attachWebView();
         sessionStore.setImagePickerLauncher(activeUrl, this::openImagePicker);
-        sessionStore.setReminderPermissionHost(activeUrl, this);
+        sessionStore.setWebTaskHost(activeUrl, this);
         updateRecentTaskTitle();
     }
 
@@ -63,11 +66,11 @@ public final class WebTaskActivity extends Activity implements WebReminderBridge
         backDispatcher.invalidate();
         if (!requestedUrl.equals(activeUrl)) {
             sessionStore.setImagePickerLauncher(activeUrl, null);
-            sessionStore.setReminderPermissionHost(activeUrl, null);
+            sessionStore.setWebTaskHost(activeUrl, null);
             activeUrl = requestedUrl;
             attachWebView();
             sessionStore.setImagePickerLauncher(activeUrl, this::openImagePicker);
-            sessionStore.setReminderPermissionHost(activeUrl, this);
+            sessionStore.setWebTaskHost(activeUrl, this);
         }
         setIntent(intent);
         updateRecentTaskTitle();
@@ -99,6 +102,17 @@ public final class WebTaskActivity extends Activity implements WebReminderBridge
         }
         Uri uri = resultCode == RESULT_OK && data != null ? data.getData() : null;
         sessionStore.completeImageSelection(activeUrl, uri);
+    }
+
+    @Override
+    public void applyStatusBarTheme(boolean dark) {
+        // 对应网页 --background 的 oklch(0.21 0 0) 和 oklch(1 0 0)。
+        getWindow().setStatusBarColor(dark ? 0xff181818 : Color.WHITE);
+        View decor = getWindow().getDecorView();
+        int flags = decor.getSystemUiVisibility();
+        decor.setSystemUiVisibility(dark
+                ? flags & ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+                : flags | View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
     }
 
     @Override
@@ -151,7 +165,7 @@ public final class WebTaskActivity extends Activity implements WebReminderBridge
         }
         if (sessionStore != null && activeUrl != null) {
             sessionStore.setImagePickerLauncher(activeUrl, null);
-            sessionStore.setReminderPermissionHost(activeUrl, null);
+            sessionStore.setWebTaskHost(activeUrl, null);
             if (!isChangingConfigurations()) {
                 sessionStore.release(activeUrl);
             }
@@ -168,6 +182,8 @@ public final class WebTaskActivity extends Activity implements WebReminderBridge
     }
 
     private void attachWebView() {
+        int nightMode = getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
+        applyStatusBarTheme(nightMode == Configuration.UI_MODE_NIGHT_YES);
         WebView webView = sessionStore.webViewFor(activeUrl);
         if (webView.getParent() instanceof ViewGroup) {
             ((ViewGroup) webView.getParent()).removeView(webView);

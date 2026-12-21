@@ -312,9 +312,10 @@ const sidebarCollision: CollisionDetection = (args) => {
   return id ? [{ id }] : []
 }
 
-function SessionList({
+const SessionList = memo(function SessionList({
   mode,
   search,
+  mobile,
   workSessions,
   focusedWorkId,
   pinnedCount,
@@ -331,7 +332,7 @@ function SessionList({
   onArrangementChange,
   filter,
   onFilter
-}: L2WorkSessionSidebarProps & {
+}: Omit<L2WorkSessionSidebarProps, 'fileBrowser' | 'pluginTabContent' | 'pluginHeaderActions'> & {
   filter: SessionFilter
   onFilter: (filter: SessionFilter) => void
 }): React.JSX.Element {
@@ -400,6 +401,7 @@ function SessionList({
     <L2WorkSessionRow
       key={s.workId}
       workSession={s}
+      mobile={mobile}
       compact={compact}
       pinned={pinnedIds.has(s.workId)}
       selected={s.workId === focusedWorkId}
@@ -529,21 +531,17 @@ function SessionList({
       </DndContext>
     </div>
   )
-}
+})
 
-export const L2WorkSessionSidebar = memo(function L2WorkSessionSidebar(
-  props: L2WorkSessionSidebarProps
-): React.JSX.Element {
+export const L2WorkSessionSidebar = memo(function L2WorkSessionSidebar({
+  fileBrowser,
+  pluginTabContent,
+  pluginHeaderActions = [],
+  ...props
+}: L2WorkSessionSidebarProps): React.JSX.Element {
   const { t } = useTranslation('workbench')
   const [filter, setFilter] = useState<SessionFilter>('allSessions')
-  const {
-    mode,
-    onModeChange,
-    canBrowseFiles,
-    disabled,
-    pluginHeaderActions = [],
-    pluginSessionTabs
-  } = props
+  const { mode, onModeChange, canBrowseFiles, disabled, pluginSessionTabs } = props
   const modes: L2SidebarControl[] = [
     {
       key: 'sessions',
@@ -603,10 +601,10 @@ export const L2WorkSessionSidebar = memo(function L2WorkSessionSidebar(
       ) : null}
       <SessionList {...props} filter={filter} onFilter={setFilter} />
       <div className={cn('min-h-0 flex-1 overflow-hidden', mode !== 'files' && 'hidden')}>
-        {props.fileBrowser}
+        {fileBrowser}
       </div>
       {mode.startsWith('plugin:') && (
-        <div className="min-h-0 flex-1 overflow-hidden">{props.pluginTabContent}</div>
+        <div className="min-h-0 flex-1 overflow-hidden">{pluginTabContent}</div>
       )}
       <L2WorkbenchNotifications
         mobile={props.mobile}

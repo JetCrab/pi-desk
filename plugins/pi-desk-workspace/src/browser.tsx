@@ -1,10 +1,11 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { CircleHelp, FolderGit2, Link2, RefreshCw, X } from 'lucide-react'
-import type {
-  BrowserPluginHost,
-  BrowserSessionSidebarTabImplementation,
-  BrowserSessionSidebarTabTarget
+import {
+  copyBrowserText,
+  type BrowserPluginHost,
+  type BrowserSessionSidebarTabImplementation,
+  type BrowserSessionSidebarTabTarget
 } from '@jetcrab/pi-desk-sdk/browser'
 import {
   PluginActionRow,
@@ -12,7 +13,6 @@ import {
   PluginButton,
   PluginConfirmDialog,
   PluginDialog,
-  PluginEmptyState,
   PluginErrorBoundary,
   PluginHostProvider,
   PluginLoadingState,
@@ -35,6 +35,7 @@ import { WORKSPACE_STYLES } from './l2-workspace-styles.js'
 import { WorkspaceMenu, type WorkspaceActions } from './views/l2-workspace-actions.js'
 import { WorkspaceCommand } from './views/l2-workspace-command.js'
 import { WorkspaceDetail } from './views/l2-workspace-detail.js'
+import { WorkspaceEmpty } from './views/l2-workspace-empty.js'
 import { WorkspaceList } from './views/l2-workspace-list.js'
 
 function useWideInspector(container: HTMLElement): boolean {
@@ -340,9 +341,7 @@ function WorkspaceView({
                 当前项目尚未信任，无法使用隔离工作区。
               </PluginAlert>
             ) : snapshot.config.status === 'missing' ? (
-              <PluginEmptyState density="compact">
-                当前项目没有 plugins.workspace 配置
-              </PluginEmptyState>
+              <WorkspaceEmpty onCopyInit={copyBrowserText} />
             ) : snapshot.config.status === 'invalid' ? (
               <PluginAlert tone="error" density="compact">
                 {snapshot.config.error ?? '工作区配置无效'}

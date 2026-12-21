@@ -38,7 +38,11 @@ interface L2WorkSessionFileLayoutProps {
   mobile: boolean
   onOpenGitBranches: (target: L2GitBranchPickerTarget) => void
   onOpenSidebar: () => void
-  children: (chatVisible: boolean) => ReactNode
+  children: (
+    chatVisible: boolean,
+    fileCount: number,
+    activePane: 'chat' | 'files' | null
+  ) => ReactNode
 }
 
 export function L2WorkSessionFileLayout({
@@ -51,7 +55,6 @@ export function L2WorkSessionFileLayout({
   children
 }: L2WorkSessionFileLayoutProps): React.JSX.Element {
   const { t } = useTranslation('workbench')
-  useSyncExternalStore(runtime.subscribe, runtime.getRevision, runtime.getRevision)
   const rootRef = useRef<HTMLDivElement>(null)
   const panelGroupRef = useGroupRef()
   const chatRef = useRef<HTMLDivElement>(null)
@@ -62,18 +65,30 @@ export function L2WorkSessionFileLayout({
   const pendingFocusPaneRef = useRef<'chat' | 'files' | null>(null)
   const [wide, setWide] = useState(false)
   const { workId } = workSession
-  const workspace = runtime.getWorkspace(workId)
-  const opened = workspace?.windowOpen === true
+  // 侧栏重新展开会刷新目录，只有本列布局发生变化时才需要重绘聊天。
+  const readFileCount = (): number => {
+    const workspace = runtime.getWorkspace(workId)
+    return (workspace?.tabs.length ?? 0) + (workspace?.activeDiff ? 1 : 0)
+  }
+  const readActivePane = (): 'chat' | 'files' | null => {
+    const workspace = runtime.getWorkspace(workId)
+    return workspace?.windowOpen ? workspace.activePane : null
+  }
+  const readChatWidth = (): number => runtime.getWorkspace(workId)?.chatWidthPercent ?? 50
+  const readExpanded = (): boolean => runtime.getExpandedWorkId() === workId
+  const fileCount = useSyncExternalStore(runtime.subscribe, readFileCount, readFileCount)
+  const activePane = useSyncExternalStore(runtime.subscribe, readActivePane, readActivePane)
+  const chatWidthPercent = useSyncExternalStore(runtime.subscribe, readChatWidth, readChatWidth)
+  const expanded = useSyncExternalStore(runtime.subscribe, readExpanded, readExpanded)
+  const opened = activePane !== null
   const chatPanelId = `session-chat-pane-${workId}`
   const filePanelId = `session-file-pane-${workId}`
-  const chatWidthPercent = workspace?.chatWidthPercent ?? 50
   // 默认比例只在挂载时确定；避免首次从半宽展开，也避免拖拽后重注册面板。
   const [initialChatWidthPercent] = useState(() => (opened ? chatWidthPercent : 100))
-  const hasFiles = Boolean(workspace?.tabs.length || workspace?.activeDiff)
+  const hasFiles = fileCount > 0
   const wideLayout = wide && !mobile
   const split = wideLayout && opened
-  const expanded = runtime.getExpandedWorkId() === workId
-  const fileVisible = opened && (split || workspace?.activePane === 'files')
+  const fileVisible = opened && (split || activePane === 'files')
   const chatVisible = !fileVisible || split
 
   useLayoutEffect(() => {
@@ -123,7 +138,7 @@ export function L2WorkSessionFileLayout({
     if (!pane || (pane === 'chat' ? !chatVisible : !fileVisible)) return
     pendingFocusPaneRef.current = null
     restorePaneFocus(pane)
-  }, [chatVisible, fileVisible, workspace?.activePane])
+  }, [activePane, chatVisible, fileVisible])
 
   const hide = (): void => {
     requestPaneFocus('chat')
@@ -198,7 +213,7 @@ export function L2WorkSessionFileLayout({
               runtime.setActivePane(workId, 'chat')
             }}
           >
-            {children(chatVisible)}
+            {children(chatVisible, fileCount, activePane)}
           </div>
         </ResizablePanel>
         <ResizableHandle

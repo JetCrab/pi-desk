@@ -65,7 +65,6 @@
   .filterChip,
   .pinHeader button,
   .sessionRow,
-  .grip,
   .rowActions button
 ):focus-visible,
 .search:focus-within {
@@ -73,7 +72,6 @@
   outline-offset: -2px;
 }
 :is(.shortcut, .iconButton, .filterChip, .pinHeader button):is(
-  :hover:not(:disabled),
   [data-popup-open],
   [aria-pressed='true']
 ) {
@@ -98,10 +96,8 @@
   line-height: 3rem;
   white-space: nowrap;
 }
-.tab:is(:hover, [aria-pressed='true']) {
-  color: var(--foreground);
-}
 .tab[aria-pressed='true'] {
+  color: var(--foreground);
   font-weight: 600;
 }
 .tab[aria-pressed='true'] > span::after {
@@ -151,15 +147,8 @@
   border-radius: 8px;
   color: var(--foreground);
 }
-.sessionTools > .iconButton:hover:not(:disabled) {
-  background: var(--accent);
-}
 .sessionTools > .create {
   background: var(--primary);
-  color: var(--primary-foreground);
-}
-.sessionTools > .create:hover:not(:disabled) {
-  background: color-mix(in oklab, var(--primary), var(--sidebar) 12%);
   color: var(--primary-foreground);
 }
 .search {
@@ -284,15 +273,12 @@
   color: color-mix(in oklab, var(--sidebar-foreground) 91%, var(--sidebar));
   transition: background-color 150ms ease-out;
 }
-.sessionRow:is(:hover, [data-popup-open]) {
+.sessionRow[data-popup-open] {
   background: color-mix(in oklab, var(--sidebar), var(--accent) 65%);
 }
 .sessionRow[aria-pressed='true'] {
   background: var(--accent);
   color: var(--accent-foreground);
-}
-.sessionRow[aria-pressed='true'] .rowTitle {
-  font-weight: 600;
 }
 .sessionRow[data-dragging] {
   opacity: 0.4;
@@ -311,8 +297,20 @@
   text-overflow: ellipsis;
   padding-inline-end: 5px;
 }
-.sessionRow:has(> :is(.running, .unread)) .rowTitle {
-  padding-inline-end: 26px;
+.running {
+  color: var(--chart-4);
+}
+.unread {
+  color: #2469bd;
+}
+:global(.dark) .running {
+  color: var(--chart-2);
+}
+:global(.dark) .unread {
+  color: #8bbdff;
+}
+:is(.running, .unread) mark {
+  color: inherit;
 }
 .project,
 .rowEnd {
@@ -328,34 +326,13 @@
   grid-row: 2;
   grid-column: 1;
 }
-.grip {
-  display: flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  height: 28px;
-  width: 28px;
-  margin: -5px -11px;
-  touch-action: none;
-  cursor: grab;
-  border-radius: 6px;
-}
-.grip:disabled {
-  cursor: default;
-  pointer-events: none;
-}
-.grip:active {
-  cursor: grabbing;
-}
-.grip::before {
+.project::before {
   content: '';
+  flex: none;
   width: 6px;
   height: 6px;
   border-radius: 50%;
   background: var(--pi-desk-project-color);
-}
-.grip svg {
-  display: none;
 }
 .rowEnd {
   grid-area: 2 / 2;
@@ -390,50 +367,20 @@
   opacity: 0.5;
   cursor: not-allowed;
 }
-.rowActions button:enabled:is(:hover, :focus-visible) {
+.rowActions .grip:enabled {
+  touch-action: none;
+  cursor: grab;
+}
+.rowActions .grip:enabled:active {
+  cursor: grabbing;
+}
+.rowActions button:enabled:focus-visible {
   background: color-mix(in oklab, var(--foreground) 8%, transparent);
   color: var(--foreground);
 }
-.rowActions .deleteAction:enabled:is(:hover, :focus-visible) {
+.rowActions .deleteAction:enabled:focus-visible {
   background: color-mix(in oklab, var(--destructive) 10%, transparent);
   color: var(--destructive);
-}
-.running,
-.unread {
-  grid-area: 1/2;
-  justify-self: end;
-  margin-inline-end: 7px;
-}
-.running {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  color: var(--chart-4);
-}
-.running i {
-  width: 2px;
-  height: 6px;
-  border-radius: 2px;
-  background: currentColor;
-}
-.running i:nth-child(2) {
-  height: 12px;
-}
-.running i:last-child {
-  height: 8px;
-}
-.unread {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #2469bd;
-  margin-inline-end: 9px;
-}
-:global(.dark) .running {
-  color: var(--chart-2);
-}
-:global(.dark) .unread {
-  background: #8bbdff;
 }
 .sessionRow[data-compact] {
   grid-template-columns: 8px minmax(0, 1fr) auto;
@@ -454,24 +401,37 @@
 .sessionRow[data-compact] .time {
   display: none;
 }
-.grip:focus-visible svg {
-  display: block;
-}
-.grip:focus-visible::before {
-  display: none;
-}
 @media (hover: hover) and (pointer: fine) {
-  .sessionRow:hover .grip:enabled svg {
-    display: block;
+  :is(.shortcut, .iconButton, .filterChip, .pinHeader button):hover:not(:disabled) {
+    color: var(--foreground);
+    background-color: var(--accent);
   }
-  .sessionRow:hover .grip:enabled::before {
-    display: none;
+  .tab:hover:not(:disabled) {
+    color: var(--foreground);
+  }
+  .sessionTools > .iconButton:hover:not(:disabled) {
+    background: var(--accent);
+  }
+  .sessionTools > .create:hover:not(:disabled) {
+    background: color-mix(in oklab, var(--primary), var(--sidebar) 12%);
+    color: var(--primary-foreground);
+  }
+  .sessionRow:where(:hover) {
+    background: color-mix(in oklab, var(--sidebar), var(--accent) 65%);
+  }
+  .rowActions button:enabled:hover {
+    background: color-mix(in oklab, var(--foreground) 8%, transparent);
+    color: var(--foreground);
+  }
+  .rowActions .deleteAction:enabled:hover {
+    background: color-mix(in oklab, var(--destructive) 10%, transparent);
+    color: var(--destructive);
   }
   .sessionRow[data-compact] .time {
     display: inline;
   }
   .rowEnd {
-    min-width: 56px;
+    min-width: 84px;
   }
   .rowActions {
     position: absolute;

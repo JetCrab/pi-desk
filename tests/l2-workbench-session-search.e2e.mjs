@@ -290,27 +290,69 @@ async function verifyApi() {
   checks.push('真实HTTP：工作会话范围、标题/正文/ID、当前内存分支、参数错误、历史接口兼容')
 }
 
-async function verifyInlineActions(workId, hover) {
-  const row = `[data-testid="work-session-row-${workId}"]`
-  const center = await evaluate(
+async function centerOf(selector) {
+  return evaluate(
     client,
     `(() => {
-    const rect = document.querySelector('${row}').getBoundingClientRect();
+    const rect = document.querySelector('${selector}').getBoundingClientRect();
     return {x:rect.x + rect.width/2, y:rect.y + rect.height/2};
   })()`
   )
-  if (hover) await client.send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...center })
+}
+
+async function verifyInlineActions(workId, desktop) {
+  const row = `[data-testid="work-session-row-${workId}"]`
+  const actions = desktop ? ['pin', 'delete'] : ['delete']
+  if (desktop) {
+    await client.send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...(await centerOf(row)) })
+  } else {
+    assert.equal(
+      await evaluate(
+        client,
+        `!document.querySelector('${row} [data-testid="work-session-pin-${workId}"]')`
+      ),
+      true,
+      '手机会话行不显示固定按钮'
+    )
+  }
   await waitFor(
     client,
-    `['pin','delete'].every(action=>{
+    `${JSON.stringify(actions)}.every(action=>{
     const button=document.querySelector('${row} [data-testid="work-session-'+action+'-${workId}"]');
     if(!button || button.disabled || !button.checkVisibility({opacityProperty:true}))return false;
     const rect=button.getBoundingClientRect();
     return button.contains(document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2));
   })`,
-    '固定和删除可在会话行直接点击'
+    desktop ? '固定和删除可在会话行直接点击' : '手机会话行保留删除按钮'
   )
-  return center
+  return centerOf(row)
+}
+
+async function toggleMobilePin(workId, pin) {
+  const center = await verifyInlineActions(workId, false)
+  const item = `[role="menuitem"][data-testid="work-session-pin-${workId}"]`
+  const label = pin ? '固定会话' : '取消固定会话'
+  await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [center] })
+  await waitFor(
+    client,
+    `document.querySelector('${item}')?.innerText.trim() === '${label}'`,
+    `长按显示${label}`
+  )
+  await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await saveImage(pin ? 'mobile-pin.png' : 'mobile-unpin.png')
+  await client.send('Input.dispatchTouchEvent', {
+    type: 'touchStart',
+    touchPoints: [await centerOf(item)]
+  })
+  await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await waitFor(
+    client,
+    `!document.querySelector('${item}') &&
+      document.querySelector('[data-testid="mobile-work-session-drawer"]').dataset.open === 'true' &&
+      document.querySelector('[data-testid="work-session-delete-${workId}"]:enabled') &&
+      !!document.querySelector('[data-testid="pinned-session-list"] [data-testid="work-session-row-${workId}"]') === ${pin}`,
+    `${label}完成且抽屉保持打开`
+  )
 }
 
 async function verifyUi() {
@@ -579,6 +621,10 @@ async function verifyUi() {
   await verifyInlineActions(fixedId, false)
   await verifyInlineActions(sourceId, false)
   await saveImage('mobile-actions.png')
+  await toggleMobilePin(otherId, true)
+  await setTheme('light')
+  await toggleMobilePin(otherId, false)
+  await setTheme('dark')
   await input(searchInput, '登录')
   await expectRows([fixedId])
   await saveImage('mobile-dark.png')
@@ -594,7 +640,9 @@ async function verifyUi() {
     '点击结果关闭移动抽屉'
   )
   await client.send('Emulation.setTouchEmulationEnabled', { enabled: false })
-  checks.push('手机：普通和固定行按钮直接可用，窄屏搜索、无横向溢出、点击结果切换并关闭抽屉')
+  checks.push(
+    '手机：行内保留删除，长按固定和取消固定，窄屏搜索、无横向溢出、点击结果切换并关闭抽屉'
+  )
 }
 
 async function dragAcrossBoundary(workId, expectedCount) {

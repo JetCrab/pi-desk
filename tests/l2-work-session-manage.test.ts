@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import test, { type TestContext } from 'node:test'
 import { createJiti } from 'jiti'
+import type { SessionManager } from '@earendil-works/pi-coding-agent'
 import type { PluginWorkSession } from '@jetcrab/pi-desk-sdk/entry'
+import { getL4CapabilityModesStore } from '../src/server/l4_foundation/capability-modes/l4-capability-modes-store'
 import { L4PiPluginOwnerRuntime } from '../src/server/l4_foundation/pi/l4-pi-plugin-owner-runtime'
 import type { L2WorkSessionListResponse } from '../src/common/l2_biz/work-session/l2-work-session-contract'
 import type { L2WorkSessionsUpdate } from '../src/common/l2_biz/work-session/l2-work-session-realtime-contract'
@@ -34,6 +36,7 @@ async function createFixture(
 ): Promise<{
   manage: InstanceType<ManageModule['WorkSessionManage']>
   workId: string
+  sessionManager: SessionManager
   updates: L2WorkSessionsUpdate[]
   emit: (event: L4PiChatWorkerEvent) => void
 }> {
@@ -42,6 +45,8 @@ async function createFixture(
   const cwd = join(root, 'project')
   await mkdir(cwd)
   const [{ WorkSessionManage }, { L4PiWorkSessionRuntime }] = await modulesPromise
+  // 列表测试不依赖项目能力配置，避免异步读锁在清理项目时重新创建 .pi。
+  context.mock.method(getL4CapabilityModesStore(), 'resolveDefault', async () => null)
   const runtime = L4PiWorkSessionRuntime.create(cwd)
   let listener: ((event: L4PiChatWorkerEvent) => void) | undefined
   context.mock.method(runtime, 'subscribeChat', (next: typeof listener): (() => void) => {
@@ -74,6 +79,7 @@ async function createFixture(
   return {
     manage,
     workId,
+    sessionManager: Reflect.get(runtime, 'sessionManager') as SessionManager,
     updates,
     emit(event): void {
       assert.ok(listener)
@@ -84,6 +90,75 @@ async function createFixture(
 
 test.after(async () => {
   await rm(runRoot, { recursive: true, force: true })
+})
+
+test('删除空会话清理原文件和历史缓存，替换会话保留旧文件', async (context) => {
+  const { manage, workId, sessionManager } = await createFixture(context)
+  const catalog = await jiti.import<
+    typeof import('../src/server/l4_foundation/pi/l4-pi-session-catalog')
+  >('../src/server/l4_foundation/pi/l4-pi-session-catalog.ts')
+  const cwd = sessionManager.getCwd()
+  const original = sessionManager.getSessionFile()!
+  const originalContent = await readFile(original, 'utf8')
+  await manage.replaceWorkSession(workId)
+  const replacement = await manage.getWorkSession(workId)
+  assert.ok(replacement)
+  const path = await catalog.resolveL4PiSessionPath(cwd, replacement.sessionId)
+  assert.ok(path)
+  assert.equal((await catalog.listL4PiSessionHistory(cwd)).length, 2)
+  assert.equal(
+    (await catalog.listL4PiDirectorySummaries(true)).find((item) => item.cwd === cwd)?.sessionCount,
+    2
+  )
+
+  await manage.removeWorkSession(workId)
+  await assert.rejects(readFile(path), { code: 'ENOENT' })
+  assert.equal(await readFile(original, 'utf8'), originalContent)
+  assert.deepEqual(
+    (await catalog.listL4PiSessionHistory(cwd)).map((item) => item.sessionId),
+    [sessionManager.getSessionId()]
+  )
+  assert.equal(
+    (await catalog.listL4PiDirectorySummaries()).find((item) => item.cwd === cwd)?.sessionCount,
+    1
+  )
+})
+
+test('只改标题、模型和思考等级的会话仍为空会话', async (context) => {
+  const { manage, workId, sessionManager } = await createFixture(context)
+  sessionManager.appendSessionInfo('仅有标题')
+  sessionManager.appendModelChange('test', 'test-model')
+  sessionManager.appendThinkingLevelChange('high')
+  const path = sessionManager.getSessionFile()!
+  assert.match(await readFile(path, 'utf8'), /仅有标题/)
+  await manage.removeWorkSession(workId)
+  await assert.rejects(readFile(path), { code: 'ENOENT' })
+})
+
+test('当前分支为空时删除活跃会话保留其他分支的消息', async (context) => {
+  const { manage, workId, sessionManager } = await createFixture(context)
+  sessionManager.appendMessage({ role: 'user', content: '其他分支的问题', timestamp: 1 })
+  sessionManager.resetLeaf()
+  sessionManager.appendSessionInfo('空分支')
+  const path = sessionManager.getSessionFile()!
+  const content = await readFile(path, 'utf8')
+  assert.match(content, /其他分支的问题/)
+  await manage.removeWorkSession(workId)
+  assert.equal(await readFile(path, 'utf8'), content)
+})
+
+test('删除前其他写入方已追加消息时不按旧的空会话状态删除', async (context) => {
+  const { manage, workId, sessionManager } = await createFixture(context)
+  const path = sessionManager.getSessionFile()!
+  const pi = await import('@earendil-works/pi-coding-agent')
+  pi.SessionManager.open(path).appendMessage({
+    role: 'user',
+    content: '新写入的消息',
+    timestamp: 1
+  })
+  const content = await readFile(path, 'utf8')
+  await manage.removeWorkSession(workId)
+  assert.equal(await readFile(path, 'utf8'), content)
 })
 
 test('运行和完成确认只推送状态，不重复标题和消息元数据', async (context) => {

@@ -33,12 +33,14 @@ import { L2CapabilityModesConfirm } from './views/l2-capability-modes-confirm'
 import { L2SystemPromptEditor } from './views/l2-system-prompt-editor'
 
 export interface L2CapabilityModesSettingsProps {
+  sectionHeading: React.ReactNode
   modeNames: L3CapabilityModeNames
   source?: L2ChatSource | null
   onBeforeLeaveChange: (handler: (() => Promise<boolean>) | null) => void
 }
 
 export function L2CapabilityModesSettings({
+  sectionHeading,
   modeNames,
   source = null,
   onBeforeLeaveChange
@@ -113,8 +115,8 @@ export function L2CapabilityModesSettings({
       aria-label={t('settings')}
       className="@container flex h-full min-h-0 flex-col bg-background"
     >
-      <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b px-4 py-2">
-        <span className="text-sm font-medium @min-[640px]:sr-only">{t('workingModes')}</span>
+      <header className="flex shrink-0 flex-wrap items-center gap-2 p-4 pr-14 @3xl:pl-6">
+        {sectionHeading}
         <div className="ml-auto flex items-center gap-1">
           <Button
             size="sm"

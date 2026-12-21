@@ -35,7 +35,7 @@ interface CatalogProps {
 }
 
 interface ToolbarProps extends Pick<CatalogProps, 'projects' | 'cwd' | 'query'> {
-  navigationButton: ReactNode
+  sectionHeading: ReactNode
   projectCwd?: string
   refreshing: boolean
   onScope: (cwd: string | null) => void
@@ -49,9 +49,9 @@ export function L2SkillsToolbar(props: ToolbarProps): React.JSX.Element {
   const [open, setOpen] = useState(false)
   const project = projects.find((p) => p.cwd === cwd)
   return (
-    <header className="flex shrink-0 flex-wrap items-center gap-2 border-b px-4 py-3 @min-[42rem]/skills:min-h-16 @min-[42rem]/skills:flex-nowrap @min-[42rem]/skills:pl-5 @min-[42rem]/skills:pr-14">
-      <div className="flex min-w-0 flex-1 items-center gap-2 pr-10 @min-[42rem]/skills:pr-0">
-        {props.navigationButton}
+    <header className="flex shrink-0 flex-wrap items-start gap-3 p-4 @min-[42rem]/skills:gap-x-5 @3xl:pl-6">
+      {props.sectionHeading}
+      <div className="order-last flex w-full min-w-0 items-center gap-2 @min-[42rem]/skills:order-none @min-[42rem]/skills:flex-1">
         <div className="flex shrink-0 gap-0.5 rounded-lg bg-muted p-0.5">
           <Button
             variant="ghost"
@@ -61,7 +61,6 @@ export function L2SkillsToolbar(props: ToolbarProps): React.JSX.Element {
             onClick={() => onScope(null)}
           >
             {t('global')}
-            <span className="hidden @min-[36rem]/skills:inline"> Skills</span>
           </Button>
           <Button
             variant="ghost"
@@ -75,7 +74,6 @@ export function L2SkillsToolbar(props: ToolbarProps): React.JSX.Element {
             }}
           >
             {t('project')}
-            <span className="hidden @min-[36rem]/skills:inline"> Skills</span>
           </Button>
         </div>
         {cwd !== null && (
@@ -127,7 +125,7 @@ export function L2SkillsToolbar(props: ToolbarProps): React.JSX.Element {
           </Popover>
         )}
       </div>
-      <div className="flex w-full min-w-0 items-center gap-2 @min-[42rem]/skills:w-[40%] @min-[42rem]/skills:max-w-80">
+      <div className="mr-10 flex min-w-0 flex-1 items-center gap-2 @min-[42rem]/skills:max-w-80">
         <InputGroup className="min-w-0 flex-1">
           <InputGroupAddon>
             <SearchIcon />

@@ -41,6 +41,7 @@ const statusLabels = {
 
 interface Props {
   workSession: L2WorkSessionListItem
+  mobile: boolean
   compact: boolean
   selected: boolean
   pinned: boolean
@@ -74,6 +75,7 @@ function openMenuAt(target: HTMLElement): void {
 
 export const L2WorkSessionRow = memo(function L2WorkSessionRow({
   workSession,
+  mobile,
   compact,
   selected,
   pinned,
@@ -113,6 +115,8 @@ export const L2WorkSessionRow = memo(function L2WorkSessionRow({
   })
   const title = workSession.sessionTitle ?? t('newSession')
   const statusLabel = t(statusLabels[status])
+  const pinLabel = t(pinned ? 'unpin' : 'pin')
+  const pinIcon = pinned ? <PinOffIcon /> : <PinIcon />
   const updatedAt = formatL2WorkSessionUpdatedAt(
     workSession.lastMessageUpdatedAt,
     now,
@@ -125,15 +129,6 @@ export const L2WorkSessionRow = memo(function L2WorkSessionRow({
   })
   const surface = getL3WorkSessionSurfacePresentation(workSession.cwd)
   const running = status === 'main_running' || status === 'background_running'
-  const statusIcon = running ? (
-    <span aria-hidden className={styles.running}>
-      <i />
-      <i />
-      <i />
-    </span>
-  ) : status === 'completed' ? (
-    <span aria-hidden className={styles.unread} />
-  ) : null
   const select = (): void => onSelect(workId)
   const copyPath = (): void => {
     void copyL4BrowserText(workSession.cwd).then((copied) => {
@@ -167,36 +162,17 @@ export const L2WorkSessionRow = memo(function L2WorkSessionRow({
       }}
     >
       <span
-        className={styles.rowTitle}
+        className={cn(
+          styles.rowTitle,
+          running && styles.running,
+          status === 'completed' && styles.unread
+        )}
         title={`${title}\n${projectName} · ${statusLabel}\n${messageInfo}`}
       >
         {highlightL2WorkbenchSessionSearchText(title, searchQuery)}
       </span>
       <span className="sr-only">{statusLabel}</span>
-      {!compact && statusIcon}
       <div className={styles.project}>
-        <button
-          ref={setActivatorNodeRef}
-          type="button"
-          {...attributes}
-          {...listeners}
-          data-testid={`work-session-drag-${workId}`}
-          disabled={disabled || dragDisabled}
-          className={styles.grip}
-          aria-label={t('dragSession', { name: title })}
-          title={`${projectName} · ${t('dragOrder')}`}
-          onTouchStart={(event) => {
-            listeners?.onTouchStart?.(event)
-            event.stopPropagation()
-          }}
-          onClick={(event) => event.stopPropagation()}
-          onContextMenu={(event) => {
-            event.preventDefault()
-            event.stopPropagation()
-          }}
-        >
-          <GripVerticalIcon className="size-4" />
-        </button>
         {!compact && (
           <span className="truncate" title={projectName}>
             {projectName}
@@ -204,26 +180,47 @@ export const L2WorkSessionRow = memo(function L2WorkSessionRow({
         )}
       </div>
       <div className={styles.rowEnd}>
-        {compact && statusIcon}
-        {(!compact || !statusIcon) && (
-          <span className={styles.time} title={messageInfo}>
-            {updatedAt.compact}
-          </span>
-        )}
+        <span className={styles.time} title={messageInfo}>
+          {updatedAt.compact}
+        </span>
         <div className={styles.rowActions}>
           <button
+            ref={setActivatorNodeRef}
             type="button"
-            data-testid={`work-session-pin-${workId}`}
-            disabled={disabled || deleting}
-            aria-label={t(pinned ? 'unpinSession' : 'pinSession', { name: title })}
-            title={t(pinned ? 'unpin' : 'pin')}
-            onClick={(event) => {
+            {...attributes}
+            {...listeners}
+            data-testid={`work-session-drag-${workId}`}
+            disabled={disabled || dragDisabled}
+            className={styles.grip}
+            aria-label={t('dragSession', { name: title })}
+            title={`${projectName} · ${t('dragOrder')}`}
+            onTouchStart={(event) => {
+              listeners?.onTouchStart?.(event)
               event.stopPropagation()
-              onTogglePin(workId)
+            }}
+            onClick={(event) => event.stopPropagation()}
+            onContextMenu={(event) => {
+              event.preventDefault()
+              event.stopPropagation()
             }}
           >
-            {pinned ? <PinOffIcon /> : <PinIcon />}
+            <GripVerticalIcon />
           </button>
+          {!mobile && (
+            <button
+              type="button"
+              data-testid={`work-session-pin-${workId}`}
+              disabled={disabled || deleting}
+              aria-label={t(pinned ? 'unpinSession' : 'pinSession', { name: title })}
+              title={pinLabel}
+              onClick={(event) => {
+                event.stopPropagation()
+                onTogglePin(workId)
+              }}
+            >
+              {pinIcon}
+            </button>
+          )}
           <button
             type="button"
             data-testid={`work-session-delete-${workId}`}
@@ -294,6 +291,16 @@ export const L2WorkSessionRow = memo(function L2WorkSessionRow({
           <PencilIcon />
           {t('renameSessionTitle')}
         </ContextMenuItem>
+        {mobile && (
+          <ContextMenuItem
+            data-testid={`work-session-pin-${workId}`}
+            disabled={disabled || deleting}
+            onClick={() => onTogglePin(workId)}
+          >
+            {pinIcon}
+            {pinLabel}
+          </ContextMenuItem>
+        )}
         <ContextMenuItem disabled={disabled || deleting} onClick={() => onReplace(workId)}>
           <Repeat2Icon />
           {t('sidebarReplaceSession')}

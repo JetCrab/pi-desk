@@ -860,10 +860,12 @@ export class WorkSessionManage {
       const deletedIndex = Array.from(this.workSessionsById.keys()).indexOf(workId)
 
       await this.chat.pauseWorkSession(workId)
+      const runtime = getL4PiWorkSessionRuntime(current.sessionId)
       await this.chat.removeWorkSession(current)
       this.workSessionsById.delete(workId)
       if (deletedIndex < this.pinnedCount) this.pinnedCount -= 1
       this.persist()
+      runtime.removeEmptySessionFileAfterClose()
       this.publishUpdate({ type: 'delete', workId })
       console.info('[Pi Desk][WorkSessionManage] 已删除工作会话', {
         workId,

@@ -144,12 +144,6 @@ export function L2WorkSessionMobileCarousel({
   }, [activeWorkId, effectiveActiveWorkId, onActiveWorkSessionChange])
 
   useLayoutEffect(() => {
-    if (!api || !effectiveActiveWorkId) return
-    if (api.selectedScrollSnap() === activeIndex) return
-    api.scrollTo(activeIndex, true)
-  }, [activeIndex, api, effectiveActiveWorkId])
-
-  useEffect(() => {
     if (!api) return
 
     const handlePointerDown = (): void => {
@@ -207,6 +201,13 @@ export function L2WorkSessionMobileCarousel({
     scheduleIndicatorHide,
     updateIndicator
   ])
+
+  // scrollTo 会同步触发 select；先绑定新页序，不能把新主会话的第 0 页解释为旧会话。
+  useLayoutEffect(() => {
+    if (!api || !effectiveActiveWorkId) return
+    if (api.selectedScrollSnap() === activeIndex) return
+    api.scrollTo(activeIndex, true)
+  }, [activeIndex, api, effectiveActiveWorkId])
 
   useEffect(() => clearHideTimer, [clearHideTimer])
 

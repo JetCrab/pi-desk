@@ -31,7 +31,7 @@ import {
   type L4PiChatSnapshot
 } from './l4-pi-chat-projection'
 import { invalidateL4PiDirectoryCache, resolveL4PiSessionPath } from './l4-pi-session-catalog'
-import { materializeL4PiSessionFile } from './l4-pi-session-file'
+import { materializeL4PiSessionFile, removeEmptyL4PiSessionFile } from './l4-pi-session-file'
 import {
   L4PiSessionEntryNotFoundError,
   readL4PiSessionTree,
@@ -389,6 +389,25 @@ export class L4PiWorkSessionRuntime {
     }
     // 不让坏扩展占住工作会话列表；但未收敛实例仍占用原sessionId，不能双写JSONL。
     await this.waitForWorkerClose(this.closePromise, 1500).catch(() => undefined)
+  }
+
+  removeEmptySessionFileAfterClose(): void {
+    // dispose 可能超时返回，只有 Worker 确认关闭后才允许删除原文件。
+    void this.closePromise
+      ?.then(() => {
+        if (runtimeRegistry().has(this.sessionId)) return
+        if (!removeEmptyL4PiSessionFile(this.sessionManager)) return
+        invalidateL4PiDirectoryCache(this.cwd, 'deleted')
+        console.info('[Pi Desk][WorkSessionRuntime] 已清理空会话文件', {
+          sessionId: this.sessionId
+        })
+      })
+      .catch((error: unknown) => {
+        console.warn('[Pi Desk][WorkSessionRuntime] 清理空会话文件失败', {
+          sessionId: this.sessionId,
+          message: error instanceof Error ? error.message : String(error)
+        })
+      })
   }
 
   private async waitForWorkerClose(execution: Promise<void>, timeoutMs: number): Promise<void> {

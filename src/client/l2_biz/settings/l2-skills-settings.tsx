@@ -17,7 +17,7 @@ import { L2SkillsEditorView } from './views/l2-skills-editor-view'
 import { L2SkillsLeaveDialog } from './views/l2-skills-leave-dialog'
 
 interface SkillsProps {
-  navigationButton: ReactNode
+  sectionHeading: ReactNode
   projects: readonly L2SkillProject[]
   focusedCwd: string | null
   onBeforeLeaveChange: (handler: (() => Promise<boolean>) | null) => void
@@ -32,7 +32,7 @@ function entryTarget(cwd: string | null, skill: L2SkillItem): L2SkillFileGetRequ
 }
 
 export function L2SkillsSettings({
-  navigationButton,
+  sectionHeading,
   projects,
   focusedCwd,
   onBeforeLeaveChange
@@ -130,7 +130,7 @@ export function L2SkillsSettings({
       className="@container/skills flex h-full min-h-0 flex-col bg-background"
     >
       <L2SkillsToolbar
-        navigationButton={navigationButton}
+        sectionHeading={sectionHeading}
         projects={projects}
         cwd={cwd}
         projectCwd={projectCwd}

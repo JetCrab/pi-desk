@@ -66,12 +66,12 @@ function ModelSettingsPlaceholder({
 }
 
 export function L2ModelSettingsView({
-  navigationButton,
+  sectionHeading,
   onBeforeLeaveChange,
   connectionReady = false,
   initialTab
 }: {
-  navigationButton: ReactNode
+  sectionHeading: ReactNode
   onBeforeLeaveChange: (handler: BrowserBeforeLeaveHandler | null) => void
   initialTab?: ModelSettingsTab
   connectionReady?: boolean
@@ -119,18 +119,17 @@ export function L2ModelSettingsView({
 
   return (
     <div className="@container/model-settings flex h-full min-h-0 flex-col">
-      <header className="flex min-h-16 shrink-0 items-center gap-1 border-b py-2 pr-11 pl-3 @[21rem]/model-settings:gap-2 @[21rem]/model-settings:pr-12 @[21rem]/model-settings:pl-4 @[42rem]/model-settings:min-h-[4.625rem] @[42rem]/model-settings:gap-5 @[42rem]/model-settings:pr-16 @[42rem]/model-settings:pl-6 [&_[role=radio]]:px-1 @[21rem]/model-settings:[&_[role=radio]]:px-3 [&_[role=radiogroup]]:mx-auto [&_[role=radiogroup]]:bg-secondary [&_[role=radiogroup]]:p-[3px] @[32rem]/model-settings:[&_[role=radiogroup]]:mx-0">
-        {navigationButton}
-        <h2 className="hidden text-xl font-semibold @[32rem]/model-settings:block">
-          {t('models')}
-        </h2>
-        <L4ChoiceGroup<ModelSettingsTab>
-          label={t('models')}
-          layout="segmented"
-          value={tab}
-          options={MODEL_SETTINGS_TABS.map((option) => ({ ...option, label: t(option.label) }))}
-          onChange={selectTab}
-        />
+      <header className="flex shrink-0 flex-wrap items-center gap-x-5 gap-y-3 p-4 pr-14 @3xl:pl-6">
+        {sectionHeading}
+        <div className="order-last flex w-full @lg:order-none @lg:w-auto [&_[role=radio]]:px-3 [&_[role=radiogroup]]:bg-secondary">
+          <L4ChoiceGroup<ModelSettingsTab>
+            label={t('models')}
+            layout="segmented"
+            value={tab}
+            options={MODEL_SETTINGS_TABS.map((option) => ({ ...option, label: t(option.label) }))}
+            onChange={selectTab}
+          />
+        </div>
         <div className="ml-auto hidden items-center gap-2 text-muted-foreground @[45rem]/model-settings:flex">
           <Button
             type="button"

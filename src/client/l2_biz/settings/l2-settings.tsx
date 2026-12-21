@@ -10,6 +10,7 @@ import type { L4PluginBrowserContributionDescriptor } from '@client/l4_foundatio
 import { L4_APP_VERSION, L4_APP_VERSION_UPDATED_AT } from '@client/l4_foundation/l4-app-info'
 import { useL4Region } from '@client/l4_foundation/locale/l4-region-provider'
 import { useL4PluginRegistry } from '@client/l4_foundation/plugin-host/l4-plugin-host-context'
+import { L4PluginIcon } from '@client/l4_foundation/plugin-host/l4-plugin-icon'
 import {
   L4AppDialogBody,
   L4AppDialogContent,
@@ -47,12 +48,13 @@ interface L2SettingsProps {
   focusedCwd: string | null
   modeNames: L3CapabilityModeNames
   pluginAttention: L2SettingsPluginAttention
-  renderPluginManagement: (navigationButton: ReactNode) => ReactNode
+  renderPluginManagement: (sectionHeading: ReactNode) => ReactNode
   renderEnvironmentSettings: () => ReactNode
   renderMcpSettings: (input: {
     onBeforeLeaveChange: (handler: BrowserBeforeLeaveHandler | null) => void
   }) => ReactNode
   renderCapabilityModesSettings: (input: {
+    sectionHeading: ReactNode
     onBeforeLeaveChange: (handler: BrowserBeforeLeaveHandler | null) => void
   }) => ReactNode
   renderPluginSettingsPage: (input: {
@@ -307,18 +309,33 @@ export function L2Settings({
     if (section === effectiveSection) select()
     else void runAfterGuard(select)
   }
-  const navigationButton = (
-    <Button
-      ref={navigationRef}
-      variant="ghost"
-      size="icon"
-      className="-ml-2 md:hidden"
-      aria-label={t('category')}
-      aria-expanded={navigationOpen}
-      onClick={() => setNavigationOpen(true)}
-    >
-      <PanelLeftIcon className="size-5" />
-    </Button>
+  const SectionIcon = category?.icon
+  const sectionLabel = activePluginPage?.descriptor.label ?? (category && t(category.label))
+  const iconClass = 'hidden size-[1.375rem] shrink-0 md:block'
+  const sectionHeading = (
+    <div className="flex min-h-8 min-w-0 items-center gap-2">
+      <Button
+        ref={navigationRef}
+        variant="ghost"
+        size="icon"
+        className="-ml-2 md:hidden"
+        aria-label={t('category')}
+        aria-expanded={navigationOpen}
+        onClick={() => setNavigationOpen(true)}
+      >
+        <PanelLeftIcon className="size-5" />
+      </Button>
+      <h2 className="flex min-w-0 items-center gap-2 text-lg font-semibold @lg:text-xl">
+        {activePluginPage ? (
+          <L4PluginIcon icon={activePluginPage.descriptor.icon} className={iconClass} />
+        ) : SectionIcon ? (
+          <SectionIcon aria-hidden className={iconClass} />
+        ) : null}
+        <span className="truncate" title={sectionLabel}>
+          {sectionLabel}
+        </span>
+      </h2>
+    </div>
   )
 
   return (
@@ -368,22 +385,9 @@ export function L2Settings({
         <div inert={navigationOpen} className="@container flex min-h-0 min-w-0 flex-1 flex-col">
           {effectiveSection !== 'plugins' &&
           effectiveSection !== 'models' &&
+          effectiveSection !== 'capability-modes' &&
           effectiveSection !== 'skills' ? (
-            <L4AppDialogHeader
-              className={cn(
-                'flex-row items-center gap-2',
-                preferences || system
-                  ? cn(styles.column, 'pt-4 pb-2.5 md:pt-6.5 md:pb-4')
-                  : effectiveSection === 'project-default'
-                    ? 'px-5 py-4 @min-[33rem]:px-4 @min-[44rem]:px-6 @min-[44rem]:pt-6.5 @min-[44rem]:pb-5'
-                    : 'min-h-16 border-b px-5'
-              )}
-            >
-              {navigationButton}
-              <h2 className="truncate pr-10 text-lg leading-7 font-semibold md:text-xl">
-                {activePluginPage?.descriptor.label ?? (category && t(category.label))}
-              </h2>
-            </L4AppDialogHeader>
+            <L4AppDialogHeader className="p-4 pr-14 @3xl:pl-6">{sectionHeading}</L4AppDialogHeader>
           ) : null}
           {system ? (
             <L4AppDialogBody key="system" className="min-w-0 max-h-none">
@@ -419,7 +423,7 @@ export function L2Settings({
             <div className="min-h-0 flex-1 overflow-hidden">
               {open && (
                 <L2SkillsSettings
-                  navigationButton={navigationButton}
+                  sectionHeading={sectionHeading}
                   projects={skillProjects}
                   focusedCwd={focusedCwd}
                   onBeforeLeaveChange={updateBeforeLeave}
@@ -440,7 +444,7 @@ export function L2Settings({
               {open && (
                 <ExternalSettingsSection
                   render={renderCapabilityModesSettings}
-                  input={{ onBeforeLeaveChange: updateBeforeLeave }}
+                  input={{ sectionHeading, onBeforeLeaveChange: updateBeforeLeave }}
                 />
               )}
             </div>
@@ -457,7 +461,7 @@ export function L2Settings({
             <div className="min-h-0 flex-1 overflow-hidden">
               {open && (
                 <L2ModelSettingsView
-                  navigationButton={navigationButton}
+                  sectionHeading={sectionHeading}
                   connectionReady={connectionReady}
                   initialTab={initialModelTab}
                   onBeforeLeaveChange={updateBeforeLeave}
@@ -466,7 +470,7 @@ export function L2Settings({
             </div>
           ) : effectiveSection === 'plugins' ? (
             <div className="min-h-0 flex-1 overflow-hidden">
-              {renderPluginManagement(navigationButton)}
+              {renderPluginManagement(sectionHeading)}
             </div>
           ) : null}
         </div>

@@ -1,14 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import {
-  ArrowUpIcon,
-  BlocksIcon,
-  ChevronDownIcon,
-  GlobeIcon,
-  PlusIcon,
-  RotateCcwIcon
-} from 'lucide-react'
+import { ArrowUpIcon, ChevronDownIcon, GlobeIcon, PlusIcon, RotateCcwIcon } from 'lucide-react'
 import { useL2PluginUpdates } from './hooks/l2-use-plugin-updates'
 import { useTranslation } from 'react-i18next'
 import { selectL4LocalizedText } from '@common/l4_foundation/locale/l4-localized-text'
@@ -68,7 +61,7 @@ import { L2PluginManagementDialog } from './views/l2-plugin-management-dialog'
 import { L2PluginReadme } from './views/l2-plugin-readme'
 
 interface L2PluginManagementProps {
-  navigationButton: React.ReactNode
+  sectionHeading: React.ReactNode
   basicMode?: boolean
   snapshot: L2PluginManagementSnapshot | null
   biz: L2PluginManagementBiz
@@ -77,7 +70,7 @@ interface L2PluginManagementProps {
 }
 
 export function L2PluginManagement({
-  navigationButton,
+  sectionHeading,
   basicMode = false,
   snapshot: currentSnapshot,
   biz,
@@ -392,13 +385,7 @@ export function L2PluginManagement({
     <div className="@container/plugins flex h-full min-h-0 min-w-0 flex-col overflow-y-auto">
       <header className="shrink-0 space-y-3 p-4 @3xl/plugins:px-6 @3xl/plugins:pb-5">
         <div className="flex flex-wrap items-center justify-between gap-2 pr-10 @3xl/plugins:pr-9">
-          <div className="flex items-center gap-2">
-            {navigationButton}
-            <h2 className="flex items-center gap-2 text-lg font-semibold @lg/plugins:text-xl">
-              <BlocksIcon aria-hidden className="hidden size-[1.375rem] md:block" />
-              {t('title')}
-            </h2>
-          </div>
+          {sectionHeading}
           <div className="flex flex-wrap items-center gap-2">
             {showUpdates ? (
               <Button

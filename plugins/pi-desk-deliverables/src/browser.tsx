@@ -12,13 +12,13 @@ import {
   PluginActionRow,
   PluginAlert,
   PluginButton,
-  PluginEmptyState,
   PluginErrorBoundary,
   PluginLoadingState,
   PluginScroll,
   PluginSpinner,
   PluginSurface
 } from '@jetcrab/pi-desk-sdk/react/base'
+import { DeliverablesEmpty } from './browser-empty.js'
 import { DeliverableRow, DeliveryGroup } from './browser-list.js'
 import {
   deliverableFileKind,
@@ -360,7 +360,7 @@ function DeliverablesView({
             {null}
           </PluginLoadingState>
         ) : error ? null : (
-          <PluginEmptyState>当前会话还没有交付物</PluginEmptyState>
+          <DeliverablesEmpty />
         )}
       </PluginScroll>
     </PluginSurface>

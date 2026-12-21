@@ -5,7 +5,8 @@ import {
   findL2InvalidatedWorkSessionIds,
   getL2DisplayedWorkSessionIds,
   parseL2WorkbenchLayout,
-  reconcileL2WorkbenchLayout
+  reconcileL2WorkbenchLayout,
+  reuseL2WorkbenchSessions
 } from '../src/client/l2_biz/workbench/l2-workbench-layout'
 import {
   calculateL2SidebarShortcutLayout,
@@ -73,6 +74,25 @@ test('工作台按 primary 后固定前缀顺序去重展示会话', () => {
     'work-2',
     'work-3'
   ])
+})
+
+test('新建或替换时复用未变的固定会话，保留新顺序、绑定和计数', () => {
+  const fixed = workSession('fixed', 'session-1')
+  const main = workSession('main', 'session-2')
+  const current = [fixed, main]
+  assert.equal(reuseL2WorkbenchSessions(current, structuredClone(current)), current)
+
+  const created = workSession('created', 'session-3')
+  const added = reuseL2WorkbenchSessions(current, structuredClone([fixed, created, main]))
+  assert.deepEqual(added, [fixed, created, main])
+  assert.equal(added[0], fixed)
+  assert.equal(added[2], main)
+
+  const next = [
+    { ...fixed, messageCounts: { user: 1, total: 2 } },
+    workSession('main', 'session-4')
+  ]
+  assert.deepEqual(reuseL2WorkbenchSessions(added, next), next)
 })
 
 test('本地布局忽略旧固定集合，只保留当前设备 primary', () => {

@@ -802,7 +802,7 @@ export function L3ProjectFileBrowser({
       <div
         className={
           sidebar
-            ? 'flex shrink-0 flex-col gap-2 border-b px-2.5 py-2.5'
+            ? 'flex shrink-0 flex-col gap-2 px-2.5 py-2.5'
             : searchOpen
               ? 'contents'
               : 'border-b px-1'
