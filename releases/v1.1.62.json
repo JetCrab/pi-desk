@@ -1,0 +1,117 @@
+{
+  "tag": "v1.1.62",
+  "date": 1797900943423,
+  "source": {
+    "base": "214e3db244794f5267a35ccad8e91ea5bd98a753",
+    "head": "4846f6b323eb03f6fd559aa95c42236aa8700a92"
+  },
+  "packages": [
+    {
+      "name": "@jetcrab/pi-desk-sdk",
+      "version": "1.1.24"
+    },
+    {
+      "name": "@jetcrab/pi-desk",
+      "version": "1.1.62"
+    },
+    {
+      "name": "@jetcrab/pi-desk-bg-run",
+      "version": "1.1.18"
+    },
+    {
+      "name": "@jetcrab/pi-desk-ctx",
+      "version": "1.1.25"
+    },
+    {
+      "name": "@jetcrab/pi-desk-deliverables",
+      "version": "1.1.24"
+    },
+    {
+      "name": "@jetcrab/pi-desk-quota-viewer",
+      "version": "1.1.26"
+    },
+    {
+      "name": "@jetcrab/pi-desk-remote-debug",
+      "version": "1.1.28"
+    },
+    {
+      "name": "@jetcrab/pi-desk-subagent",
+      "version": "1.1.26"
+    },
+    {
+      "name": "@jetcrab/pi-desk-tibo-monitor",
+      "version": "1.1.24"
+    },
+    {
+      "name": "@jetcrab/pi-desk-todo",
+      "version": "1.0.21"
+    },
+    {
+      "name": "@jetcrab/pi-desk-tool-reason",
+      "version": "1.1.5"
+    },
+    {
+      "name": "@jetcrab/pi-desk-usage",
+      "version": "1.1.23"
+    },
+    {
+      "name": "@jetcrab/pi-desk-workspace",
+      "version": "1.1.25"
+    }
+  ],
+  "clients": [
+    {
+      "platform": "windows",
+      "version": "1.1.41",
+      "file": "PiDesk-Windows-x86-Setup.exe",
+      "sha256": "d12a0441cc9f4853fc0f40ebd274a1d76f9c4067a4de14338000d32e881a5bed"
+    },
+    {
+      "platform": "macos",
+      "version": "1.1.41",
+      "file": "PiDesk-macOS-universal.dmg",
+      "sha256": "66b0575107a4d9841bbb4931a2f00d9f507d79d33829544ec6237f61636cbd9c"
+    },
+    {
+      "platform": "linux",
+      "version": "1.1.41",
+      "file": "PiDesk-Linux-x86_64.AppImage",
+      "sha256": "e199d2697fa9baa1f18612b93bab00b68f141c328ad115e47af6b30c8d026480"
+    },
+    {
+      "platform": "android",
+      "version": "1.1.5",
+      "file": "PiDesk-Android.apk",
+      "sha256": "f2fa2c44a66e96888ed245a75d8f59d21e24a32bc9ff8815471093d8d4e75421"
+    }
+  ],
+  "changes": {
+    "added": [],
+    "breaking": [],
+    "features": [
+      "Preview PDFs, office documents, spreadsheets, presentations, audio and video; browse ZIP contents and structured JSON, YAML and XML, and page through large text files. File previews support loading progress, transfer speed, cancellation and downloading the original file.",
+      "Search subagent settings by role, model or provider, filter by enabled status, and bulk-edit models, thinking levels and enabled states. Review or undo pending changes before saving.",
+      "Manage mobile sessions in a dedicated edit mode with pinning, unpinning, drag-and-drop ordering and deletion confirmation.",
+      "Filter sessions by running, completed unread or pinned status, and collapse the pinned section.",
+      "Copy Markdown tables directly from chat responses.",
+      "Copy the /init-workspace command from the unconfigured workspace panel, with manual selection as a fallback if copying fails."
+    ],
+    "changed": [
+      "Deliverables are grouped into collapsible latest and earlier deliveries, with image thumbnails where supported. Item menus, right-click and long-press show full paths and offer path copying and opening the containing folder.",
+      "Reorganized the workbench sidebar, grouping project preview, separate-window preview, terminal and refresh actions in the file panel. Overflow tabs, including deliverables, remain accessible through the More menu on narrow sidebars, and session lists remember their scroll position.",
+      "Unified context-ignore and image-management settings, added capacity-range management, and clarified trigger rules: each rule requires at least one condition, while blank conditions impose no limit.",
+      "Refreshed model, model-parameter, project-default and skills settings, improved MCP JSON import, and clarified same-name configuration overwrite prompts.",
+      "Plugin update notices are cached locally for subsequent visits to management. Plugin sidebars retain loading feedback until initial content is ready, and plugin dialogs show a titled loading card.",
+      "Updated app and website branding with a unified geometric logo and replaced the empty-chat welcome animation with a brand watermark.",
+      "Refreshed workspace and deliverable empty states and workspace management screens, with start or stop actions based on service status.",
+      "Android status-bar colors now follow the web interface's light or dark theme.",
+      "Moved chat search into the composer's More menu and made image attachment directly accessible on mobile. Sending-state outbox banners are hidden, while failed and uncertain-send notices remain available.",
+      "Tibo monitor now shows model-reloading progress inside the reload button."
+    ],
+    "fixed": [
+      "Prevented usage reports, rankings and session timelines from briefly showing results from the previous filter selection.",
+      "Deleting an empty session now cleans up its saved session file and updates the workspace session count, while preserving files containing messages on other branches."
+    ],
+    "removed": []
+  }
+}
