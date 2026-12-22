@@ -1,0 +1,33 @@
+/* 让等待卡独立于插件窗口的尺寸，保留同一个模态层和挂载点。 */
+.dialog:has(.loading) {
+  width: fit-content;
+  height: auto;
+  border: 0;
+  border-radius: 1rem;
+  background: transparent;
+  box-shadow: none;
+  filter: drop-shadow(0 4px 10px rgb(0 0 0 / 12%));
+  animation: none;
+}
+
+.dialog:has(.loading)
+  > :is([data-slot='app-dialog-header'], [data-slot='app-dialog-close-button']) {
+  display: none;
+}
+
+.dialog {
+  transition: none;
+  animation: reveal 100ms ease-out;
+}
+
+@keyframes reveal {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dialog {
+    animation: none;
+  }
+}

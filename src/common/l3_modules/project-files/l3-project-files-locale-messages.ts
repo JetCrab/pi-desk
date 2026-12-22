@@ -6,6 +6,7 @@ export const L3_PROJECT_FILES_LOCALE_MESSAGES = {
     viewDiff: 'View diff',
     openPreview: 'Open preview',
     gitStatus: 'Git status {{status}}',
+    readingGitStatus: 'Reading Git status…',
     directoryLimit:
       'This folder has many entries. Showing the first 5,000; use search to find more.',
     emptyDirectory: 'Empty folder',
@@ -115,6 +116,8 @@ export const L3_PROJECT_FILES_LOCALE_MESSAGES = {
     loadingFile: 'Loading file…',
     preparingPreview: 'Preparing preview…',
     parsingSpreadsheet: 'Parsing spreadsheet…',
+    spreadsheetWorkerFailed:
+      'The spreadsheet viewer could not start. Reload the preview or download the original file.',
     downloadOriginal: 'Download original',
     previewUnavailable: 'Preview unavailable. Download the original to open it locally.',
     failedAsset: 'Could not load: {{path}}',
@@ -156,6 +159,7 @@ export const L3_PROJECT_FILES_LOCALE_MESSAGES = {
     viewDiff: '查看差异',
     openPreview: '打开预览',
     gitStatus: 'Git 状态 {{status}}',
+    readingGitStatus: '正在读取 Git 状态…',
     directoryLimit: '该目录内容较多，仅显示前 5000 项，请使用搜索。',
     emptyDirectory: '空目录',
     incompleteRepository: '仓库读取不完整，无法确认全部变更',
@@ -264,6 +268,7 @@ export const L3_PROJECT_FILES_LOCALE_MESSAGES = {
     loadingFile: '正在读取文件…',
     preparingPreview: '正在准备预览…',
     parsingSpreadsheet: '正在解析表格',
+    spreadsheetWorkerFailed: '表格预览组件启动失败。请重新加载预览，或下载原文件。',
     downloadOriginal: '下载原文件',
     previewUnavailable: '暂时无法预览，可下载原文件在本地打开。',
     failedAsset: '无法加载：{{path}}',

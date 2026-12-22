@@ -28,6 +28,7 @@ import {
 import { L4ErrorDetails } from '@client/l4_foundation/ui/l4-error-details'
 import { cn } from '@client/l4_foundation/lib/l4-utils'
 import type { L4PluginContributionKind } from '@client/l4_foundation/plugin-host/l4-plugin-host-runtime'
+import styles from './l2-plugin-dialog.module.css'
 
 type L2PluginContributionLayout = 'fill' | 'intrinsic' | 'inline'
 
@@ -46,6 +47,7 @@ interface L2PluginContributionHostProps {
   targetKey?: string
   className?: string
   layout?: L2PluginContributionLayout
+  dialogTitle?: string
 }
 
 type MountState = { status: 'loading' } | { status: 'ready' } | { status: 'error'; error: Error }
@@ -57,6 +59,7 @@ export function L2PluginContributionHost({
   target,
   targetKey,
   className,
+  dialogTitle,
   layout = 'fill'
 }: L2PluginContributionHostProps): React.JSX.Element {
   const { t } = useTranslation('pluginManagement')
@@ -69,6 +72,8 @@ export function L2PluginContributionHost({
   const targetRef = useRef(target)
   const mountIdentity = targetKey ?? target
   const presentation = target.kind === 'session-header-item' ? target.presentation : undefined
+  const sidebar = kind === 'session-sidebar-tab'
+  const dialog = dialogTitle !== undefined
   const [attempt, setAttempt] = useState(0)
   const [state, setState] = useState<MountState>({ status: 'loading' })
 
@@ -82,6 +87,7 @@ export function L2PluginContributionHost({
     const controller = new AbortController()
     let active = true
     let mountContainer: HTMLDivElement | null = null
+    let firstRender: MutationObserver | undefined
     if (entryState.status !== 'ready') {
       queueMicrotask(() => {
         if (!active) return
@@ -117,8 +123,20 @@ export function L2PluginContributionHost({
     })
     void mountPromise.then(
       (nextDispose) => {
-        if (!active || !nextDispose) return
-        setState({ status: 'ready' })
+        if (!active || !nextDispose || !mountContainer) return
+        const container = mountContainer
+        // React 插件的 mount 可早于首次提交返回。只衔接首屏等待，不接管后续局部刷新。
+        const showContent = (): void => {
+          if ((sidebar || dialog) && !container.hasChildNodes()) return
+          if (sidebar && container.querySelector('.pi-desk-ui-loading.pi-desk-wait')) return
+          firstRender?.disconnect()
+          setState({ status: 'ready' })
+        }
+        if (sidebar || (dialog && !container.hasChildNodes())) {
+          firstRender = new MutationObserver(showContent)
+          firstRender.observe(container, { childList: true, subtree: sidebar })
+        }
+        showContent()
       },
       (cause: unknown) => {
         if (!active) return
@@ -131,6 +149,7 @@ export function L2PluginContributionHost({
 
     return () => {
       active = false
+      firstRender?.disconnect()
       controller.abort()
       mountContainer?.remove()
       const cleanupPromise = mountPromise.then(
@@ -155,11 +174,13 @@ export function L2PluginContributionHost({
   }, [
     attempt,
     contributionName,
+    dialog,
     entryIdentity,
     entryState.status,
     entryError,
     kind,
     layout,
+    sidebar,
     mountIdentity,
     pluginName,
     runtime
@@ -202,12 +223,7 @@ export function L2PluginContributionHost({
     )
   }
 
-  const intrinsicFallbackClass =
-    state.status === 'loading'
-      ? 'h-[200px] w-[360px]'
-      : state.status === 'error'
-        ? 'w-[min(480px,calc(100dvw-3rem))]'
-        : 'h-fit w-fit'
+  const dialogLoading = dialog && state.status === 'loading'
 
   return (
     <div
@@ -216,7 +232,7 @@ export function L2PluginContributionHost({
         layout === 'intrinsic'
           ? cn(
               'max-h-[calc(100dvh-7rem)] max-w-[calc(100dvw-3rem)] overflow-auto max-sm:max-h-[calc(100dvh-5rem)] max-sm:max-w-[calc(100dvw-2rem)]',
-              intrinsicFallbackClass
+              state.status === 'error' ? 'w-[min(480px,calc(100dvw-3rem))]' : 'h-fit w-fit'
             )
           : layout === 'inline'
             ? 'w-full'
@@ -228,6 +244,8 @@ export function L2PluginContributionHost({
         ref={containerRef}
         data-pi-desk-plugin={pluginName}
         data-pi-desk-kind={kind}
+        aria-busy={sidebar ? state.status === 'loading' : undefined}
+        inert={sidebar && state.status === 'loading'}
         data-pi-desk-contribution={contributionName}
         className={cn(
           layout === 'intrinsic'
@@ -235,10 +253,35 @@ export function L2PluginContributionHost({
             : layout === 'inline'
               ? 'w-full min-w-0'
               : 'h-full min-h-0 w-full min-w-0',
+          dialogLoading && 'invisible absolute inset-0 overflow-clip',
           state.status === 'error' && 'hidden'
         )}
       />
-      {state.status === 'loading' && kind !== 'widget' && kind !== 'session-header-item' ? (
+      {sidebar ? (
+        <div
+          role="status"
+          className={cn(
+            'absolute inset-0 flex items-center justify-center bg-sidebar p-6 text-muted-foreground',
+            state.status !== 'loading' &&
+              'pointer-events-none hidden opacity-0 motion-safe:transition-[opacity,display] motion-safe:transition-discrete motion-safe:duration-120 motion-safe:ease-out [:active-view-transition_&]:transition-none'
+          )}
+        >
+          <L4LoadingSpinner aria-hidden="true" className="size-6" />
+          <span className="sr-only">{t('viewLoading')}</span>
+        </div>
+      ) : dialogLoading ? (
+        <div
+          role="status"
+          className={cn(
+            styles.loading,
+            'pi-desk-wait flex min-h-26 min-w-26 max-w-60 flex-col items-center justify-center gap-3 rounded-2xl bg-popover px-4 py-5 text-center text-sm text-popover-foreground'
+          )}
+        >
+          <L4LoadingSpinner aria-hidden="true" className="size-6 text-muted-foreground" />
+          <span className="max-w-full text-balance wrap-anywhere">{dialogTitle}</span>
+          <span className="sr-only">{t('viewLoading')}</span>
+        </div>
+      ) : state.status === 'loading' && kind !== 'widget' && kind !== 'session-header-item' ? (
         <div
           role="status"
           className={cn(

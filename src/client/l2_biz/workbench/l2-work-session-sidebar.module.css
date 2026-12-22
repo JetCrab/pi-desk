@@ -147,7 +147,14 @@
   border-radius: 8px;
   color: var(--foreground);
 }
-.sessionTools > .create {
+.sessionTools > .done {
+  width: auto;
+  padding-inline: 12px;
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+.sessionTools > .create,
+.sessionTools > .done {
   background: var(--primary);
   color: var(--primary-foreground);
 }
@@ -276,7 +283,7 @@
 .sessionRow[data-popup-open] {
   background: color-mix(in oklab, var(--sidebar), var(--accent) 65%);
 }
-.sessionRow[aria-pressed='true'] {
+.sessionRow[data-selected] {
   background: var(--accent);
   color: var(--accent-foreground);
 }
@@ -343,9 +350,22 @@
   height: 1.125rem;
 }
 .time {
+  --time-fresh: #aa4300;
+  --time-recent: #785533;
   padding-inline: 6px 5px;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
+}
+:global(.dark) .time {
+  --time-fresh: #ffaa60;
+  --time-recent: #d0b192;
+}
+.time[data-tone='fresh'] {
+  color: var(--time-fresh);
+  font-weight: 600;
+}
+.time[data-tone='recent'] {
+  color: var(--time-recent);
 }
 .rowActions {
   display: flex;
@@ -362,6 +382,24 @@
 .rowActions svg {
   width: 16px;
   height: 16px;
+}
+.sessionRow[data-editing] {
+  cursor: default;
+}
+.sessionRow[data-editing] .rowActions button {
+  width: 32px;
+  height: 32px;
+}
+.sessionRow[data-editing] .project {
+  height: 1.125rem;
+}
+.sessionRow[data-editing] .project::before {
+  display: none;
+}
+.project .rowActions {
+  flex: none;
+  /* 32px 触控区中心与原 6px 项目色点重合。 */
+  margin-inline: -13px -5px;
 }
 .rowActions button:disabled {
   opacity: 0.5;
@@ -389,6 +427,9 @@
   margin: 0;
   min-height: var(--pin-row);
 }
+.sessionRow[data-compact][data-editing] {
+  grid-template-columns: 12px minmax(0, 1fr) auto;
+}
 .sessionRow[data-compact] .rowTitle {
   grid-column: 2;
 }
@@ -412,11 +453,11 @@
   .sessionTools > .iconButton:hover:not(:disabled) {
     background: var(--accent);
   }
-  .sessionTools > .create:hover:not(:disabled) {
+  .sessionTools > :is(.create, .done):hover:not(:disabled) {
     background: color-mix(in oklab, var(--primary), var(--sidebar) 12%);
     color: var(--primary-foreground);
   }
-  .sessionRow:where(:hover) {
+  .sessionRow:where(:hover):not([data-editing]) {
     background: color-mix(in oklab, var(--sidebar), var(--accent) 65%);
   }
   .rowActions button:enabled:hover {
@@ -427,23 +468,23 @@
     background: color-mix(in oklab, var(--destructive) 10%, transparent);
     color: var(--destructive);
   }
-  .sessionRow[data-compact] .time {
+  .sessionRow:not([data-mobile])[data-compact] .time {
     display: inline;
   }
-  .rowEnd {
+  .sessionRow:not([data-mobile]) .rowEnd {
     min-width: 84px;
   }
-  .rowActions {
+  .sessionRow:not([data-mobile]) .rowActions {
     position: absolute;
     inset-inline-end: 0;
     opacity: 0;
     pointer-events: none;
   }
-  .sessionRow:is(:hover, :focus-visible, :has(:focus-visible)) .rowActions {
+  .sessionRow:not([data-mobile]):is(:hover, :focus-visible, :has(:focus-visible)) .rowActions {
     opacity: 1;
     pointer-events: auto;
   }
-  .sessionRow:is(:hover, :focus-visible, :has(:focus-visible)) .rowEnd > :not(.rowActions) {
+  .sessionRow:not([data-mobile]):is(:hover, :focus-visible, :has(:focus-visible)) .time {
     visibility: hidden;
   }
 }

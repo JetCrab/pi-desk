@@ -1,7 +1,6 @@
 import 'server-only'
 import { randomUUID } from 'node:crypto'
 import { open, realpath, stat, type FileHandle } from 'node:fs/promises'
-import { createRequire } from 'node:module'
 import { basename, dirname, extname, join, relative, resolve } from 'node:path'
 import { lookup } from 'mime-types'
 import sharp from 'sharp'
@@ -143,14 +142,17 @@ async function siteFile(root: string, segments: string[]): Promise<string | null
   return isL4PathInsideRoot(root, actual) && relative(requested, actual) === '' ? actual : null
 }
 
+// Webpack 无法静态解析运行时包目录，会把直接导入的 createRequire 调用改写为 undefined。
+const { createRequire } = process.getBuiltinModule('module')
+const loadViewer = createRequire(join(process.cwd(), 'package.json'))
+
 function viewerAsset(segments: string[]): string | null {
   if (!staticPathAllowed(segments) || !['xlsx', 'pdf', 'docx', 'ppt', 'pptx'].includes(segments[0]))
     return null
-  const load = createRequire(join(process.cwd(), 'package.json'))
   const manifest =
     segments[0] === 'ppt'
-      ? load.resolve('@file-viewer/assets-ppt/package.json')
-      : load.resolve('@file-viewer/assets-standard/package.json')
+      ? loadViewer.resolve('@file-viewer/assets-ppt/package.json')
+      : loadViewer.resolve('@file-viewer/assets-standard/package.json')
   return join(dirname(manifest), 'viewer', 'vendor', ...segments)
 }
 

@@ -7,6 +7,7 @@ import {
   FolderIcon,
   GitBranchIcon,
   ListFilterIcon,
+  LoaderCircleIcon,
   SearchIcon
 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
@@ -644,6 +645,12 @@ export function L3ProjectFileBrowser({
   }
 
   const sidebar = Boolean(sidebarActions)
+  const snapshotStatus = gitWorkspace?.snapshot.status ?? 'idle'
+  const loadingGit =
+    sidebar &&
+    repositories.length === 0 &&
+    (snapshotStatus === 'idle' || snapshotStatus === 'loading')
+  const wideSearch = sidebar && repositories.length === 0 && snapshotStatus === 'ready'
   const branchInControls = sidebar || !showRootTitle
   const singleProjectRootRepository =
     repositories.length === 1 && repositories[0]?.root === '' ? repositories[0] : null
@@ -685,6 +692,18 @@ export function L3ProjectFileBrowser({
       tabIndex={showRootTitle ? undefined : 0}
       aria-label={t('projectFiles', { name: projectName })}
     >
+      {loadingGit ? (
+        <span
+          role="status"
+          className="flex items-center gap-2 pl-1.5 text-sm text-muted-foreground"
+        >
+          <LoaderCircleIcon
+            aria-hidden="true"
+            className="size-3.5 shrink-0 motion-safe:animate-spin"
+          />
+          {t('readingGitStatus')}
+        </span>
+      ) : null}
       {showLayoutToggle ? (
         <div
           className={cn('flex shrink-0 gap-0.5', sidebar && 'rounded-lg bg-muted p-0.5')}
@@ -715,7 +734,11 @@ export function L3ProjectFileBrowser({
       ) : null}
       {sidebar ? rootBranchButton : null}
       <div
-        className={sidebar ? 'ml-auto flex items-center gap-1 @min-[18.5rem]:gap-3' : 'contents'}
+        className={
+          sidebar && !wideSearch
+            ? 'ml-auto flex items-center gap-1 @min-[18.5rem]:gap-3'
+            : 'contents'
+        }
       >
         {repositories.length > 0 ? (
           <button
@@ -772,7 +795,12 @@ export function L3ProjectFileBrowser({
         <button
           ref={searchButtonRef}
           type="button"
-          className={cn(buttonVariants({ variant: 'ghost', size: 'icon-sm' }), 'ml-auto')}
+          className={cn(
+            buttonVariants({ variant: 'ghost', size: wideSearch ? 'default' : 'icon-sm' }),
+            wideSearch
+              ? 'w-full justify-start bg-muted px-2.5 font-normal text-muted-foreground'
+              : 'ml-auto'
+          )}
           aria-label={t('searchProject')}
           title={t('searchProject')}
           onClick={() => {
@@ -780,7 +808,10 @@ export function L3ProjectFileBrowser({
             requestAnimationFrame(() => searchInputRef.current?.focus())
           }}
         >
-          <SearchIcon className={sidebar ? 'size-4 text-foreground/80' : 'size-3.5'} />
+          <SearchIcon
+            className={cn(!sidebar && 'size-3.5', sidebar && !wideSearch && 'text-foreground/80')}
+          />
+          {wideSearch ? t('searchProject') : null}
         </button>
       </div>
     </div>

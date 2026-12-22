@@ -42,6 +42,7 @@ const statusLabels = {
 interface Props {
   workSession: L2WorkSessionListItem
   mobile: boolean
+  editing: boolean
   compact: boolean
   selected: boolean
   pinned: boolean
@@ -51,7 +52,7 @@ interface Props {
   now: number | null
   onSelect: (workId: string) => void
   onTogglePin: (workId: string) => void
-  onDelete: (workId: string) => void
+  onDelete: (workId: string, title: string) => void
   onReplace: (workId: string) => void
   onRename: (session: L2WorkSessionListItem) => void
   syncing: boolean
@@ -76,6 +77,7 @@ function openMenuAt(target: HTMLElement): void {
 export const L2WorkSessionRow = memo(function L2WorkSessionRow({
   workSession,
   mobile,
+  editing,
   compact,
   selected,
   pinned,
@@ -136,12 +138,39 @@ export const L2WorkSessionRow = memo(function L2WorkSessionRow({
       else toast.error(t('copyProjectPathFailed'))
     })
   }
+  const grip = (!mobile || editing) && (
+    <button
+      ref={setActivatorNodeRef}
+      type="button"
+      {...attributes}
+      {...listeners}
+      data-testid={`work-session-drag-${workId}`}
+      disabled={disabled || dragDisabled}
+      className={styles.grip}
+      aria-label={t('dragSession', { name: title })}
+      title={`${projectName} · ${t('dragOrder')}`}
+      onTouchStart={(event) => {
+        listeners?.onTouchStart?.(event)
+        event.stopPropagation()
+      }}
+      onClick={(event) => event.stopPropagation()}
+      onContextMenu={(event) => {
+        event.preventDefault()
+        event.stopPropagation()
+      }}
+    >
+      <GripVerticalIcon />
+    </button>
+  )
   const row = (
     <div
       ref={setNodeRef}
-      role="button"
-      tabIndex={0}
-      aria-pressed={selected}
+      role={editing ? undefined : 'button'}
+      tabIndex={editing ? undefined : 0}
+      aria-pressed={editing ? undefined : selected}
+      data-selected={selected || undefined}
+      data-mobile={mobile || undefined}
+      data-editing={editing || undefined}
       data-testid={`work-session-row-${workId}`}
       data-drop-id={workId}
       data-compact={compact || undefined}
@@ -149,9 +178,9 @@ export const L2WorkSessionRow = memo(function L2WorkSessionRow({
       data-insert={isOver && !isDragging ? (index > activeIndex ? 'after' : 'before') : undefined}
       className={cn(surface.className, styles.sessionRow)}
       style={surface.style}
-      onClick={select}
+      onClick={editing ? undefined : select}
       onKeyDown={(event) => {
-        if (event.target !== event.currentTarget || event.nativeEvent.isComposing) return
+        if (editing || event.target !== event.currentTarget || event.nativeEvent.isComposing) return
         if (event.key === 'Enter' || event.key === ' ') {
           event.preventDefault()
           select()
@@ -173,6 +202,7 @@ export const L2WorkSessionRow = memo(function L2WorkSessionRow({
       </span>
       <span className="sr-only">{statusLabel}</span>
       <div className={styles.project}>
+        {editing && <div className={styles.rowActions}>{grip}</div>}
         {!compact && (
           <span className="truncate" title={projectName}>
             {projectName}
@@ -180,62 +210,45 @@ export const L2WorkSessionRow = memo(function L2WorkSessionRow({
         )}
       </div>
       <div className={styles.rowEnd}>
-        <span className={styles.time} title={messageInfo}>
-          {updatedAt.compact}
-        </span>
-        <div className={styles.rowActions}>
-          <button
-            ref={setActivatorNodeRef}
-            type="button"
-            {...attributes}
-            {...listeners}
-            data-testid={`work-session-drag-${workId}`}
-            disabled={disabled || dragDisabled}
-            className={styles.grip}
-            aria-label={t('dragSession', { name: title })}
-            title={`${projectName} · ${t('dragOrder')}`}
-            onTouchStart={(event) => {
-              listeners?.onTouchStart?.(event)
-              event.stopPropagation()
-            }}
-            onClick={(event) => event.stopPropagation()}
-            onContextMenu={(event) => {
-              event.preventDefault()
-              event.stopPropagation()
-            }}
-          >
-            <GripVerticalIcon />
-          </button>
-          {!mobile && (
+        {!editing && (
+          <span className={styles.time} data-tone={updatedAt.tone} title={messageInfo}>
+            {updatedAt.compact}
+          </span>
+        )}
+        {(!mobile || editing) && (
+          <div className={styles.rowActions}>
+            {!mobile && grip}
+            {!mobile && (
+              <button
+                type="button"
+                data-testid={`work-session-pin-${workId}`}
+                disabled={disabled || deleting}
+                aria-label={t(pinned ? 'unpinSession' : 'pinSession', { name: title })}
+                title={pinLabel}
+                onClick={(event) => {
+                  event.stopPropagation()
+                  onTogglePin(workId)
+                }}
+              >
+                {pinIcon}
+              </button>
+            )}
             <button
               type="button"
-              data-testid={`work-session-pin-${workId}`}
+              data-testid={`work-session-delete-${workId}`}
               disabled={disabled || deleting}
-              aria-label={t(pinned ? 'unpinSession' : 'pinSession', { name: title })}
-              title={pinLabel}
+              className={styles.deleteAction}
+              aria-label={t('deleteSession', { name: title })}
+              title={t('deleteSessionTitle')}
               onClick={(event) => {
                 event.stopPropagation()
-                onTogglePin(workId)
+                onDelete(workId, title)
               }}
             >
-              {pinIcon}
+              <Trash2Icon />
             </button>
-          )}
-          <button
-            type="button"
-            data-testid={`work-session-delete-${workId}`}
-            disabled={disabled || deleting}
-            className={styles.deleteAction}
-            aria-label={t('deleteSession', { name: title })}
-            title={t('deleteSessionTitle')}
-            onClick={(event) => {
-              event.stopPropagation()
-              onDelete(workId)
-            }}
-          >
-            <Trash2Icon />
-          </button>
-        </div>
+          </div>
+        )}
       </div>
       {searchMatches
         ?.filter((match) => match.scope !== 'title')
@@ -258,6 +271,7 @@ export const L2WorkSessionRow = memo(function L2WorkSessionRow({
         ))}
     </div>
   )
+  if (editing) return row
   return (
     <ContextMenu
       onOpenChange={(open, details) => {
@@ -321,6 +335,20 @@ export const L2WorkSessionRow = memo(function L2WorkSessionRow({
           <CopyIcon />
           {t('copyProjectPath')}
         </ContextMenuItem>
+        {mobile && (
+          <>
+            <ContextMenuSeparator />
+            <ContextMenuItem
+              variant="destructive"
+              data-testid={`work-session-delete-${workId}`}
+              disabled={disabled || deleting}
+              onClick={() => onDelete(workId, title)}
+            >
+              <Trash2Icon />
+              {t('deleteSessionTitle')}
+            </ContextMenuItem>
+          </>
+        )}
       </ContextMenuContent>
     </ContextMenu>
   )

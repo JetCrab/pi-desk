@@ -18,6 +18,7 @@ import {
   ChevronDownIcon,
   ChevronRightIcon,
   ListFilterIcon,
+  PencilLineIcon,
   PinIcon,
   PlusIcon,
   Repeat2Icon,
@@ -43,6 +44,7 @@ import type { L2WorkSessionListItem } from '@common/l2_biz/work-session/l2-work-
 import type { L3AppNotification } from '@common/l3_modules/app-runtime/l3-app-runtime-contract'
 import { cn } from '@client/l4_foundation/lib/l4-utils'
 import { L4PluginIcon } from '@client/l4_foundation/plugin-host/l4-plugin-icon'
+import { useL4ConfirmDialog } from '@client/l4_foundation/ui/l4-confirm-dialog'
 import { L4ScrollArea } from '@client/l4_foundation/ui/l4-scroll-area'
 import { L4LoadingSpinner } from '@client/l4_foundation/ui/loading/l4-loading-spinner'
 import { buttonVariants } from '@client/l4_foundation/ui/shadcn/button'
@@ -55,6 +57,7 @@ import {
 import { Input } from '@client/l4_foundation/ui/shadcn/input'
 import type { L2WorkSessionSearch } from './hooks/l2-work-session-search'
 import { useL2SidebarPins } from './hooks/l2-use-sidebar-pins'
+import { useL2SidebarTransition } from './hooks/l2-use-sidebar-transition'
 import { L2WorkbenchNotifications } from './l2-workbench-notifications'
 import {
   getL2WorkSessionVisualSortableIds,
@@ -91,6 +94,7 @@ export function getL2PluginSessionSidebarMode(
 
 interface L2WorkSessionSidebarProps {
   mode: L2WorkSessionSidebarMode
+  contextKey: string | null
   search: L2WorkSessionSearch
   mobile: boolean
   fileBrowser: ReactNode
@@ -128,6 +132,9 @@ const filters = ['allSessions', 'runningSessions', 'completedUnread', 'pinnedSes
 type SessionFilter = (typeof filters)[number]
 
 function SessionTools({
+  mobile,
+  editing,
+  onEditingChange,
   search,
   filter,
   onFilter,
@@ -137,8 +144,10 @@ function SessionTools({
   onCreate
 }: Pick<
   L2WorkSessionSidebarProps,
-  'search' | 'canReplace' | 'disabled' | 'onReplace' | 'onCreate'
+  'mobile' | 'search' | 'canReplace' | 'disabled' | 'onReplace' | 'onCreate'
 > & {
+  editing: boolean
+  onEditingChange: (editing: boolean) => void
   filter: SessionFilter
   onFilter: (filter: SessionFilter) => void
 }): React.JSX.Element {
@@ -206,28 +215,44 @@ function SessionTools({
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
-        <button
-          type="button"
-          className={styles.iconButton}
-          data-testid="sidebar-replace-work-session"
-          aria-label={t('sidebarReplaceSession')}
-          title={t('sidebarReplaceSession')}
-          disabled={disabled || !canReplace}
-          onClick={() => onReplace()}
-        >
-          <Repeat2Icon />
-        </button>
-        <button
-          type="button"
-          className={cn(styles.iconButton, styles.create)}
-          data-testid="sidebar-create-work-session"
-          aria-label={t('createSession')}
-          title={t('createSession')}
-          disabled={disabled}
-          onClick={onCreate}
-        >
-          <PlusIcon />
-        </button>
+        {mobile ? (
+          <button
+            type="button"
+            className={cn(styles.iconButton, editing && styles.done)}
+            data-testid="sidebar-edit-work-sessions"
+            aria-label={t(editing ? 'finishEditing' : 'editSessionList')}
+            title={t(editing ? 'finishEditing' : 'editSessionList')}
+            disabled={disabled && !editing}
+            onClick={() => onEditingChange(!editing)}
+          >
+            {editing ? t('finishEditing') : <PencilLineIcon />}
+          </button>
+        ) : (
+          <button
+            type="button"
+            className={styles.iconButton}
+            data-testid="sidebar-replace-work-session"
+            aria-label={t('sidebarReplaceSession')}
+            title={t('sidebarReplaceSession')}
+            disabled={disabled || !canReplace}
+            onClick={() => onReplace()}
+          >
+            <Repeat2Icon />
+          </button>
+        )}
+        {!editing && (
+          <button
+            type="button"
+            className={cn(styles.iconButton, styles.create)}
+            data-testid="sidebar-create-work-session"
+            aria-label={t('createSession')}
+            title={t('createSession')}
+            disabled={disabled}
+            onClick={onCreate}
+          >
+            <PlusIcon />
+          </button>
+        )}
       </div>
       {filter !== 'allSessions' && (
         <button
@@ -316,6 +341,7 @@ const SessionList = memo(function SessionList({
   mode,
   search,
   mobile,
+  editing,
   workSessions,
   focusedWorkId,
   pinnedCount,
@@ -332,11 +358,16 @@ const SessionList = memo(function SessionList({
   onArrangementChange,
   filter,
   onFilter
-}: Omit<L2WorkSessionSidebarProps, 'fileBrowser' | 'pluginTabContent' | 'pluginHeaderActions'> & {
+}: Omit<
+  L2WorkSessionSidebarProps,
+  'fileBrowser' | 'pluginTabContent' | 'pluginHeaderActions' | 'contextKey'
+> & {
+  editing: boolean
   filter: SessionFilter
   onFilter: (filter: SessionFilter) => void
 }): React.JSX.Element {
   const { t } = useTranslation('workbench')
+  const { confirm, dialog } = useL4ConfirmDialog()
   const [now, setNow] = useState<number | null>(null)
   const [dragging, setDragging] = useState<string | null>(null)
   const listId = useId()
@@ -353,6 +384,7 @@ const SessionList = memo(function SessionList({
   }, [])
   const searching = !!search.query.trim()
   const filtering = searching || filter !== 'allSessions'
+  const dragDisabled = filtering || (mobile && !editing)
   const active = mode === 'sessions'
   const split = !filtering && pinnedCount > 0 && pinnedCount < workSessions.length
   const ids = useMemo(() => workSessions.map((s) => s.workId), [workSessions])
@@ -397,21 +429,29 @@ const SessionList = memo(function SessionList({
         return true
     }
   }
+  const confirmDelete = async (workId: string, name: string): Promise<void> => {
+    const confirmed = await confirm({
+      title: t('deleteSessionTitle'),
+      description: t('deleteSessionPrompt', { name })
+    })
+    if (confirmed) onDelete(workId)
+  }
   const row = (s: L2WorkSessionListItem, compact: boolean): React.JSX.Element => (
     <L2WorkSessionRow
       key={s.workId}
       workSession={s}
       mobile={mobile}
+      editing={editing}
       compact={compact}
       pinned={pinnedIds.has(s.workId)}
       selected={s.workId === focusedWorkId}
       deleting={deletingWorkId === s.workId}
       disabled={disabled || ordering}
-      dragDisabled={filtering}
+      dragDisabled={dragDisabled}
       now={now}
       onSelect={onSelect}
       onTogglePin={togglePin}
-      onDelete={onDelete}
+      onDelete={mobile ? confirmDelete : onDelete}
       onRename={onRename}
       onReplace={onReplace}
       onReloadChat={onReloadChat}
@@ -425,7 +465,7 @@ const SessionList = memo(function SessionList({
   const empty = !ordinary.length && !pinned.length
   const handleDragEnd = (event: DragEndEvent): void => {
     setDragging(null)
-    if (filtering || ordering || !event.over || event.active.id === event.over.id) return
+    if (dragDisabled || ordering || !event.over || event.active.id === event.over.id) return
     const id = String(event.active.id)
     const arrangement = moveL2WorkSessionVisual(ids, pinnedCount, id, String(event.over.id))
     if (!arrangement) return
@@ -529,19 +569,26 @@ const SessionList = memo(function SessionList({
           )}
         </DragOverlay>
       </DndContext>
+      {dialog}
     </div>
   )
 })
 
 export const L2WorkSessionSidebar = memo(function L2WorkSessionSidebar({
+  mobileDrawerOpen,
+  contextKey,
   fileBrowser,
   pluginTabContent,
   pluginHeaderActions = [],
   ...props
-}: L2WorkSessionSidebarProps): React.JSX.Element {
+}: L2WorkSessionSidebarProps & { mobileDrawerOpen: boolean }): React.JSX.Element {
   const { t } = useTranslation('workbench')
   const [filter, setFilter] = useState<SessionFilter>('allSessions')
-  const { mode, onModeChange, canBrowseFiles, disabled, pluginSessionTabs } = props
+  const [editing, setEditing] = useState(false)
+  if (editing && (!props.mobile || !mobileDrawerOpen || props.mode !== 'sessions'))
+    setEditing(false)
+  const { mode, canBrowseFiles, disabled, pluginSessionTabs } = props
+  const { bodyRef, select } = useL2SidebarTransition(contextKey, mode, props.onModeChange)
   const modes: L2SidebarControl[] = [
     {
       key: 'sessions',
@@ -550,7 +597,7 @@ export const L2WorkSessionSidebar = memo(function L2WorkSessionSidebar({
       icon: null,
       pressed: mode === 'sessions',
       testId: 'sidebar-mode-sessions',
-      onSelect: () => onModeChange('sessions')
+      onSelect: () => select('sessions')
     },
     {
       key: 'files',
@@ -559,7 +606,7 @@ export const L2WorkSessionSidebar = memo(function L2WorkSessionSidebar({
       icon: null,
       pressed: mode === 'files',
       testId: 'sidebar-mode-files',
-      onSelect: () => onModeChange('files')
+      onSelect: () => select('files')
     },
     ...pluginSessionTabs.map((tab): L2SidebarControl => {
       const tabMode = getL2PluginSessionSidebarMode(tab.pluginName, tab.contributionName)
@@ -569,7 +616,7 @@ export const L2WorkSessionSidebar = memo(function L2WorkSessionSidebar({
         icon: <L4PluginIcon icon={tab.icon} />,
         disabled: !canBrowseFiles,
         pressed: mode === tabMode,
-        onSelect: () => onModeChange(tabMode)
+        onSelect: () => select(tabMode)
       }
     })
   ]
@@ -586,26 +633,34 @@ export const L2WorkSessionSidebar = memo(function L2WorkSessionSidebar({
   return (
     <aside className="flex h-full w-full min-w-0 flex-col bg-sidebar text-sidebar-foreground">
       <L2SidebarTabs items={modes} />
-      {mode === 'sessions' ? (
-        <SessionTools
-          search={props.search}
-          filter={filter}
-          onFilter={setFilter}
-          disabled={disabled}
-          canReplace={props.canReplace}
-          onReplace={props.onReplace}
-          onCreate={props.onCreate}
-        />
-      ) : mode !== 'files' ? (
-        <L2SidebarActions items={actions} />
-      ) : null}
-      <SessionList {...props} filter={filter} onFilter={setFilter} />
-      <div className={cn('min-h-0 flex-1 overflow-hidden', mode !== 'files' && 'hidden')}>
-        {fileBrowser}
+      <div
+        ref={bodyRef}
+        className="flex min-h-0 flex-1 flex-col bg-sidebar [&::view-transition-group(root)]:[animation-duration:120ms] [&::view-transition-group(root)]:[animation-timing-function:ease-out]"
+      >
+        {mode === 'sessions' ? (
+          <SessionTools
+            mobile={props.mobile}
+            editing={editing}
+            onEditingChange={setEditing}
+            search={props.search}
+            filter={filter}
+            onFilter={setFilter}
+            disabled={disabled}
+            canReplace={props.canReplace}
+            onReplace={props.onReplace}
+            onCreate={props.onCreate}
+          />
+        ) : mode !== 'files' ? (
+          <L2SidebarActions items={actions} />
+        ) : null}
+        <SessionList {...props} editing={editing} filter={filter} onFilter={setFilter} />
+        <div className={cn('min-h-0 flex-1 overflow-hidden', mode !== 'files' && 'hidden')}>
+          {fileBrowser}
+        </div>
+        {mode.startsWith('plugin:') && (
+          <div className="min-h-0 flex-1 overflow-hidden">{pluginTabContent}</div>
+        )}
       </div>
-      {mode.startsWith('plugin:') && (
-        <div className="min-h-0 flex-1 overflow-hidden">{pluginTabContent}</div>
-      )}
       <L2WorkbenchNotifications
         mobile={props.mobile}
         notifications={props.notifications}

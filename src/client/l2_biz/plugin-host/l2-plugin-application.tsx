@@ -24,6 +24,7 @@ import {
   L4AppDialogTitle
 } from '@client/l4_foundation/ui/l4-app-dialog'
 import { L2PluginContributionHost } from './l2-plugin-contribution-host'
+import styles from './l2-plugin-dialog.module.css'
 
 interface L2PluginApplicationProps {
   pluginName: string
@@ -79,6 +80,7 @@ export function L2PluginApplication({
         finalFocus={false}
         showCloseButton={false}
         className={cn(
+          styles.dialog,
           'w-fit max-w-[calc(100dvw-2rem)] max-h-[calc(100dvh-2rem)]',
           !hostChrome && 'rounded-none border-0 bg-transparent shadow-none ring-0'
         )}
@@ -118,6 +120,7 @@ export function L2PluginApplication({
             contributionName={descriptor.contributionName}
             target={target}
             layout="intrinsic"
+            dialogTitle={descriptor.title}
           />
         </div>
       </L4AppDialogContent>

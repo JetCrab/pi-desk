@@ -417,7 +417,8 @@ export function L2Settings({
       }}
     >
       <L4AppDialogContent
-        className="h-[min(48rem,calc(100dvh-2rem))] max-w-6xl flex-row max-sm:h-[var(--pi-desk-content-height)] max-sm:max-h-[var(--pi-desk-content-height)] max-sm:w-dvw max-sm:max-w-none max-sm:rounded-none max-sm:border-0 [&>[data-slot=app-dialog-close-button]]:top-4 [&>[data-slot=app-dialog-close-button]]:right-3 [&>[data-slot=app-dialog-close-button]>svg]:size-5"
+        backdropClassName="max-lg:animate-none!"
+        className="h-[min(48rem,calc(100dvh-2rem))] max-w-6xl flex-row max-lg:animate-none! max-sm:h-[var(--pi-desk-content-height)] max-sm:max-h-[var(--pi-desk-content-height)] max-sm:w-dvw max-sm:max-w-none max-sm:rounded-none max-sm:border-0 [&>[data-slot=app-dialog-close-button]]:top-4 [&>[data-slot=app-dialog-close-button]]:right-3 [&>[data-slot=app-dialog-close-button]>svg]:size-5"
         finalFocus={false}
         ref={dialogRef}
         initialFocus={dialogRef}

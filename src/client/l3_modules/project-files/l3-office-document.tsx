@@ -12,7 +12,8 @@ import { L3CodeSurfaceToolbarButton as Tool } from './l3-code-surface-toolbar-bu
 const vendor = `${L3ProjectFilePreview.path}/vendor`
 async function optionsFor(
   format: L3PreviewFormat,
-  locale: ViewerOptions['locale']
+  locale: ViewerOptions['locale'],
+  workerFailed: string
 ): Promise<ViewerOptions> {
   const base: ViewerOptions = { theme: 'light', locale, rendererMode: 'replace', toolbar: false }
   switch (format) {
@@ -57,6 +58,7 @@ async function optionsFor(
       return {
         ...base,
         fit: 'actual',
+        messages: { 'spreadsheet.error.workerFailed': workerFailed },
         renderers: (await import('@file-viewer/renderer-spreadsheet')).spreadsheetRenderer,
         spreadsheet: {
           worker: true,
@@ -133,7 +135,7 @@ export default function L3OfficeDocument({
       })
       observer.observe(loading, { attributeFilter: ['class'] })
     }
-    void optionsFor(format, locale)
+    void optionsFor(format, locale, t('spreadsheetWorkerFailed'))
       .then((result) => {
         if (!disposed) setOptions({ ...result, onRenderStatus })
       })
@@ -146,7 +148,7 @@ export default function L3OfficeDocument({
       disposed = true
       observer?.disconnect()
     }
-  }, [format, locale])
+  }, [format, locale, t])
   async function search(direction: number): Promise<void> {
     const viewer = ref.current
     if (!viewer) return

@@ -1113,18 +1113,20 @@ export function L2Workbench({
         )
       }
       updateFocusedWorkId(workId)
-      if (mobile) closeMobileDrawer()
     },
-    [closeMobileDrawer, mobile, updateFocusedWorkId]
+    [updateFocusedWorkId]
   )
 
   const selectSidebarWorkSession = useCallback(
     (workId: string): void => {
       const target = workSessionsRef.current.find((workSession) => workSession.workId === workId)
-      if (target?.status === 'completed') acknowledgeCompleted(workId)
+      if (!target) return
+      if (target.status === 'completed') acknowledgeCompleted(workId)
       focusWorkSession(workId)
+      // 删除当前页时轮播也会同步焦点，只有主动选择会话才收起抽屉。
+      if (mobile) closeMobileDrawer()
     },
-    [acknowledgeCompleted, focusWorkSession]
+    [acknowledgeCompleted, closeMobileDrawer, focusWorkSession, mobile]
   )
 
   const goToPluginWorkSession = useCallback(
@@ -1969,6 +1971,7 @@ export function L2Workbench({
     activePluginSource &&
     activeWorkSession ? (
       <WorkbenchDisplaySlot
+        key={pluginSidebarTargetKey}
         render={renderPluginSessionSidebarTab}
         input={{
           pluginName: activePluginSessionTab.pluginName,
@@ -1984,6 +1987,8 @@ export function L2Workbench({
   const sidebar = (
     <L2WorkSessionSidebar
       mode={sidebarMode}
+      mobileDrawerOpen={mobileDrawerOpen}
+      contextKey={sidebarOpen ? JSON.stringify([activePluginSource, activeCwd]) : null}
       search={sessionSearch}
       mobile={mobile}
       fileBrowser={fileBrowser}

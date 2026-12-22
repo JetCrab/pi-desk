@@ -5,7 +5,7 @@ import { once } from 'node:events'
 import { appendFileSync, closeSync, openSync, writeSync } from 'node:fs'
 import { mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
-import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
@@ -28,6 +28,7 @@ const phases = {
   'health-safe': ['基础模式启动', 2 * 60_000],
   'prepare-commands': ['准备命令夹具', 60_000],
   'health-normal': ['正常模式启动', 2 * 60_000],
+  'preview-assets': ['验证安装态文档预览脚本', 30_000],
   'project-search': ['验证安装态项目搜索', 60_000],
   commands: ['验证安装态命令与浏览器模块', 5 * 60_000],
   cleanup: ['释放验收资源', 90_000],
@@ -446,6 +447,40 @@ async function waitForHealth(runtime, version) {
   throw Object.assign(new Error('最终 npm 安装包未在截止时间内就绪'), { code: 'ETIMEDOUT' })
 }
 
+async function verifyPreviewAssets(installed, port) {
+  const installedRequire = createRequire(join(installed, 'package.json'))
+  for (const asset of [
+    'xlsx/sheet.worker.js',
+    'docx/docx.worker.js',
+    'docx/jszip.min.js',
+    'pdf/pdf.worker.mjs',
+    'pptx/pptx.worker.js',
+    'ppt/dist/pptjs.mjs',
+    'ppt/dist/pptjs.worker.js'
+  ]) {
+    const pkg = asset.startsWith('ppt/') ? 'assets-ppt' : 'assets-standard'
+    const manifest = installedRequire.resolve(`@file-viewer/${pkg}/package.json`)
+    const expected = await readFile(join(dirname(manifest), 'viewer/vendor', asset))
+    const response = await fetch(
+      `http://127.0.0.1:${port}/api/project-files/preview/vendor/${asset}`,
+      {
+        signal: AbortSignal.timeout(5000),
+        redirect: 'error'
+      }
+    )
+    assert.equal(response.status, 200, `预览脚本 ${asset} 返回 HTTP ${response.status}`)
+    assert.match(
+      response.headers.get('content-type') ?? '',
+      /^(?:text|application)\/javascript\b/i,
+      asset
+    )
+    assert.ok(
+      expected.length && expected.equals(Buffer.from(await response.arrayBuffer())),
+      `预览脚本与安装包不一致：${asset}`
+    )
+  }
+}
+
 async function verifyInstalledPackage({
   directory,
   sdkArchive,
@@ -550,6 +585,7 @@ async function verifyInstalledPackage({
       runtime = start(false)
       await waitForHealth(runtime, version)
     })
+    await phase('preview-assets', () => verifyPreviewAssets(installed, port))
     await phase('project-search', async () => {
       const installedRequire = createRequire(join(installed, 'package.json'))
       const ripgrepModule = installedRequire.resolve('@vscode/ripgrep')
@@ -617,7 +653,7 @@ async function verifyInstalledPackage({
     })
     await phase('commands', () => fixture.verify({ port, version }))
     console.info(
-      `独立 npm 安装、基础模式、项目搜索、关键命令及浏览器模块检查通过：${manifest.name}@${version}`
+      `独立 npm 安装、基础模式、预览脚本、项目搜索、关键命令及浏览器模块检查通过：${manifest.name}@${version}`
     )
   } catch (error) {
     failure = error

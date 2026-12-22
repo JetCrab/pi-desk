@@ -285,9 +285,9 @@ async function main() {
         const drawer = backdrop?.nextElementSibling;
         const rect = drawer instanceof HTMLElement ? drawer.getBoundingClientRect() : null;
         const createButton = drawer?.querySelector('[data-testid="sidebar-create-work-session"]');
-        const replaceButton = drawer?.querySelector('[data-testid="sidebar-replace-work-session"]');
+        const editButton = drawer?.querySelector('[data-testid="sidebar-edit-work-sessions"]');
         const createRect = createButton instanceof HTMLElement ? createButton.getBoundingClientRect() : null;
-        const replaceRect = replaceButton instanceof HTMLElement ? replaceButton.getBoundingClientRect() : null;
+        const editRect = editButton instanceof HTMLElement ? editButton.getBoundingClientRect() : null;
         return {
           domElements: document.querySelectorAll('*').length,
           resizeHookPresent: group?.classList.contains('pi-desk-workbench-resize-group') ?? false,
@@ -298,8 +298,9 @@ async function main() {
           createButtonRightGap: rect && createRect ? rect.right - createRect.right : null,
           createButtonLeft: createRect?.left ?? null,
           createButtonTop: createRect?.top ?? null,
-          replaceButtonLeft: replaceRect?.left ?? null,
-          replaceButtonTop: replaceRect?.top ?? null
+          editButtonLeft: editRect?.left ?? null,
+          editButtonTop: editRect?.top ?? null,
+          editIcon: !!editButton?.querySelector('svg')
         };
       })()`
     )
@@ -312,17 +313,15 @@ async function main() {
     assert.notEqual(after.createButtonRightGap, null, '应找到新建工作会话按钮')
     assert.notEqual(after.createButtonLeft, null)
     assert.notEqual(after.createButtonTop, null)
-    assert.notEqual(after.replaceButtonLeft, null, '应找到替换工作会话按钮')
-    assert.notEqual(after.replaceButtonTop, null)
+    assert.ok(after.editIcon, '应直接展示编辑会话列表图标')
+    assert.notEqual(after.editButtonLeft, null)
+    assert.notEqual(after.editButtonTop, null)
     assert.ok(
-      after.createButtonRightGap >= 7 && after.createButtonRightGap <= 9,
+      after.createButtonRightGap >= 12 && after.createButtonRightGap <= 13,
       `新建按钮应贴近抽屉右侧内边距，实际为 ${after.createButtonRightGap}px`
     )
-    assert.ok(after.createButtonLeft > after.replaceButtonLeft, '新建按钮应位于替换按钮右侧')
-    assert.ok(
-      Math.abs(after.createButtonTop - after.replaceButtonTop) < 1,
-      '顶部操作按钮应保持同一行'
-    )
+    assert.ok(after.createButtonLeft > after.editButtonLeft, '新建按钮应位于编辑按钮右侧')
+    assert.ok(Math.abs(after.createButtonTop - after.editButtonTop) < 1, '顶部操作按钮应保持同一行')
     assert.equal(after.domElements, before.domElements, '移动抽屉开关不应增删聊天 DOM')
     for (const [label, metrics] of Object.entries({ open, reopenAfterEscape, close, reopen })) {
       assert.ok(metrics.clickMs < 10, `${label} 同步点击处理过慢：${metrics.clickMs}ms`)
@@ -359,9 +358,18 @@ async function main() {
     console.log(JSON.stringify(output, null, 2))
     console.log(`screenshot=${screenshotPath}`)
   } finally {
-    client?.close()
-    await stopBrowserTree(browserProcess, cdpPort)
-    if (serverRuntime) await stopE2eServerTree(serverRuntime)
+    if (client) {
+      await Promise.race([
+        client.send('Browser.close').catch(() => undefined),
+        new Promise((resolve) => setTimeout(resolve, 1000))
+      ])
+      client.close()
+    }
+    try {
+      await stopBrowserTree(browserProcess, cdpPort)
+    } finally {
+      if (serverRuntime) await stopE2eServerTree(serverRuntime)
+    }
     await rm(testRoot, { recursive: true, force: true })
   }
 }
