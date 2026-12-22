@@ -327,6 +327,7 @@
   color: var(--muted-foreground);
 }
 .project {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -396,7 +397,19 @@
 .sessionRow[data-editing] .project::before {
   display: none;
 }
-.project .rowActions {
+.sessionRow:not([data-mobile]) .project::before {
+  visibility: hidden;
+}
+.sessionRow:not([data-mobile]) .project .rowActions {
+  position: absolute;
+  inset-inline-start: 3px;
+  translate: -50% 0;
+}
+.project .grip {
+  width: 24px;
+  height: 24px;
+}
+.sessionRow[data-editing] .project .rowActions {
   flex: none;
   /* 32px 触控区中心与原 6px 项目色点重合。 */
   margin-inline: -13px -5px;
@@ -472,17 +485,19 @@
     display: inline;
   }
   .sessionRow:not([data-mobile]) .rowEnd {
-    min-width: 84px;
+    min-width: 56px;
   }
-  .sessionRow:not([data-mobile]) .rowActions {
+  .sessionRow:not([data-mobile]) .rowEnd .rowActions {
     position: absolute;
     inset-inline-end: 0;
+  }
+  .sessionRow:not([data-mobile]):not(:hover, :focus-visible, :has(:focus-visible)) .rowActions {
     opacity: 0;
     pointer-events: none;
   }
-  .sessionRow:not([data-mobile]):is(:hover, :focus-visible, :has(:focus-visible)) .rowActions {
-    opacity: 1;
-    pointer-events: auto;
+  .sessionRow:not([data-mobile]):not(:hover, :focus-visible, :has(:focus-visible))
+    .project::before {
+    visibility: visible;
   }
   .sessionRow:not([data-mobile]):is(:hover, :focus-visible, :has(:focus-visible)) .time {
     visibility: hidden;

@@ -192,6 +192,7 @@ async function createFixture() {
     <script>
       document.body.dataset.scriptRan = 'true'
       document.getElementById('status').textContent = '内联脚本已运行'
+      parent.postMessage({kind:'fixture-html',url:location.href,origin:window.origin},'*')
     </script>
   </body>
 </html>
@@ -976,8 +977,16 @@ async function assertFilePreviews(client) {
     '交付物列表恢复'
   )
   const beforeDesktopStandalone = await sessionFileState()
+  const standaloneFrame = `document.querySelector(${JSON.stringify(`${standaloneSelector} iframe[title="artifact.html HTML 预览"]`)})`
+  await evaluate(
+    client,
+    `window.addEventListener('message',event=>{
+    const frame=${standaloneFrame};
+    if(frame && event.source===frame.contentWindow && event.data?.kind==='fixture-html' && event.data.origin==='null' && event.data.url===frame.src)window.previewLoadedFrame=frame
+  })`
+  )
   await clickText(client, '桌面端 HTML 最终验收')
-  const standaloneHtmlVisible = `document.querySelector(${JSON.stringify(`${standaloneSelector} iframe[title="artifact.html HTML 预览"]`)}) !== null`
+  const standaloneHtmlVisible = `${standaloneFrame} !== null && window.previewLoadedFrame === ${standaloneFrame}`
   await waitFor(client, standaloneHtmlVisible, '交付物进入独立HTML预览')
   await assertStandaloneChrome(true)
   await clickText(client, '源码')
@@ -1012,10 +1021,10 @@ async function assertFilePreviews(client) {
   assert.equal(
     await evaluate(
       client,
-      `document.querySelector(${JSON.stringify(`${standaloneSelector} iframe[title="artifact.html HTML 预览"]`)}).srcdoc.includes('内联脚本已运行')`
+      `${standaloneFrame}.src.includes('/api/project-files/preview/site/') && ${standaloneFrame}.src.endsWith('/artifact.html')`
     ),
     true,
-    'standalone HTML使用既有预览构建器'
+    '独立 HTML 在真实临时站点地址执行脚本'
   )
   const desktopStandaloneMetrics = await evaluate(
     client,
@@ -1423,8 +1432,9 @@ async function main() {
             preview instanceof HTMLIFrameElement &&
             document.querySelectorAll('[data-testid="file-workspace"]').length === 1 &&
             preview.sandbox.contains('allow-scripts') &&
-            preview.srcdoc.includes('交付物 HTML 预览') &&
-            preview.srcdoc.includes('内联脚本已运行')
+            !preview.sandbox.contains('allow-same-origin') &&
+            preview.src.includes('/api/project-files/preview/site/') &&
+            preview.src.endsWith('/artifact.html')
           )
         })()`
       ),

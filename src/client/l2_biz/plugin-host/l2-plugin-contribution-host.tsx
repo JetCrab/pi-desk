@@ -1,6 +1,7 @@
 'use client'
 
 import { AlertTriangleIcon, RefreshCwIcon } from 'lucide-react'
+import { L4BrandIcon } from '@client/l4_foundation/ui/l4-brand-icon'
 import { L4LoadingSpinner } from '@client/l4_foundation/ui/loading/l4-loading-spinner'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -73,6 +74,7 @@ export function L2PluginContributionHost({
   const mountIdentity = targetKey ?? target
   const presentation = target.kind === 'session-header-item' ? target.presentation : undefined
   const sidebar = kind === 'session-sidebar-tab'
+  const settings = kind === 'settings-page'
   const dialog = dialogTitle !== undefined
   const [attempt, setAttempt] = useState(0)
   const [state, setState] = useState<MountState>({ status: 'loading' })
@@ -125,16 +127,20 @@ export function L2PluginContributionHost({
       (nextDispose) => {
         if (!active || !nextDispose || !mountContainer) return
         const container = mountContainer
+        // 设置页的首屏 PluginLoadingState 不一定带延迟样式，局部刷新则由插件自己展示。
+        const loadingSelector = settings
+          ? '.pi-desk-ui-loading'
+          : '.pi-desk-ui-loading.pi-desk-wait'
         // React 插件的 mount 可早于首次提交返回。只衔接首屏等待，不接管后续局部刷新。
         const showContent = (): void => {
-          if ((sidebar || dialog) && !container.hasChildNodes()) return
-          if (sidebar && container.querySelector('.pi-desk-ui-loading.pi-desk-wait')) return
+          if ((sidebar || settings || dialog) && !container.hasChildNodes()) return
+          if ((sidebar || settings) && container.querySelector(loadingSelector)) return
           firstRender?.disconnect()
           setState({ status: 'ready' })
         }
-        if (sidebar || (dialog && !container.hasChildNodes())) {
+        if (sidebar || settings || (dialog && !container.hasChildNodes())) {
           firstRender = new MutationObserver(showContent)
-          firstRender.observe(container, { childList: true, subtree: sidebar })
+          firstRender.observe(container, { childList: true, subtree: sidebar || settings })
         }
         showContent()
       },
@@ -180,6 +186,7 @@ export function L2PluginContributionHost({
     entryError,
     kind,
     layout,
+    settings,
     sidebar,
     mountIdentity,
     pluginName,
@@ -244,8 +251,8 @@ export function L2PluginContributionHost({
         ref={containerRef}
         data-pi-desk-plugin={pluginName}
         data-pi-desk-kind={kind}
-        aria-busy={sidebar ? state.status === 'loading' : undefined}
-        inert={sidebar && state.status === 'loading'}
+        aria-busy={sidebar || settings ? state.status === 'loading' : undefined}
+        inert={(sidebar || settings) && state.status === 'loading'}
         data-pi-desk-contribution={contributionName}
         className={cn(
           layout === 'intrinsic'
@@ -253,7 +260,8 @@ export function L2PluginContributionHost({
             : layout === 'inline'
               ? 'w-full min-w-0'
               : 'h-full min-h-0 w-full min-w-0',
-          dialogLoading && 'invisible absolute inset-0 overflow-clip',
+          (dialogLoading || (settings && state.status === 'loading')) &&
+            'invisible absolute inset-0 overflow-clip',
           state.status === 'error' && 'hidden'
         )}
       />
@@ -268,6 +276,18 @@ export function L2PluginContributionHost({
         >
           <L4LoadingSpinner aria-hidden="true" className="size-6" />
           <span className="sr-only">{t('viewLoading')}</span>
+        </div>
+      ) : settings && state.status === 'loading' ? (
+        <div
+          role="status"
+          aria-label={t('viewLoading')}
+          className="pointer-events-none absolute inset-0 grid place-items-center pb-[min(32px,5vh)]"
+        >
+          <L4BrandIcon
+            size={128}
+            variant="shimmer"
+            className="size-[min(128px,31vw,30vh)] animate-in fade-in-0 fill-mode-both delay-150 duration-[130ms] motion-reduce:duration-0"
+          />
         </div>
       ) : dialogLoading ? (
         <div

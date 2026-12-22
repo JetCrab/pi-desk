@@ -310,19 +310,23 @@ async function verifyInlineActions(workId, desktop) {
     )
     return centerOf(row)
   }
-  const actions = ['pin', 'delete']
-  await client.send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...(await centerOf(row)) })
+  const actions = ['drag', 'pin', 'delete']
+  const center = await centerOf(row)
+  await client.send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...center })
   await waitFor(
     client,
     `${JSON.stringify(actions)}.every(action=>{
     const button=document.querySelector('${row} [data-testid="work-session-'+action+'-${workId}"]');
-    if(!button || button.disabled || !button.checkVisibility({opacityProperty:true}))return false;
+    if(!button || !button.checkVisibility({opacityProperty:true}))return false;
+    if(action !== 'drag' && button.disabled)return false;
     const rect=button.getBoundingClientRect();
-    return button.contains(document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2));
+    const x=rect.x+rect.width/2;
+    if((x < ${center.x}) !== (action === 'drag'))return false;
+    return button.contains(document.elementFromPoint(x,rect.y+rect.height/2));
   })`,
-    '桌面固定和删除可在会话行直接点击'
+    '桌面悬停会话时，左侧为拖拽手柄，右侧固定和删除可点击'
   )
-  return centerOf(row)
+  return center
 }
 
 async function tap(selector) {
@@ -786,7 +790,17 @@ async function verifyPinnedOverflow() {
   assert.equal(initial.dockHeight, initial.row * 4)
   await setTheme('dark')
   await saveImage('pinned-desktop.png')
+  await verifyInlineActions(sourceId, true)
+  await saveImage('session-drag.png')
   await verifyInlineActions(fixedId, true)
+  assert.equal(
+    await evaluate(
+      client,
+      `document.querySelector('[data-testid="work-session-drag-${sourceId}"]').checkVisibility({opacityProperty:true})`
+    ),
+    false,
+    '鼠标移出普通会话后隐藏拖拽手柄'
+  )
   await saveImage('pinned-actions.png')
   for (const selector of [main, dock]) {
     const rect = await evaluate(
