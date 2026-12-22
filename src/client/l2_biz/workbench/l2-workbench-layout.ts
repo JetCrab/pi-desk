@@ -6,6 +6,22 @@ export interface L2WorkbenchLayoutState {
 
 export const L2_WORKBENCH_LAYOUT_STORAGE_KEY = 'pi-super:workbench-layout'
 
+// 新建和替换会收到整份列表；复用未变的条目，让会话列和侧栏行的 memo 生效。
+export function reuseL2WorkbenchSessions(
+  current: L2WorkSessionListItem[],
+  next: L2WorkSessionListItem[]
+): L2WorkSessionListItem[] {
+  const previous = new Map(current.map((item) => [item.workId, item]))
+  const items = next.map((item) => {
+    const old = previous.get(item.workId)
+    if (!old || old === item) return item
+    return JSON.stringify(old) === JSON.stringify(item) ? old : item
+  })
+  return current.length === items.length && items.every((item, index) => item === current[index])
+    ? current
+    : items
+}
+
 export function findL2InvalidatedWorkSessionIds(
   previous: readonly L2WorkSessionListItem[],
   next: readonly L2WorkSessionListItem[]

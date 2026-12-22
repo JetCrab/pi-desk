@@ -29,8 +29,13 @@ import {
 import { L2PiDirectoryListResponseSchema } from '@common/l2_biz/pi-session/l2-pi-session-contract'
 import type { z } from 'zod'
 import { requestL4Api as request } from '@client/l4_foundation/lib/l4-api-request'
+import { copyL4BrowserText } from '@client/l4_foundation/lib/l4-browser-clipboard'
 import { saveL4PiDirectoriesCache } from '@client/l4_foundation/storage/l4-pi-directory-cache'
 import { saveL2ProjectModelDefaultCache } from './l2-model-settings-cache'
+
+export function copyL2ModelId(modelId: string): Promise<boolean> {
+  return copyL4BrowserText(modelId)
+}
 
 export interface L2ModelSettingsBiz {
   parseNativeConfig: (text: string) => L2ModelNativeConfig

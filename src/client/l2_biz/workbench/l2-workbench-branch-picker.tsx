@@ -622,12 +622,12 @@ export function L2WorkbenchBranchPicker({
         aria-label={t('branchPicker')}
         aria-busy={model.pending || model.loading}
         className={cn(
-          'absolute z-40 flex min-h-0 flex-col overflow-hidden border bg-popover text-popover-foreground shadow-lg outline-none',
+          'absolute z-40 flex min-h-0 flex-col overflow-hidden border bg-background text-foreground shadow-lg outline-none',
           present ? 'pointer-events-auto' : 'pointer-events-none',
           panelClass
         )}
       >
-        <header className="shrink-0 border-b bg-popover">
+        <header className="shrink-0 border-b">
           <div className="flex min-h-10 items-center gap-2 px-2.5">
             <h2
               className="min-w-0 flex-1 truncate text-sm font-semibold"
@@ -975,7 +975,7 @@ export function L2WorkbenchBranchPicker({
               </div>
             )}
 
-            <footer className="flex min-h-9 shrink-0 items-center gap-2 border-t bg-popover px-2">
+            <footer className="flex min-h-9 shrink-0 items-center gap-2 border-t px-2">
               <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
                 {selectedIndex >= 0 ? selectedIndex + 1 : 0} / {rows.length}
                 {!mobile ? ` · ${t('branchShortcuts')}` : ''}

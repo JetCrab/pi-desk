@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { L2WorkSessionListItem } from '@common/l2_biz/work-session/l2-work-session-contract'
 import type { L2WorkSessionSearchResponse } from '@common/l2_biz/work-session/l2-work-session-search-contract'
@@ -31,12 +31,15 @@ export function useL2WorkSessionSearch({
     (input: L3PiSessionSearchQuery, signal: AbortSignal) => searchWorkSessions(input, signal),
     [searchWorkSessions]
   )
-  const search = useL2WorkbenchSessionSearch({
+  const { data, loading, error, refresh } = useL2WorkbenchSessionSearch({
     active: active && query.trim().length > 0,
     scope: workSessions,
     query,
     request,
     failureMessage: t('sessionSearchFailed')
   })
-  return { ...search, query, setQuery }
+  return useMemo(
+    () => ({ data, loading, error, refresh, query, setQuery }),
+    [data, loading, error, refresh, query]
+  )
 }

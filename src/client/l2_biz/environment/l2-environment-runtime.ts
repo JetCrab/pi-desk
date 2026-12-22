@@ -515,16 +515,14 @@ export class L2EnvironmentRuntime {
 
   dispose = (): void => {
     this.controller.abort()
-    this.previewController?.abort()
-    this.browseController?.abort()
     if (this.timer) clearTimeout(this.timer)
     this.timer = null
-    if (this.stagedId) this.release(this.stagedId)
-    this.stagedId = null
+    this.discardPreview()
     this.state = {
       ...this.state,
       pending: null,
       polling: false,
+      file: null,
       password: '',
       exportDraft: { ...this.state.exportDraft, password: '', confirmation: '' }
     }

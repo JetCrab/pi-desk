@@ -12,6 +12,7 @@ import {
   L4AppDialogTitle
 } from '@client/l4_foundation/ui/l4-app-dialog'
 import { L2PluginContributionHost } from './l2-plugin-contribution-host'
+import styles from './l2-plugin-dialog.module.css'
 
 interface L2PluginComposerPanelProps {
   pluginName: string
@@ -35,7 +36,7 @@ export function L2PluginComposerPanel({
     <L4AppDialogRoot open onOpenChange={(open) => !open && onClose()}>
       <L4AppDialogContent
         finalFocus={false}
-        className="h-[min(720px,calc(100dvh-2rem))] max-w-4xl max-sm:h-[var(--pi-desk-content-height)] max-sm:max-h-[var(--pi-desk-content-height)] max-sm:w-full max-sm:max-w-none max-sm:rounded-none max-sm:border-0"
+        className={`${styles.dialog} h-[min(720px,calc(100dvh-2rem))] max-w-4xl max-sm:h-[var(--pi-desk-content-height)] max-sm:max-h-[var(--pi-desk-content-height)] max-sm:w-full max-sm:max-w-none max-sm:rounded-none max-sm:border-0`}
       >
         <L4AppDialogHeader className="border-b px-4 py-3 pr-12">
           <div className="flex min-w-0 items-center gap-3">
@@ -52,6 +53,7 @@ export function L2PluginComposerPanel({
           <L2PluginContributionHost
             pluginName={pluginName}
             kind="composer-panel"
+            dialogTitle={descriptor.label}
             contributionName={descriptor.contributionName}
             target={target}
             className="pi-desk-chat-scrollbar h-full min-h-0 overflow-auto"

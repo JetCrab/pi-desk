@@ -25,7 +25,7 @@ const pideskInputs = [
   /^src\/common\/l4_foundation\/(?:file|http|locale|pi|plugin|realtime)\//,
   /^(?:bin\/|plugins\/pi-desk-sdk\/|package\.json$|pnpm-|next\.config|tsconfig|docs\/examples\/)/,
   /^tests\/(?:l[124]-pidesk(?:-|\.)|l2-plugin-(?:command|management|install-dependencies)|l4-(?:pi-|(?:e2e-server|browser-cdp|webpack-test)-runtime)|fixtures\/l4-workflow-test-runtime)/,
-  /^\.github\/(?:scripts\/(?:select-ci-checks|release-npm|verify-npm-install)\.mjs$|workflows\/(?:check|release-npm)\.yml$)/
+  /^\.github\/(?:scripts\/(?:(?:select-ci-checks|release-npm|verify-npm-install|npm-install-windows-job)\.mjs|npm-install-windows-job\.ps1)$|workflows\/(?:check|release-npm)\.yml$)/
 ]
 
 export function selectCiChecks(paths, full) {

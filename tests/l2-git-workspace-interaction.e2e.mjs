@@ -443,6 +443,7 @@ async function readComposerLayout(client, targetWorkId = workId) {
         footer: rect(footer),
         order: ordered.map(([name]) => name),
         more: readNode('more'),
+        attachment: readNode('attachment'),
         context: readNode('context'),
         model: readNode('model'),
         modelText: find('[aria-label="选择模型与思考等级"]')?.textContent?.trim() ?? '',
@@ -456,7 +457,9 @@ async function readComposerLayout(client, targetWorkId = workId) {
 
 function assertComposerBounds(layout, label) {
   assert.ok(layout, `${label}输入区不存在`)
-  const controls = ['more', 'context', 'model', 'send'].map((name) => layout[name]).filter(Boolean)
+  const controls = ['more', 'attachment', 'context', 'model', 'send']
+    .map((name) => layout[name])
+    .filter(Boolean)
   assert.ok(
     layout.more && layout.model && layout.send,
     `${label}输入区控件不完整：${JSON.stringify(layout)}`
@@ -471,11 +474,10 @@ function assertComposerBounds(layout, label) {
 }
 
 function assertComposerOrder(layout, label) {
-  assert.deepEqual(
-    layout.order,
-    layout.context ? ['more', 'context', 'model', 'send'] : ['more', 'model', 'send'],
-    `${label}图片和 Git 分支仅应出现在更多操作菜单中`
-  )
+  const expected = ['more']
+  if (layout.mobile === 'true') expected.push('attachment')
+  if (layout.context) expected.push('context')
+  assert.deepEqual(layout.order, [...expected, 'model', 'send'], `${label}输入区按钮顺序不符`)
 }
 
 function assertSameTop(layout, names, label) {
@@ -525,6 +527,7 @@ async function assertComposerMobileLayout(client, width) {
   assert.equal(layout.mobile, 'true', JSON.stringify(layout))
   assert.ok(layout.frame.left >= 0 && layout.frame.right <= width, JSON.stringify(layout))
   assertSameTop(layout, layout.order, `移动端 ${width}px 单行`)
+  assert.ok(layout.attachment.left >= layout.more.right, '添加图片应紧随更多操作且不重叠')
   assert.notEqual(layout.modelDetailsDisplay, 'none', JSON.stringify(layout))
   assert.ok(layout.modelDetailsWidth > 0, JSON.stringify(layout))
   assert.ok(layout.footer.height <= 50, JSON.stringify(layout))
@@ -611,21 +614,30 @@ async function openComposerMenu(client, targetWorkId = workId) {
     client,
     `Array.from(document.querySelectorAll('[role="menuitem"]'), item => item.textContent.trim())`
   )
-  assert.equal(items[0], '添加图片')
+  const mobile = (await readComposerLayout(client, targetWorkId)).mobile === 'true'
+  if (mobile) assert.ok(!items.includes('添加图片'), '手机菜单不重复显示添加图片')
+  else assert.equal(items[0], '添加图片')
   if (targetWorkId === noGitWorkId) {
     assert.ok(!items.some((item) => item.startsWith('Git 分支')), JSON.stringify(items))
   } else {
-    assert.equal(items[1], targetWorkId === pinnedWorkIdA ? 'Git 分支main' : 'Git 分支4 个仓库')
+    assert.equal(
+      items[mobile ? 0 : 1],
+      targetWorkId === pinnedWorkIdA ? 'Git 分支main' : 'Git 分支4 个仓库'
+    )
   }
 }
 
-async function selectComposerImage(client, image) {
+async function selectComposerImage(client, image, targetWorkId) {
+  const form = `document.querySelector('[data-work-id="${targetWorkId}"] form')`
+  const mobile = (await readComposerLayout(client, targetWorkId)).mobile === 'true'
   const imagePath = join(testRoot, 'menu.png')
   await writeFile(imagePath, image)
   await client.send('Page.setInterceptFileChooserDialog', { enabled: true })
   const chooser = client.once('Page.fileChooserOpened')
   await client.send('Runtime.evaluate', {
-    expression: `Array.from(document.querySelectorAll('[role="menuitem"]')).find(item => item.textContent.trim() === '添加图片').click()`,
+    expression: mobile
+      ? `${form}.querySelector('[aria-label="添加图片"]').click()`
+      : `Array.from(document.querySelectorAll('[role="menuitem"]')).find(item => item.textContent.trim() === '添加图片').click()`,
     userGesture: true
   })
   const { backendNodeId } = await Promise.race([
@@ -636,11 +648,10 @@ async function selectComposerImage(client, image) {
   ])
   await client.send('DOM.setFileInputFiles', { backendNodeId, files: [imagePath] })
   await client.send('Page.setInterceptFileChooserDialog', { enabled: false })
-  const form = `document.querySelector('[data-work-id="${noGitWorkId}"] form')`
   await waitFor(
     client,
     `${form}.querySelector('button[aria-label^="预览 "]:enabled') !== null && !document.querySelector('[role="menu"]')`,
-    '菜单关闭，所选图片可预览'
+    '所选图片可预览且没有菜单遮挡'
   )
   await evaluate(client, `${form}.querySelector('button[aria-label^="移除 "]').click()`)
   await waitFor(client, `!${form}.querySelector('button[aria-label^="预览 "]')`, '移除所选图片')
@@ -983,7 +994,7 @@ async function main() {
     await assertComposerDesktopSingleLayout(client, noGitWorkId, '无 Git 长模型桌面460px')
     composerDesktopSingleCapture = await screenshot(client)
     await openComposerMenu(client, noGitWorkId)
-    await selectComposerImage(client, composerDesktopSingleCapture)
+    await selectComposerImage(client, composerDesktopSingleCapture, noGitWorkId)
 
     await selectWorkSession(client, workId)
     await setViewport(client, 1800, 900, false)
@@ -1058,6 +1069,7 @@ async function main() {
     await setViewport(client, 390, 844, true)
     await waitFor(client, 'window.innerWidth === 390', '390px 移动端视口')
     await assertComposerMobileLayout(client, 390)
+    await selectComposerImage(client, composerMobileCapture, workId)
     await waitFor(
       client,
       `document.querySelector('[aria-label="显示工作会话菜单"]') !== null`,

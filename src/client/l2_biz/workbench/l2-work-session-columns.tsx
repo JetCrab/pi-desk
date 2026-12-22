@@ -1,14 +1,5 @@
 import { FilesIcon, MenuIcon, PanelLeftCloseIcon, XIcon } from 'lucide-react'
-import {
-  memo,
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore
-} from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useGroupRef } from 'react-resizable-panels'
 import { AnimatePresence } from 'motion/react'
@@ -38,7 +29,6 @@ import { L2WorkbenchChatView } from './l2-workbench-chat-view'
 import { L2WorkbenchInitializationNotice } from './l2-workbench-initialization-notice'
 import { useL2WorkbenchInitializationIssue } from './hooks/l2-workbench-initialization-issue'
 import { L2WorkbenchEmptyState } from './l2-workbench-empty-state'
-import { L2WorkbenchSessionGuide } from './l2-workbench-session-guide'
 import {
   L2WorkSessionMobileCarousel,
   type L2WorkSessionMobileCarouselItem
@@ -122,7 +112,10 @@ function SidebarToggle({
       type="button"
       onClick={onToggle}
       aria-label={t(sidebarOpen ? 'hideSessionMenu' : 'showSessionMenu')}
-      className={cn(buttonVariants({ variant: 'ghost', size: 'icon' }), 'text-muted-foreground')}
+      className={cn(
+        buttonVariants({ variant: 'ghost', size: 'icon' }),
+        'touch-manipulation text-muted-foreground'
+      )}
     >
       {sidebarOpen ? <PanelLeftCloseIcon className="size-4" /> : <MenuIcon className="size-5" />}
     </button>
@@ -218,10 +211,12 @@ const WorkSessionColumn = memo(function WorkSessionColumn({
   const { t } = useTranslation('workbench')
   const columnRef = useRef<HTMLElement>(null)
   const [findHost, setFindHost] = useState<HTMLDivElement | null>(null)
+  const openFindRef = useRef<(() => void) | null>(null)
+  const composerMenuRef = useRef<HTMLButtonElement>(null)
+  const openFind = useCallback((): void => {
+    openFindRef.current?.()
+  }, [])
   const initializationIssue = useL2WorkbenchInitializationIssue(workSession, chatRuntime)
-  useSyncExternalStore(fileRuntime.subscribe, fileRuntime.getRevision, fileRuntime.getRevision)
-  const fileWorkspace = fileRuntime.getWorkspace(workSession.workId)
-  const fileCount = (fileWorkspace?.tabs.length ?? 0) + (fileWorkspace?.activeDiff ? 1 : 0)
   const source = useMemo<L2ChatSource>(
     () => ({
       workId: workSession.workId,
@@ -294,7 +289,7 @@ const WorkSessionColumn = memo(function WorkSessionColumn({
         onOpenGitBranches={onOpenGitBranchPicker}
         onOpenSidebar={() => onOpenFileSidebar(workSession.workId)}
       >
-        {(chatVisible) => (
+        {(chatVisible, fileCount, activePane) => (
           <div className={cn(styles.chatContainer, 'flex h-full min-h-0 min-w-0 flex-1 flex-col')}>
             <header
               className={cn(styles.sessionHeader, 'flex min-h-14 shrink-0 items-center gap-3 px-3')}
@@ -328,7 +323,7 @@ const WorkSessionColumn = memo(function WorkSessionColumn({
                     data-testid="session-files-entry"
                     aria-label={t('openSessionFiles')}
                     title={t('sessionFiles', { count: fileCount })}
-                    aria-pressed={fileWorkspace?.windowOpen ?? false}
+                    aria-pressed={activePane !== null}
                     onClick={() => fileRuntime.showWindow(workSession.workId)}
                   >
                     <FilesIcon className="size-4" />
@@ -360,11 +355,9 @@ const WorkSessionColumn = memo(function WorkSessionColumn({
             </header>
             <L2WorkbenchChatView
               findHost={findHost}
-              focused={
-                focused &&
-                !branchPicker &&
-                !(fileWorkspace?.windowOpen && fileWorkspace.activePane === 'files')
-              }
+              openFindRef={openFindRef}
+              composerMenuRef={composerMenuRef}
+              focused={focused && !branchPicker && activePane !== 'files'}
               active={contentActive}
               visible={chatVisible && contentActive}
               workSession={workSession}
@@ -376,6 +369,8 @@ const WorkSessionColumn = memo(function WorkSessionColumn({
             />
             <footer className="bg-background" data-carousel-swipe-lock>
               <L2WorkbenchChatComposer
+                menuTriggerRef={composerMenuRef}
+                onOpenFind={openFind}
                 workSession={workSession}
                 chatRuntime={chatRuntime}
                 inputRuntime={chatInputRuntime}
@@ -480,29 +475,6 @@ const CollapsedWorkSessionRail = memo(function CollapsedWorkSessionRail({
     </section>
   )
 })
-
-function EmptyWorkSessionColumn({
-  loading,
-  sidebarOpen,
-  onToggleSidebar
-}: {
-  loading: boolean
-  sidebarOpen: boolean
-  onToggleSidebar: () => void
-}): React.JSX.Element {
-  return (
-    <section className="relative isolate flex h-full min-w-0 flex-1 overflow-hidden bg-background">
-      <div className="absolute left-3 top-3 z-20">
-        <SidebarToggle sidebarOpen={sidebarOpen} onToggle={onToggleSidebar} />
-      </div>
-      <L2WorkbenchEmptyState variant={loading ? 'loading' : 'select-session'}>
-        {!loading ? (
-          <L2WorkbenchSessionGuide sidebarOpen={sidebarOpen} onOpen={onToggleSidebar} />
-        ) : null}
-      </L2WorkbenchEmptyState>
-    </section>
-  )
-}
 
 export function L2WorkSessionColumns({
   onOpenSettings,
@@ -672,16 +644,20 @@ export function L2WorkSessionColumns({
     [onFocusWorkSession]
   )
 
+  // 创建响应可能先于列表推送，新 ID 尚未匹配列时并不是未选会话。
+  const canSelectSession = !loading && primaryWorkId === null && !sidebarOpen
+  // 对齐聊天区中心：默认输入区高 24/25 个间距单位，页头高 14 个。
+  const emptyColumn = (
+    <section className="relative isolate flex h-full min-w-0 flex-1 items-center justify-center overflow-hidden bg-background pb-10 sm:pb-11">
+      <div className="absolute left-3 top-3 z-20">
+        <SidebarToggle sidebarOpen={sidebarOpen} onToggle={onToggleSidebar} />
+      </div>
+      <L2WorkbenchEmptyState onOpenSidebar={canSelectSession ? onToggleSidebar : undefined} />
+    </section>
+  )
+
   if (mobile) {
-    if (sessionCount === 0) {
-      return (
-        <EmptyWorkSessionColumn
-          loading={loading}
-          sidebarOpen={sidebarOpen}
-          onToggleSidebar={onToggleSidebar}
-        />
-      )
-    }
+    if (sessionCount === 0) return emptyColumn
 
     return (
       <L2WorkSessionMobileCarousel
@@ -701,7 +677,8 @@ export function L2WorkSessionColumns({
               focused={sessionCount === 1 || workSession.workId === activeWorkId}
               contentActive={workSession.workId === activeWorkId}
               composerActive={workSession.workId === activeWorkId}
-              sidebarOpen={sidebarOpen}
+              // 移动抽屉展开时列被遮挡且 inert，列内按钮只负责打开抽屉。
+              sidebarOpen={false}
               replacingWithEmpty={replacingWithEmptyWorkId === workSession.workId}
               replacementDisabled={replacementDisabled}
               chatRuntime={chatRuntime}
@@ -842,11 +819,7 @@ export function L2WorkSessionColumns({
                   onToggleSidebar={onToggleSidebar}
                 />
               ) : (
-                <EmptyWorkSessionColumn
-                  loading={loading}
-                  sidebarOpen={sidebarOpen}
-                  onToggleSidebar={onToggleSidebar}
-                />
+                emptyColumn
               )}
             </div>
           </ResizablePanel>

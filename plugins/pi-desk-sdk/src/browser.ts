@@ -322,6 +322,12 @@ export interface BrowserWorkSessionFileHost {
   reveal(source: PluginSource, path: string): Promise<void>
   // 文件缺失返回 null；调用方持有 Blob，负责取消请求和释放自己创建的 URL。
   readImage(source: PluginSource, path: string, signal?: AbortSignal): Promise<Blob | null>
+  // 同 readImage 的项目相对路径和生命周期；静态 WebP，最长边 128px，不回退原图。
+  readImageThumbnail?(
+    source: PluginSource,
+    path: string,
+    signal?: AbortSignal
+  ): Promise<Blob | null>
 }
 
 export interface BrowserSessionFileHost {

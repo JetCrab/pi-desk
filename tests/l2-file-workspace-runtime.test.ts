@@ -34,6 +34,9 @@ function fileBiz(overrides: Partial<L2WorkSessionFilesBiz> = {}): L2WorkSessionF
     async reveal() {
       return {}
     },
+    async download() {
+      throw new Error('测试未配置下载')
+    },
     async get(input) {
       return { kind: 'text', content: input.path, size: input.path.length }
     },

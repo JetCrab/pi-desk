@@ -37,6 +37,7 @@ export interface L2ProjectModelDefaultSettingsState {
   fixed: boolean
   defaultMode: DefaultMode
   modelKnown: boolean
+  modeKnown: boolean
   modelReady: boolean
   modeReady: boolean
   directoriesLoading: boolean
@@ -395,6 +396,7 @@ export function useL2ProjectModelDefaultSettings(
     fixed,
     defaultMode,
     modelKnown: modelBaseline !== undefined,
+    modeKnown: modeBaseline?.cwd === cwd,
     modelReady,
     modeReady,
     directoriesLoading,

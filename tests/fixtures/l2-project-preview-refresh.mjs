@@ -90,7 +90,7 @@ export async function verifyProjectPreviewRefresh({
   await settled()
   const requests = await evaluate(page, `window.__previewRequests.slice(${before})`)
   assert.equal(requests.filter((item) => item.url === '/api/project-git/get').length, 1)
-  assert.equal(requests.filter((item) => item.url === '/api/project-files/get').length, 1)
+  assert.equal(requests.filter((item) => item.url === '/api/project-files/preview').length, 1)
   await quiet('聚焦后的读取完成即停止')
   await progress('真实标签切回更新正文、目录和Git计数；隐藏不读取，激活请求合并，无轮询')
 

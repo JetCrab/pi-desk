@@ -1,6 +1,14 @@
 'use client'
 
-import { memo, useCallback, useMemo, useState, useSyncExternalStore } from 'react'
+import {
+  memo,
+  useCallback,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+  type Ref,
+  type RefObject
+} from 'react'
 import { useTranslation } from 'react-i18next'
 import { L2ChatSourceSchema, type L2ChatSource } from '@common/l2_biz/chat/l2-chat-contract'
 import type { L2WorkSessionListItem } from '@common/l2_biz/work-session/l2-work-session-contract'
@@ -18,7 +26,7 @@ import {
   type L3ConversationLoadDetail
 } from '@client/l3_modules/conversation/l3-conversation-messages'
 import type { L2WorkbenchChatRuntime, L2WorkbenchChatViewportSnapshot } from './l2-workbench-chat'
-import { L2WorkbenchChatWelcome } from './l2-workbench-chat-welcome'
+import { L2WorkbenchEmptyState } from './l2-workbench-empty-state'
 import type { L2WorkbenchChatInputRuntime } from './l2-workbench-chat-input-runtime'
 import { L2WorkbenchChatNavigation } from './hooks/l2-workbench-chat-navigation'
 import { L2WorkbenchChatFind } from './l2-workbench-chat-find-panel'
@@ -27,6 +35,8 @@ import { L2WorkbenchChatViewportManager } from './hooks/l2-workbench-chat-viewpo
 
 interface L2WorkbenchChatViewProps {
   findHost: HTMLElement | null
+  openFindRef: Ref<() => void>
+  composerMenuRef: RefObject<HTMLButtonElement | null>
   focused: boolean
   active: boolean
   visible: boolean
@@ -40,6 +50,8 @@ interface L2WorkbenchChatViewProps {
 
 function L2WorkbenchChatViewComponent({
   findHost,
+  openFindRef,
+  composerMenuRef,
   focused,
   active,
   visible,
@@ -90,9 +102,6 @@ function L2WorkbenchChatViewComponent({
     [running, state.messages, state.temporaryMessages]
   )
   const hasMessages = state.messages.length > 0 || state.temporaryMessages.length > 0
-  const hasUserMessage =
-    state.messages.some((message) => message.fixed.type === 'user') ||
-    state.temporaryMessages.some((message) => message.fixed.type === 'user')
   // 首条临时消息先于 WorkSession running 推送，视口需在消息出现时立即进入吸底。
   const viewportRunning = running || state.temporaryMessages.length > 0
   const latestUserTurn = turns.findLast((turn) => turn.user !== null) ?? null
@@ -172,6 +181,8 @@ function L2WorkbenchChatViewComponent({
             <>
               <L2WorkbenchChatFind
                 host={findHost}
+                openRef={openFindRef}
+                menuTriggerRef={composerMenuRef}
                 focused={focused && visible}
                 open={finding}
                 onOpenChange={(open) => setFindAt(open ? latestUserAnchor : undefined)}
@@ -231,12 +242,13 @@ function L2WorkbenchChatViewComponent({
             </>
           )}
         </L3ConversationProgressiveWindow>
-        <L2WorkbenchChatWelcome
-          active={visible}
-          ready={state.syncStatus === 'ready'}
-          empty={!hasMessages}
-          hasUserMessage={hasUserMessage}
-        />
+        {visible && !hasMessages && (
+          <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+            <L2WorkbenchEmptyState
+              loading={state.syncStatus !== 'ready' && workSession.messageCounts.total > 0}
+            />
+          </div>
+        )}
       </Conversation>
     </L3ConversationPresentationProvider>
   )

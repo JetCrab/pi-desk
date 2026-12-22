@@ -1581,22 +1581,30 @@ test('文件图片读取绑定Source和相对路径，取消与Entry失效释放
     calls += 1
     signal.throwIfAborted()
     assert.equal(input.cwd, 'C:/image-project')
+    assert.equal(
+      input.imagePreviewMode,
+      input.path === 'thumbnail.png' ? 'thumbnail' : 'compressed'
+    )
     assert.deepEqual(input.source, source)
     if (input.path === 'missing.png') return null
     if (input.path === 'failed.png') throw new Error('图片读取失败')
     return image
   })
+  const { readImageThumbnail } = host.workSessionFiles
+  assert.ok(readImageThumbnail)
+  assert.equal(await readImageThumbnail(source, 'thumbnail.png'), image)
   assert.equal(await host.workSessionFiles.readImage(source, 'result.png'), image)
   assert.equal(await host.workSessionFiles.readImage(source, 'missing.png'), null)
   await assert.rejects(host.workSessionFiles.readImage(source, 'failed.png'), /图片读取失败/)
   for (const path of ['../outside.png', 'C:/outside.png', '/outside.png', 'dir\\image.png']) {
     await assert.rejects(host.workSessionFiles.readImage(source, path), /规范相对路径/)
+    await assert.rejects(readImageThumbnail(source, path), /规范相对路径/)
   }
   await assert.rejects(
     host.workSessionFiles.readImage({ ...source, branchId: 'other' }, 'result.png'),
     /工作会话来源已变化/
   )
-  assert.equal(calls, 3)
+  assert.equal(calls, 4)
   unbind()
   let resolveImage!: (image: Blob) => void
   const unbindPending = runtime.bindImageReader(
@@ -1622,7 +1630,7 @@ test('文件图片读取绑定Source和相对路径，取消与Entry失效释放
       })
   )
   const controller = new AbortController()
-  const cancelled = host.workSessionFiles.readImage(source, 'result.png', controller.signal)
+  const cancelled = readImageThumbnail(source, 'result.png', controller.signal)
   controller.abort()
   await assert.rejects(cancelled, { name: 'AbortError' })
   assert.equal(observedSignal?.aborted, true)

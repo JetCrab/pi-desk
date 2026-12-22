@@ -1,6 +1,14 @@
 import { z } from 'zod'
 import type { L4LocalizedText } from '@common/l4_foundation/locale/l4-localized-text'
 
+export const L4PluginManagementStatusSchema = z.enum([
+  'ready',
+  'enabled',
+  'available',
+  'disabled',
+  'failed'
+])
+
 export const L4PluginUpdateTagSchema = z
   .string()
   .trim()

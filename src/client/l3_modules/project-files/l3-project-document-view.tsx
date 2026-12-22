@@ -4,6 +4,7 @@ import {
   ArrowUpIcon,
   Columns2Icon,
   CopyIcon,
+  DownloadIcon,
   FileCode2Icon,
   FoldVerticalIcon,
   GitCompareArrowsIcon,
@@ -13,7 +14,6 @@ import {
   WrapTextIcon
 } from 'lucide-react'
 import {
-  useEffect,
   useImperativeHandle,
   useRef,
   useState,
@@ -37,7 +37,10 @@ import { getL3FileDiffKey, type L3ProjectFileRuntime } from './l3-project-file-r
 import type { L3ProjectGitBrowser } from './l3-project-git-runtime'
 import { useL3ProjectDocumentGit } from './l3-project-document-git'
 import { L3CodeSurfaceToolbarButton } from './l3-code-surface-toolbar-button'
-import { buildL3FilePreviewHtml } from './l3-file-preview-html'
+import { L3HtmlDocument } from './l3-html-document'
+import { L3FileCancelled, L3FileLoading } from './l3-file-loading'
+import { L3ResourceView, L3StructuredView } from './l3-resource-view'
+import { downloadL3Preview } from './l3-preview-resource'
 import { L3MarkdownPreview } from './l3-markdown-preview'
 import { getL3ProjectTextPreviewKind } from './l3-project-text-preview'
 
@@ -77,7 +80,6 @@ export function L3ProjectDocumentView({
   const hostRef = useRef<HTMLDivElement>(null)
   const previewRef = useRef<L4CodePreviewHandle>(null)
   const diffRef = useRef<L4CodeDiffHandle>(null)
-  const iframeRef = useRef<HTMLIFrameElement>(null)
   const toast = useL4AppToast()
   const escape = onEscape
   useImperativeHandle(
@@ -92,15 +94,6 @@ export function L3ProjectDocumentView({
     }),
     [activeDiff, showSource]
   )
-  useEffect(() => {
-    const receive = (event: MessageEvent): void => {
-      if (!iframeRef.current || event.source !== iframeRef.current.contentWindow) return
-      if (event.data === 'pi-desk:file-escape') onEscape()
-      if (event.data === 'pi-desk:file-switch-pane') onSwitchPane?.()
-    }
-    window.addEventListener('message', receive)
-    return () => window.removeEventListener('message', receive)
-  }, [onEscape, onSwitchPane])
   const savePosition = (): void => {
     if (activePath && previewRef.current)
       runtime.saveEditorState(activePath, previewRef.current.getViewState())
@@ -216,7 +209,13 @@ export function L3ProjectDocumentView({
               <div
                 className="mr-auto flex shrink-0"
                 role="group"
-                aria-label={t(previewKind === 'markdown' ? 'markdownMode' : 'htmlMode')}
+                aria-label={t(
+                  previewKind === 'structure'
+                    ? 'structure'
+                    : previewKind === 'markdown'
+                      ? 'markdownMode'
+                      : 'htmlMode'
+                )}
               >
                 {(['preview', 'source'] as const).map((mode) => (
                   <Button
@@ -229,7 +228,13 @@ export function L3ProjectDocumentView({
                       runtime.setTextViewMode(activePath, mode)
                     }}
                   >
-                    {t(mode === 'preview' ? 'previewMode' : 'sourceMode')}
+                    {t(
+                      mode === 'preview'
+                        ? previewKind === 'structure'
+                          ? 'structure'
+                          : 'previewMode'
+                        : 'sourceMode'
+                    )}
                   </Button>
                 ))}
               </div>
@@ -296,6 +301,16 @@ export function L3ProjectDocumentView({
                   <CopyIcon className="size-4" />
                 </L3CodeSurfaceToolbarButton>
               </>
+            ) : null}
+            {document?.file ? (
+              <L3CodeSurfaceToolbarButton
+                label={t('downloadOriginal')}
+                onClick={() => {
+                  if (document.file) downloadL3Preview(document.file)
+                }}
+              >
+                <DownloadIcon className="size-4" />
+              </L3CodeSurfaceToolbarButton>
             ) : null}
             {activePath ? (
               <L3CodeSurfaceToolbarButton label={t('reloadCurrentFile')} onClick={refresh}>
@@ -379,7 +394,23 @@ export function L3ProjectDocumentView({
             {t('noOpenFile')}
           </div>
         ) : document.status === 'loading' || document.status === 'unloaded' ? (
-          <Loading />
+          <L3FileLoading
+            path={activePath}
+            progress={document.status === 'loading' ? document.progress : undefined}
+            onCancel={
+              document.status === 'loading' ? () => runtime.cancelFileLoad(activePath) : undefined
+            }
+          />
+        ) : document.status === 'cancelled' ? (
+          <L3FileCancelled onRetry={() => void runtime.reloadFile(activePath)} />
+        ) : document.status === 'resource' ? (
+          <L3ResourceView
+            key={document.file.id}
+            path={activePath}
+            file={document.file}
+            format={document.format}
+            onEscape={escape}
+          />
         ) : document.status === 'error' ? (
           <div className="flex size-full flex-col items-center justify-center gap-3 p-6 text-center">
             <p role="alert" className="text-sm text-destructive">
@@ -405,13 +436,16 @@ export function L3ProjectDocumentView({
             onScroll={(scrollTop) => runtime.savePreviewScrollTop(activePath, scrollTop)}
           />
         ) : previewKind === 'html' && document.viewMode === 'preview' ? (
-          <iframe
-            ref={iframeRef}
-            className="block size-full border-0 bg-white"
-            sandbox="allow-scripts"
-            srcDoc={buildL3FilePreviewHtml(document.content)}
+          <L3HtmlDocument
+            key={document.file?.id ?? activePath}
+            file={document.file}
+            content={document.content}
             title={t('htmlPreview', { name: activePath })}
+            onEscape={onEscape}
+            onSwitchPane={onSwitchPane}
           />
+        ) : previewKind === 'structure' && document.viewMode === 'preview' ? (
+          <L3StructuredView path={activePath} content={document.content} />
         ) : (
           <L4CodePreview
             key={activePath}

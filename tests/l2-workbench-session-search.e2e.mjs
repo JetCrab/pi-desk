@@ -290,6 +290,85 @@ async function verifyApi() {
   checks.push('真实HTTP：工作会话范围、标题/正文/ID、当前内存分支、参数错误、历史接口兼容')
 }
 
+async function centerOf(selector) {
+  return evaluate(
+    client,
+    `(() => {
+    const rect = document.querySelector('${selector}').getBoundingClientRect();
+    return {x:rect.x + rect.width/2, y:rect.y + rect.height/2};
+  })()`
+  )
+}
+
+async function verifyInlineActions(workId, desktop) {
+  const row = `[data-testid="work-session-row-${workId}"]`
+  if (!desktop) {
+    assert.equal(
+      await evaluate(client, `!document.querySelector('${row} button')`),
+      true,
+      '手机浏览时不显示行内操作'
+    )
+    return centerOf(row)
+  }
+  const actions = ['pin', 'delete']
+  await client.send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...(await centerOf(row)) })
+  await waitFor(
+    client,
+    `${JSON.stringify(actions)}.every(action=>{
+    const button=document.querySelector('${row} [data-testid="work-session-'+action+'-${workId}"]');
+    if(!button || button.disabled || !button.checkVisibility({opacityProperty:true}))return false;
+    const rect=button.getBoundingClientRect();
+    return button.contains(document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2));
+  })`,
+    '桌面固定和删除可在会话行直接点击'
+  )
+  return centerOf(row)
+}
+
+async function tap(selector) {
+  await client.send('Input.dispatchTouchEvent', {
+    type: 'touchStart',
+    touchPoints: [await centerOf(selector)]
+  })
+  await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+}
+
+async function openMobileMenu(workId) {
+  await evaluate(
+    client,
+    `document.querySelector('[data-testid="work-session-row-${workId}"]').scrollIntoView({block:'nearest'})`
+  )
+  const center = await verifyInlineActions(workId, false)
+  await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [center] })
+  await waitFor(
+    client,
+    `!!document.querySelector('[role="menuitem"][data-testid="work-session-delete-${workId}"]')`,
+    '长按显示删除入口'
+  )
+  await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+}
+
+async function toggleMobilePin(workId, pin) {
+  await openMobileMenu(workId)
+  const item = `[role="menuitem"][data-testid="work-session-pin-${workId}"]`
+  const label = pin ? '固定会话' : '取消固定会话'
+  await waitFor(
+    client,
+    `document.querySelector('${item}')?.innerText.trim() === '${label}'`,
+    `长按显示${label}`
+  )
+  await saveImage(pin ? 'mobile-pin.png' : 'mobile-unpin.png')
+  await tap(item)
+  await waitFor(
+    client,
+    `!document.querySelector('${item}') &&
+      document.querySelector('[data-testid="mobile-work-session-drawer"]').dataset.open === 'true' &&
+      !document.querySelector('[data-testid="work-session-delete-${workId}"]') &&
+      !!document.querySelector('[data-testid="pinned-session-list"] [data-testid="work-session-row-${workId}"]') === ${pin}`,
+    `${label}完成且抽屉保持打开`
+  )
+}
+
 async function verifyUi() {
   await evaluate(
     client,
@@ -304,6 +383,15 @@ async function verifyUi() {
     60_000
   )
   await expectRows([sourceId, otherId, fixedId])
+  await click('[aria-label="收起固定会话"]')
+  await expectRows([sourceId, otherId])
+  await click('[aria-label="查看全部固定会话"]')
+  await expectRows([fixedId])
+  await click('[aria-label="清除会话筛选"]')
+  await expectRows([sourceId, otherId])
+  await click('[aria-label="展开固定会话"]')
+  await expectRows([sourceId, otherId, fixedId])
+  checks.push('固定区：收起、查看全部、返回保持收起、展开')
   await input(searchInput, '登录')
   await expectRows([sourceId, fixedId])
   await waitFor(
@@ -318,13 +406,44 @@ async function verifyUi() {
     ),
     true
   )
-  assert.equal(
+  const center = await verifyInlineActions(sourceId, true)
+  await saveImage('session-actions.png')
+  for (const type of ['mousePressed', 'mouseReleased']) {
+    await client.send('Input.dispatchMouseEvent', {
+      type,
+      ...center,
+      button: 'right',
+      clickCount: 1
+    })
+  }
+  const menu = '[data-slot="context-menu-content"]'
+  await waitFor(
+    client,
+    `document.querySelector('${menu} [data-testid="work-session-rename-${sourceId}"]') !== null`,
+    '右键打开会话操作'
+  )
+  assert.deepEqual(
     await evaluate(
       client,
-      `document.querySelector('[data-testid="work-session-pin-${sourceId}"]').disabled`
+      `[...document.querySelectorAll('${menu} [role="menuitem"]')].map(item=>item.innerText.trim())`
     ),
-    false
+    ['修改标题', '替换工作会话', '重新加载聊天数据', '复制项目路径']
   )
+  await saveImage('session-context.png')
+  checks.push('会话行直接固定和删除，右键菜单仅保留标题、替换、重载和复制路径')
+  await client.send('Input.dispatchKeyEvent', {
+    type: 'keyDown',
+    key: 'Escape',
+    code: 'Escape',
+    windowsVirtualKeyCode: 27
+  })
+  await client.send('Input.dispatchKeyEvent', {
+    type: 'keyUp',
+    key: 'Escape',
+    code: 'Escape',
+    windowsVirtualKeyCode: 27
+  })
+  await waitFor(client, `!document.querySelector('${menu}')`, '关闭会话菜单')
   await client.send('Emulation.setEmulatedMedia', {
     features: [{ name: 'prefers-reduced-motion', value: 'reduce' }]
   })
@@ -506,12 +625,20 @@ async function verifyUi() {
 
   await click('[data-testid="work-session-search-clear"]')
   await setViewport(client, 390, 844, true)
+  await client.send('Emulation.setTouchEmulationEnabled', { enabled: true })
   await waitFor(
     client,
     `document.querySelector('[aria-label="显示工作会话菜单"]') !== null`,
     '移动布局'
   )
   await click('[aria-label="显示工作会话菜单"]')
+  await verifyInlineActions(fixedId, false)
+  await verifyInlineActions(sourceId, false)
+  await saveImage('mobile-actions.png')
+  await toggleMobilePin(otherId, true)
+  await setTheme('light')
+  await toggleMobilePin(otherId, false)
+  await setTheme('dark')
   await input(searchInput, '登录')
   await expectRows([fixedId])
   await saveImage('mobile-dark.png')
@@ -526,7 +653,286 @@ async function verifyUi() {
     `document.querySelector('[aria-label="关闭工作会话菜单"]')?.getAttribute('aria-hidden') === 'true'`,
     '点击结果关闭移动抽屉'
   )
-  checks.push('手机：窄屏搜索、无横向溢出、点击结果切换并关闭抽屉')
+  await client.send('Emulation.setTouchEmulationEnabled', { enabled: false })
+  checks.push(
+    '手机：浏览时隐藏行内操作，长按固定和取消固定，窄屏搜索、无横向溢出、点击结果切换并关闭抽屉'
+  )
+}
+
+async function dragAcrossBoundary(workId, expectedCount, touch = false) {
+  const handle = `[data-testid="work-session-drag-${workId}"]`
+  const { start, end } = await evaluate(
+    client,
+    `(async()=>{
+    const button = document.querySelector('${handle}');
+    button.scrollIntoView({block:'nearest'});
+    await new Promise(resolve=>requestAnimationFrame(resolve));
+    const center = node => {
+      const rect = node.getBoundingClientRect();
+      return {x:rect.x+rect.width/2,y:rect.y+rect.height/2};
+    };
+    return {start:center(button),end:center(document.querySelector('[data-testid="work-session-pin:boundary"]'))};
+  })()`
+  )
+  const send = (type, point, pressed) =>
+    client.send('Input.dispatchMouseEvent', {
+      type,
+      ...point,
+      button: 'left',
+      buttons: pressed ? 1 : 0,
+      clickCount: 1
+    })
+  if (touch) {
+    await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [start] })
+  } else {
+    await send('mouseMoved', start, false)
+    await send('mousePressed', start, true)
+    await send('mouseMoved', { ...start, x: start.x + 10 }, true)
+  }
+  await waitFor(
+    client,
+    `document.querySelector('[data-testid="work-session-row-${workId}"]').dataset.dragging==='true'`,
+    '开始拖动会话'
+  )
+  if (touch)
+    await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [end] })
+  else await send('mouseMoved', end, true)
+  await waitFor(
+    client,
+    `document.querySelector('[data-testid="work-session-pin:boundary"]').dataset.over==='true'`,
+    '命中固定分界'
+  )
+  if (touch) await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  else await send('mouseReleased', end, false)
+  await waitFor(
+    client,
+    `document.querySelectorAll('[data-testid="pinned-session-list"] [data-testid^="work-session-row-"]').length===${expectedCount} && document.querySelector('${handle}:enabled')!==null`,
+    '服务端确认跨区排序'
+  )
+  const saved = JSON.parse(await readFile(join(agentDir, 'pi-desk/work-sessions.json'), 'utf8'))
+  assert.equal(saved.pinnedCount, expectedCount)
+  return saved.workSessions.map((item) => item.workId)
+}
+
+async function verifyPinnedOverflow() {
+  await setViewport(client, 1440, 800, false)
+  await waitFor(
+    client,
+    `document.querySelector(${JSON.stringify(searchInput)})?.getBoundingClientRect().width > 0`,
+    '恢复桌面侧栏'
+  )
+  await input(searchInput, '')
+  await expectRows([sourceId, otherId, fixedId])
+  for (const pinnedCount of [0, 3]) {
+    const workIds = [fixedId, sourceId, otherId]
+    const result = await api('/api/work-sessions/sort', { workIds, pinnedCount })
+    assert.equal(result.body.code, 0, result.body.msg)
+    await expectRows(workIds)
+    await waitFor(
+      client,
+      `!document.querySelector('[data-testid="pinned-session-list"]') && document.querySelector('[data-testid="work-session-list"]').innerText.includes('已固定') === ${pinnedCount > 0}`,
+      '无固定或全部固定时使用完整列表'
+    )
+  }
+  checks.push('没有固定与全部固定时，列表使用完整可用高度')
+  const { SessionManager } = await import('@earendil-works/pi-coding-agent')
+  const ids = []
+  for (const title of [
+    '配置文件校验',
+    '支付流程回归',
+    '搜索结果排序与多关键词匹配的显示规则',
+    '通知中心',
+    '工作区文件树',
+    '首页加载性能',
+    '模型设置页面的分组、筛选和默认模型切换',
+    '批量导入进度',
+    '账单导出',
+    '导入重复记录处理',
+    '连接恢复后的数据同步',
+    '权限管理与操作记录',
+    '报表字段对照'
+  ]) {
+    const manager = SessionManager.create(cwd)
+    const timestamp = Date.now() - (ids.length + 1) * 60000
+    manager.appendMessage({ role: 'user', content: title, timestamp })
+    manager.appendMessage(assistant('已记录。', timestamp + 1))
+    manager.appendSessionInfo(title)
+    const added = await api('/api/work-sessions/add', { cwd, sessionId: manager.getSessionId() })
+    assert.equal(added.body.code, 0, added.body.msg)
+    ids.push(added.body.data.workSession.workId)
+  }
+  const pinned = [fixedId, ...ids.slice(0, 5)]
+  const ordinary = [sourceId, otherId, ...ids.slice(5)]
+  const sorted = await api('/api/work-sessions/sort', {
+    workIds: [...pinned, ...ordinary],
+    pinnedCount: pinned.length
+  })
+  assert.equal(sorted.body.code, 0, sorted.body.msg)
+  await expectRows([...ordinary, ...pinned])
+  const main = '[data-testid="work-session-list"] [data-slot="l4-scroll-area-viewport"]'
+  const dock = '[data-testid="pinned-session-list"] [data-slot="l4-scroll-area-viewport"]'
+  const geometry = `(() => {
+    const list = document.querySelector('[data-testid="work-session-list"]');
+    const normal = document.querySelector('${main}');
+    const fixed = document.querySelector('${dock}');
+    if(!normal || !fixed) return null;
+    return {height:list.clientHeight, mainHeight:normal.clientHeight, dockHeight:fixed.clientHeight,
+      main:normal.scrollTop, dock:fixed.scrollTop,
+      row:fixed.querySelector('[data-testid^="work-session-row-"]')?.getBoundingClientRect().height};
+  })()`
+  await waitFor(client, `${geometry}?.row > 0`, '渲染固定会话')
+  const initial = await evaluate(client, geometry)
+  assert.ok(initial.mainHeight >= (initial.height * 2) / 3, JSON.stringify(initial))
+  assert.equal(initial.dockHeight, initial.row * 4)
+  await setTheme('dark')
+  await saveImage('pinned-desktop.png')
+  await verifyInlineActions(fixedId, true)
+  await saveImage('pinned-actions.png')
+  for (const selector of [main, dock]) {
+    const rect = await evaluate(
+      client,
+      `document.querySelector('${selector}').getBoundingClientRect().toJSON()`
+    )
+    await client.send('Input.dispatchMouseEvent', {
+      type: 'mouseWheel',
+      x: rect.x + rect.width / 2,
+      y: rect.y + rect.height / 2,
+      deltaX: 0,
+      deltaY: 1000
+    })
+    await waitFor(
+      client,
+      `(() => {const v=document.querySelector('${selector}');return v.scrollTop > 0 && v.scrollHeight-v.clientHeight-v.scrollTop < 2})()`,
+      '滚到当前列表末尾'
+    )
+    if (selector === main) assert.equal((await evaluate(client, geometry)).dock, 0)
+  }
+  const scrolled = await evaluate(client, geometry)
+  assert.ok(scrolled.main > 0 && scrolled.dock > 0)
+  await click('[aria-label="查看全部固定会话"]')
+  await expectRows(pinned)
+  await click('[aria-label="清除会话筛选"]')
+  await expectRows([...ordinary, ...pinned])
+  assert.deepEqual(await evaluate(client, geometry), scrolled)
+  await evaluate(client, `document.querySelector('${main}').scrollTop=0`)
+  await setViewport(client, 1440, 500, false)
+  await waitFor(client, `${geometry}?.dockHeight < ${initial.dockHeight}`, '短窗口收缩固定区')
+  const short = await evaluate(client, geometry)
+  assert.ok(
+    short.mainHeight >= (short.height * 2) / 3 && short.dockHeight >= short.row,
+    JSON.stringify(short)
+  )
+  await saveImage('pinned-short.png')
+  await setViewport(client, 1440, 340, false)
+  await waitFor(client, `${geometry}?.dockHeight === 0`, '不足一条时只保留固定入口')
+  await click('[aria-label="查看全部固定会话"]')
+  await expectRows(pinned)
+  await click('[aria-label="清除会话筛选"]')
+  await expectRows(ordinary)
+  checks.push('多条固定：限高、独立滚动、全部和返回位置、短窗口缩减完整行及极短窗口入口')
+  await setViewport(client, 1440, 800, false)
+  await waitFor(client, `${geometry}?.dockHeight === ${initial.dockHeight}`, '恢复固定区高度')
+  await click('[aria-label="收起固定会话"]')
+  await expectRows(ordinary)
+  await saveImage('pinned-folded.png')
+  await click('[aria-label="展开固定会话"]')
+  await expectRows([...ordinary, ...pinned])
+  assert.equal((await evaluate(client, geometry)).dock, scrolled.dock)
+  await click('[aria-label="收起固定会话"]')
+  await expectRows(ordinary)
+  const moved = ordinary.at(-1)
+  assert.deepEqual(await dragAcrossBoundary(moved, pinned.length + 1), [
+    moved,
+    ...pinned,
+    ...ordinary.slice(0, -1)
+  ])
+  assert.deepEqual(await dragAcrossBoundary(moved, pinned.length), [...pinned, ...ordinary])
+  checks.push('普通和固定区域双向拖动，实际写入顺序和固定前缀正确')
+}
+
+async function verifyMobileEditing() {
+  const edit = '[data-testid="sidebar-edit-work-sessions"]'
+  const drawerOpen = `document.querySelector('[data-testid="mobile-work-session-drawer"]').dataset.open === 'true'`
+  const open = async () => {
+    await click('[aria-label="显示工作会话菜单"]')
+    await waitFor(
+      client,
+      `${drawerOpen} && document.querySelector('${edit}')?.ariaLabel === '编辑会话列表'`,
+      '打开抽屉进入浏览模式'
+    )
+  }
+  const row = (id) => `[data-testid="work-session-row-${id}"]`
+  const editing = `document.querySelector('${edit}')?.innerText.trim() === '完成'`
+  const confirm = async (label) => {
+    const button = `[...document.querySelectorAll('[data-slot="app-dialog-footer"] button')].find(b=>b.innerText.trim() === '${label}')`
+    await waitFor(client, `!!${button}`, `删除弹窗可${label}`)
+    await evaluate(client, `${button}.click()`)
+    await waitFor(client, `!document.querySelector('[role="dialog"]')`, '关闭确认弹窗')
+  }
+  await setViewport(client, 390, 844, true)
+  await client.send('Emulation.setTouchEmulationEnabled', { enabled: true })
+  await waitFor(client, `!!document.querySelector('${edit}')`, '手机编辑图标挂载')
+  await open()
+  await click(row(sourceId))
+  await waitFor(
+    client,
+    `!(${drawerOpen}) && document.querySelector('${row(sourceId)}').ariaPressed === 'true'`,
+    '主动选择主会话关闭抽屉'
+  )
+  await open()
+  await waitFor(client, `!!document.querySelector('${row(fixedId)}')`, '展开固定区')
+  await saveImage('mobile-browse.png')
+  await tap(edit)
+  await waitFor(client, editing, '点击编辑图标')
+  for (const id of [sourceId, fixedId]) {
+    const grip = await centerOf(`[data-testid="work-session-drag-${id}"]`)
+    const remove = await centerOf(`[data-testid="work-session-delete-${id}"]`)
+    const center = await centerOf(row(id))
+    assert.ok(grip.x < center.x && remove.x > center.x && Math.abs(grip.y - remove.y) < 1)
+  }
+  await tap(row(sourceId))
+  await saveImage('mobile-edit.png')
+  await input(searchInput, '登录')
+  await expectRows([fixedId])
+  assert.ok(
+    await evaluate(
+      client,
+      `document.querySelector('[data-testid="work-session-drag-${fixedId}"]').disabled`
+    )
+  )
+  await input(searchInput, '')
+  await waitFor(
+    client,
+    `!!document.querySelector('[data-testid="work-session-drag-${sourceId}"]:enabled')`,
+    '清空搜索恢复拖动'
+  )
+  await dragAcrossBoundary(otherId, 7, true)
+  await dragAcrossBoundary(otherId, 6, true)
+  await tap(edit)
+  await waitFor(client, `!(${editing}) && ${drawerOpen}`, '完成编辑后留在列表')
+  await openMobileMenu(sourceId)
+  await tap(`[role="menuitem"][data-testid="work-session-delete-${sourceId}"]`)
+  await confirm('取消')
+  await verifyInlineActions(sourceId, false)
+  await setTheme('light')
+  await tap(edit)
+  await waitFor(client, editing, '再次进入编辑')
+  await saveImage('mobile-edit-light.png')
+  for (const id of [sourceId, fixedId]) {
+    await tap(`[data-testid="work-session-delete-${id}"]`)
+    await confirm('删除')
+    await waitFor(
+      client,
+      `!document.querySelector('${row(id)}') && document.querySelector('[data-testid="pinned-session-list"] [data-selected]') && ${drawerOpen} && ${editing}`,
+      '连续删除后焦点转向固定会话并保持编辑'
+    )
+  }
+  await click('[aria-label="关闭工作会话菜单"]')
+  await open()
+  await verifyInlineActions(otherId, false)
+  checks.push(
+    '手机编辑：左侧触摸拖拽跨区、筛选禁拖、右侧删除、长按取消删除、连续删除当前主会话及固定项、关闭后退出编辑'
+  )
 }
 
 try {
@@ -558,6 +964,8 @@ try {
   assert.equal(login.status, 200, JSON.stringify(login.body))
   await verifyApi()
   await verifyUi()
+  await verifyPinnedOverflow()
+  await verifyMobileEditing()
   succeeded = true
 } catch (error) {
   await mkdir(runRoot, { recursive: true })
@@ -569,7 +977,13 @@ try {
   console.error(error)
   process.exitCode = 1
 } finally {
-  client?.close()
+  if (client) {
+    await Promise.race([
+      client.send('Browser.close').catch(() => undefined),
+      new Promise((resolve) => setTimeout(resolve, 1000))
+    ])
+    client.close()
+  }
   try {
     if (browser) await stopBrowserTree(browser, cdpPort)
   } finally {

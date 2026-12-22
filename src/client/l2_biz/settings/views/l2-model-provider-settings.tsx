@@ -3,6 +3,10 @@
 import {
   ArrowLeftIcon,
   DatabaseIcon,
+  ChevronDownIcon,
+  CopyIcon,
+  EllipsisIcon,
+  SearchIcon,
   LogInIcon,
   PlusIcon,
   StarIcon,
@@ -21,20 +25,14 @@ import type {
 } from '@common/l2_biz/model-settings/l2-model-settings-contract'
 import { Button } from '@client/l4_foundation/ui/shadcn/button'
 import { Input } from '@client/l4_foundation/ui/shadcn/input'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@client/l4_foundation/ui/shadcn/tooltip'
+import { Popover, PopoverContent, PopoverTrigger } from '@client/l4_foundation/ui/shadcn/popover'
+import { L2ModelCatalogDialog } from './l2-model-catalog'
+import { L2ModelProviderMark } from './l2-model-provider-mark'
 import { cn } from '@client/l4_foundation/lib/l4-utils'
 import { useL4ConfirmDialog } from '@client/l4_foundation/ui/l4-confirm-dialog'
 import { useL4AppToast } from '@client/l4_foundation/ui/l4-app-toast'
-import {
-  L4AppDialogRoot,
-  L4AppDialogContent,
-  L4AppDialogHeader,
-  L4AppDialogTitle,
-  L4AppDialogBody,
-  L4AppDialogFooter
-} from '@client/l4_foundation/ui/l4-app-dialog'
-import type { L2ModelSettingsBiz } from '../l2-model-settings-biz'
-import { pickL2ModelPresetColor } from '../l2-model-preset-colors'
+import { ModelPresetDialog } from './l2-model-preset-settings'
+import { copyL2ModelId, type L2ModelSettingsBiz } from '../l2-model-settings-biz'
 import {
   emptyL2ModelProvider,
   useL2ModelProviderSettings,
@@ -42,13 +40,11 @@ import {
 } from '../hooks/l2-use-model-provider-settings'
 import { L2ModelEditor } from './l2-model-editor'
 import { L2ModelServiceDialog } from './l2-model-service-dialog'
-import { Field, FixedSelect } from './l2-model-settings-form'
 import { useL2ModelAuth } from '../hooks/l2-use-model-auth'
 import { L2ModelAuthDialog } from './l2-model-auth-dialog'
 import { L2AccountModelPicker } from './l2-account-model-picker'
 import { L2AccountModelDetails } from './l2-account-model-details'
 import { L2ModelServiceGroup } from './l2-model-service-group'
-import { L2ModelServiceActions } from './l2-model-service-actions'
 
 interface Props {
   biz: L2ModelSettingsBiz
@@ -67,16 +63,6 @@ interface Props {
   onInputState: (state: ModelInputState) => void
   onServiceDirtyChange: (dirty: boolean) => void
 }
-
-const THINKING_LABELS = {
-  off: 'thinkingOff',
-  minimal: 'thinkingMinimal',
-  low: 'thinkingLow',
-  medium: 'thinkingMedium',
-  high: 'thinkingHigh',
-  xhigh: 'thinkingXhigh',
-  max: 'thinkingMax'
-} as const
 
 export function L2ModelProviderSettings({
   biz,
@@ -114,7 +100,10 @@ export function L2ModelProviderSettings({
   const groups = useRef(new Map<number, HTMLElement>())
   const rows = useRef(new Map<string, HTMLButtonElement>())
   const [presetOpen, setPresetOpen] = useState(false)
-  const [presetLevel, setPresetLevel] = useState<L2ModelPreset['thinkingLevel']>('off')
+  const [addingService, setAddingService] = useState(false)
+  const [modelMenu, setModelMenu] = useState(false)
+  const [catalog, setCatalog] = useState<{ provider: string; query: string } | null>(null)
+  const [accountQuery, setAccountQuery] = useState('')
   const selectedAccountRef =
     accountModels.find(
       (ref) =>
@@ -136,6 +125,7 @@ export function L2ModelProviderSettings({
     : selectedModel?.name || selectedModel?.modelId || t('modelUnnamed')
   const serviceId =
     selectedAccountRef?.provider || selectedProvider?.provider || t('providerUnnamed')
+  const detailId = selectedAccountRef?.modelId ?? selectedModel?.modelId
   const pickerAccount = accounts.find((account) => account.provider === pickerProvider)
   const groupIds = [
     ...new Set([
@@ -252,6 +242,11 @@ export function L2ModelProviderSettings({
       )
       .map((modelId) => ({ provider: pickerAccount.provider, modelId, overrides: {} }))
     onAccountModelsChange([...accountModels, ...additions])
+    if (additions.length) {
+      setQuery('')
+      setAccountSelection(additions[0])
+      setAccountMobileDetail(true)
+    }
     setPickerProvider(null)
   }
 
@@ -274,53 +269,67 @@ export function L2ModelProviderSettings({
     }
   }
 
-  function openAccountModels(provider: string): void {
+  function openAccountModels(provider: string, initialQuery = ''): void {
+    setAccountQuery(initialQuery)
     const account = accounts.find((account) => account.provider === provider)
     if (account?.loggedIn) setPickerProvider(provider)
     else auth.show(provider)
   }
 
-  function addPreset(): void {
-    if (!availableModel) return
-    if (
-      !presets.some(
-        (preset) =>
-          preset.provider === availableModel.provider &&
-          preset.modelId === availableModel.modelId &&
-          preset.thinkingLevel === presetLevel
+  function existingIds(provider: string, exclude?: number): string[] {
+    const custom = providers.find((item) => item.provider === provider)
+    return [
+      ...(custom?.models.filter((_, i) => i !== exclude).map((item) => item.modelId.trim()) ?? []),
+      ...accountModels.filter((item) => item.provider === provider).map((item) => item.modelId)
+    ]
+  }
+  function searchFromList(): void {
+    const text = query.trim()
+    const target = selectedProvider ?? providers[0]
+    if (target) setCatalog({ provider: target.provider, query: text })
+    else if (accounts.length)
+      openAccountModels(
+        selectedAccount?.provider ??
+          accounts.find((item) => item.loggedIn)?.provider ??
+          accounts[0].provider,
+        text
       )
-    )
-      onPresetsChange([
-        ...presets,
-        {
-          provider: availableModel.provider,
-          modelId: availableModel.modelId,
-          thinkingLevel: presetLevel,
-          color: pickL2ModelPresetColor(presets)
-        }
-      ])
-    setPresetOpen(false)
   }
 
   return (
-    <section className="@container/models h-full min-h-0 overflow-hidden bg-card">
-      <div className="grid h-full min-h-0 grid-cols-1 @[48rem]/models:grid-cols-[15rem_minmax(0,1fr)]">
+    <section className="@container/models h-full min-h-0 overflow-hidden bg-background">
+      <div className="grid h-full min-h-0 grid-cols-1 @[44rem]/models:grid-cols-[clamp(14.5rem,30%,17.5rem)_minmax(0,1fr)] @[44rem]/models:py-4 @[44rem]/models:pl-4 @[51rem]/models:py-5 @[51rem]/models:pl-5">
         <aside
           aria-label={t('providerList')}
           className={cn(
-            'min-h-0 min-w-0 flex-col bg-sidebar @[48rem]/models:flex @[48rem]/models:border-r',
+            'min-h-0 min-w-0 flex-col @[44rem]/models:flex @[44rem]/models:rounded-xl @[44rem]/models:bg-muted',
             detailVisible ? 'hidden' : 'flex'
           )}
         >
-          <div className="shrink-0 p-3">
+          <div className="relative shrink-0 p-3">
+            <SearchIcon className="pointer-events-none absolute top-1/2 left-[1.375rem] size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
+              type="search"
+              maxLength={256}
+              className="min-h-9 border-border bg-background pl-8.5"
               value={query}
               aria-label={t('modelSearch')}
-              placeholder={t('modelSearch')}
+              placeholder={t('modelLibrarySearch')}
               onChange={(event) => setQuery(event.target.value)}
             />
           </div>
-          <div className="pi-desk-chat-scrollbar min-h-0 flex-1 overflow-y-auto px-2 pb-3">
+          <div className="group/list pi-desk-chat-scrollbar min-h-0 flex-1 overflow-y-auto px-2.5 pb-1">
+            {query.trim() && (providers.length || accounts.length) ? (
+              <Button
+                type="button"
+                variant="ghost"
+                className="mb-2 w-full justify-start text-muted-foreground"
+                onClick={searchFromList}
+              >
+                <SearchIcon />
+                <span className="truncate">{t('modelSearchMore', { query: query.trim() })}</span>
+              </Button>
+            ) : null}
             {groupIds.map((providerId) => {
               const providerIndex = providers.findIndex(
                 (provider) => provider.provider === providerId
@@ -355,10 +364,7 @@ export function L2ModelProviderSettings({
                     )
                   }}
                   onCustomSettings={() => state.openService(providerIndex)}
-                  onAddCustom={() => {
-                    setAccountSelection(null)
-                    state.addModel(providerIndex)
-                  }}
+                  onAddCustom={() => setCatalog({ provider: providerId, query: '' })}
                   onAddAccount={() => openAccountModels(providerId)}
                   onLogin={() => auth.show(providerId)}
                   onLogout={() => void logout(providerId)}
@@ -374,33 +380,71 @@ export function L2ModelProviderSettings({
                 />
               )
             })}
+            {query.trim() && groupIds.length ? (
+              <p
+                role="status"
+                className="px-3 py-6 text-center text-sm text-muted-foreground group-has-[section]/list:hidden"
+              >
+                {t('modelLibraryEmpty')}
+              </p>
+            ) : null}
             {!groupIds.length ? (
               <p className="px-3 py-6 text-center text-sm text-muted-foreground">
                 {t('providerEmpty')}
               </p>
             ) : null}
           </div>
-          <div className="flex shrink-0 gap-2 border-t p-3">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => state.openService(null)}
-            >
-              <PlusIcon />
-              {t('accountCustomApi')}
-            </Button>
-            <Button type="button" variant="outline" size="sm" onClick={() => auth.show()}>
-              <LogInIcon />
-              {t('accountLogin')}
-            </Button>
+          <div className="shrink-0 p-3">
+            <Popover open={addingService} onOpenChange={setAddingService}>
+              <PopoverTrigger
+                render={
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="min-h-9 w-full bg-background shadow-xs"
+                  >
+                    <PlusIcon />
+                    {t('modelAddProvider')}
+                    <ChevronDownIcon />
+                  </Button>
+                }
+              />
+              <PopoverContent
+                positionerClassName="z-[120]"
+                className="w-[var(--anchor-width)] gap-1 p-1"
+              >
+                <Button
+                  variant="ghost"
+                  className="justify-start"
+                  onClick={() => {
+                    setAddingService(false)
+                    state.openService(null)
+                  }}
+                >
+                  <PlusIcon />
+                  {t('accountCustomApi')}
+                </Button>
+                <Button
+                  variant="ghost"
+                  className="justify-start"
+                  onClick={() => {
+                    setAddingService(false)
+                    setAccountQuery('')
+                    auth.show()
+                  }}
+                >
+                  <LogInIcon />
+                  {t('accountLogin')}
+                </Button>
+              </PopoverContent>
+            </Popover>
           </div>
         </aside>
 
         <section
           aria-label={t('modelsHeading')}
           className={cn(
-            'min-h-0 min-w-0 flex-col @[48rem]/models:flex',
+            '@container/model-detail min-h-0 min-w-0 flex-col @[44rem]/models:flex',
             detailVisible ? 'flex' : 'hidden'
           )}
         >
@@ -411,82 +455,102 @@ export function L2ModelProviderSettings({
             </div>
           ) : (
             <>
-              <div className="flex shrink-0 items-center gap-2 border-b px-4 py-2 @[48rem]/models:hidden">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={t('backModelList')}
-                  onClick={back}
-                >
-                  <ArrowLeftIcon />
-                </Button>
-                <span
-                  className="min-w-0 flex-1 truncate text-sm font-medium"
-                  title={selectedAccount?.name ?? serviceId}
-                >
-                  {selectedAccount?.name ?? serviceId}
-                </span>
-                <L2ModelServiceActions
-                  name={serviceId}
-                  hasAccount={
-                    accounts.some((account) => account.provider === serviceId) ||
-                    accountModels.some((ref) => ref.provider === serviceId)
-                  }
-                  loggedIn={
-                    accounts.find((account) => account.provider === serviceId)?.loggedIn ?? false
-                  }
-                  hasCustom={providers.some((provider) => provider.provider === serviceId)}
-                  onCustomSettings={() =>
-                    state.openService(
-                      providers.findIndex((provider) => provider.provider === serviceId)
-                    )
-                  }
-                  onLogin={() => auth.show(serviceId)}
-                  onLogout={() => void logout(serviceId)}
-                />
-              </div>
-              <div className="pi-desk-chat-scrollbar min-h-0 flex-1 overflow-y-auto p-4 @[48rem]/models:p-6">
-                <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="min-w-0 break-all text-lg font-semibold">{detailName}</h3>
-                  <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                variant="ghost"
+                className="mt-2 ml-2 self-start text-muted-foreground @[44rem]/models:hidden"
+                onClick={back}
+              >
+                <ArrowLeftIcon />
+                {t('backModelList')}
+              </Button>
+              <div className="pi-desk-chat-scrollbar mx-auto min-h-0 w-full max-w-[43rem] flex-1 overflow-y-auto px-4 py-4 @[44rem]/models:pt-2 @[30rem]/model-detail:px-5 @[36rem]/model-detail:px-8">
+                <div className="mb-6 flex items-center gap-2.5 @[30rem]/model-detail:mb-7 @[30rem]/model-detail:gap-3">
+                  <L2ModelProviderMark provider={serviceId} large />
+                  <div className="min-w-0 flex-1">
+                    <h3 className="text-lg leading-snug font-semibold text-balance wrap-anywhere @[30rem]/model-detail:text-xl">
+                      {detailName}
+                    </h3>
+                    <p className="mt-0.5 text-[0.8125rem] wrap-anywhere text-muted-foreground">
+                      {selectedAccount?.name ?? serviceId} ·{' '}
+                      {accountActive
+                        ? t(selectedAccount?.subscription ? 'accountSubscription' : 'modelAccount')
+                        : t('accountCustomApi')}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1">
                     <Button
                       type="button"
                       variant="outline"
-                      size="sm"
+                      className="shadow-xs"
                       disabled={!availableModel}
-                      title={!availableModel ? t('saveBeforePreset') : undefined}
-                      onClick={() => {
-                        setPresetLevel(availableModel?.thinkingLevels[0] ?? 'off')
-                        setPresetOpen(true)
-                      }}
+                      aria-label={t('addModelPreset')}
+                      title={t(availableModel ? 'addModelPreset' : 'saveBeforePreset')}
+                      onClick={() => setPresetOpen(true)}
                     >
                       <StarIcon />
-                      {t('addModelPreset')}
+                      <span className="hidden @[32rem]/model-detail:inline">
+                        {t('addModelPreset')}
+                      </span>
                     </Button>
-                    <Tooltip>
-                      <TooltipTrigger
+                    <Popover open={modelMenu} onOpenChange={setModelMenu}>
+                      <PopoverTrigger
                         render={
                           <Button
                             type="button"
                             variant="ghost"
-                            size="icon-sm"
-                            className="text-destructive hover:text-destructive"
-                            aria-label={
-                              accountActive
-                                ? `${t('accountRemove')} ${detailName}`
-                                : t('modelDeleteNamed', { name: detailName })
-                            }
-                            onClick={removeModel}
+                            size="icon"
+                            className="text-muted-foreground"
+                            aria-label={t('modelActionsNamed', { name: detailName })}
                           >
-                            <Trash2Icon />
+                            <EllipsisIcon />
                           </Button>
                         }
                       />
-                      <TooltipContent>
-                        {t(accountActive ? 'accountRemove' : 'modelDelete')}
-                      </TooltipContent>
-                    </Tooltip>
+                      <PopoverContent
+                        align="end"
+                        positionerClassName="z-[120]"
+                        className="w-48 gap-1 p-1"
+                      >
+                        {detailId ? (
+                          <Button
+                            variant="ghost"
+                            className="justify-start"
+                            onClick={async () => {
+                              setModelMenu(false)
+                              if (await copyL2ModelId(detailId)) toast.success(t('modelIdCopied'))
+                              else toast.error(t('modelIdCopyFailed'))
+                            }}
+                          >
+                            <CopyIcon />
+                            {t('modelCopyId')}
+                          </Button>
+                        ) : null}
+                        {selectedProvider && selection ? (
+                          <Button
+                            variant="ghost"
+                            className="justify-start"
+                            onClick={() => {
+                              setModelMenu(false)
+                              state.openService(selection.providerIndex)
+                            }}
+                          >
+                            {t('serviceConnection')}
+                          </Button>
+                        ) : null}
+                        <Button
+                          variant="ghost"
+                          className="justify-start text-destructive hover:text-destructive"
+                          onClick={() => {
+                            setModelMenu(false)
+                            void removeModel()
+                          }}
+                        >
+                          <Trash2Icon />
+                          {t(accountActive ? 'accountRemove' : 'modelDelete')}
+                        </Button>
+                      </PopoverContent>
+                    </Popover>
                   </div>
                 </div>
                 {accountModels.map((ref) => {
@@ -528,6 +592,7 @@ export function L2ModelProviderSettings({
                           biz={biz}
                           provider={provider}
                           model={model}
+                          existingIds={existingIds(provider.provider, modelIndex)}
                           onChange={(next) => state.updateModel(providerIndex, modelIndex, next)}
                           onInputState={(inputState) => state.updateInputState(key, inputState)}
                         />
@@ -540,6 +605,26 @@ export function L2ModelProviderSettings({
           )}
         </section>
       </div>
+      {catalog ? (
+        <L2ModelCatalogDialog
+          biz={biz}
+          targets={providers.map(({ provider }) => ({
+            provider,
+            existingIds: existingIds(provider)
+          }))}
+          initialProvider={catalog.provider}
+          initialQuery={catalog.query}
+          onClose={() => setCatalog(null)}
+          onApply={(provider, model) => {
+            setCatalog(null)
+            setAccountSelection(null)
+            state.addModel(
+              providers.findIndex((item) => item.provider === provider),
+              model
+            )
+          }}
+        />
+      ) : null}
       <L2ModelAuthDialog
         open={auth.open}
         connected={connectionReady}
@@ -559,14 +644,8 @@ export function L2ModelProviderSettings({
         <L2AccountModelPicker
           key={pickerAccount.provider}
           account={pickerAccount}
-          existingIds={[
-            ...accountModels
-              .filter((ref) => ref.provider === pickerAccount.provider)
-              .map((ref) => ref.modelId),
-            ...providers
-              .filter((provider) => provider.provider === pickerAccount.provider)
-              .flatMap((provider) => provider.models.map((model) => model.modelId))
-          ]}
+          initialQuery={accountQuery}
+          existingIds={existingIds(pickerAccount.provider)}
           onAdd={addAccountModels}
           onClose={() => setPickerProvider(null)}
         />
@@ -584,37 +663,18 @@ export function L2ModelProviderSettings({
           onDirtyChange={onServiceDirtyChange}
         />
       ) : null}
-      <L4AppDialogRoot open={presetOpen} onOpenChange={setPresetOpen}>
-        <L4AppDialogContent>
-          <L4AppDialogHeader className="border-b px-4 py-4 pr-12">
-            <L4AppDialogTitle>{t('addModelPreset')}</L4AppDialogTitle>
-          </L4AppDialogHeader>
-          <L4AppDialogBody>
-            <div className="p-4">
-              <Field label={t('thinkingLevel')}>
-                <FixedSelect
-                  value={presetLevel}
-                  allowEmpty={false}
-                  ariaLabel={t('presetThinkingNew')}
-                  options={(availableModel?.thinkingLevels ?? []).map((level) => ({
-                    value: level,
-                    label: t(THINKING_LABELS[level])
-                  }))}
-                  onChange={(level) => setPresetLevel(level as L2ModelPreset['thinkingLevel'])}
-                />
-              </Field>
-            </div>
-          </L4AppDialogBody>
-          <L4AppDialogFooter>
-            <Button type="button" variant="ghost" onClick={() => setPresetOpen(false)}>
-              {t('cancel', { ns: 'common' })}
-            </Button>
-            <Button type="button" onClick={addPreset} disabled={!availableModel}>
-              {t('presetAdd')}
-            </Button>
-          </L4AppDialogFooter>
-        </L4AppDialogContent>
-      </L4AppDialogRoot>
+      {presetOpen && availableModel ? (
+        <ModelPresetDialog
+          models={[availableModel]}
+          fixed
+          presets={presets}
+          onClose={() => setPresetOpen(false)}
+          onAdd={(preset) => {
+            onPresetsChange([...presets, preset])
+            setPresetOpen(false)
+          }}
+        />
+      ) : null}
       {dialog}
     </section>
   )

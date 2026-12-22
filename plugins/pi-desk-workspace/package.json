@@ -1,7 +1,7 @@
 {
   "name": "@jetcrab/pi-desk-workspace",
   "homepage": "https://pidesk.dev/docs/workspace/",
-  "version": "1.1.23",
+  "version": "1.1.25",
   "description": "Reusable isolated workspace pool for Pi sessions with a Pi Desk sidebar",
   "license": "Apache-2.0",
   "repository": {
@@ -20,6 +20,7 @@
   "types": "./dist/index.d.ts",
   "files": [
     "dist",
+    "LICENSE-lucide-react",
     "README.md",
     "LICENSE"
   ],
@@ -78,6 +79,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "esbuild": "^0.25.0",
+    "lucide-react": "^1.31.0",
     "react": "19.2.8",
     "react-dom": "19.2.8",
     "tsx": "^4.23.12",

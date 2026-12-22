@@ -114,14 +114,11 @@
 
 .markdown :global([data-streamdown='table-wrapper']) {
   position: relative;
-  display: block;
   margin-block: 0.375rem;
-  overflow: visible;
-  gap: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
+}
+
+.markdown :global([data-streamdown='table-header-cell']:last-child) {
+  padding-right: 2.5rem;
 }
 
 .markdown > :global([data-streamdown='table-wrapper']) + * {
@@ -134,29 +131,20 @@
   margin-block-start: 0.875rem;
 }
 
-.markdown :global([data-streamdown='table-wrapper'] > div:first-child:not(:last-child)) {
+.tableCopy {
   position: absolute;
-  top: 0.375rem;
+  top: 0.3125rem;
   right: 0.375rem;
   z-index: 10;
-  height: auto;
-  margin: 0;
+  display: flex;
   border-radius: 0.375rem;
   background: var(--popover);
-  padding: 0.125rem;
   opacity: 0;
-  pointer-events: none;
-  backdrop-filter: blur(4px);
   transition: opacity 120ms ease;
 }
 
-.markdown :global([data-streamdown='table-wrapper'] > div:first-child:not(:last-child) > *) {
-  pointer-events: auto;
-}
-
-.markdown :global([data-streamdown='table-wrapper']:hover > div:first-child:not(:last-child)),
-.markdown
-  :global([data-streamdown='table-wrapper']:focus-within > div:first-child:not(:last-child)) {
+.markdown :global([data-streamdown='table-wrapper']:hover) > .tableCopy,
+.tableCopy:focus-within {
   opacity: 1;
 }
 
@@ -335,7 +323,7 @@
 
 @media (hover: none), (max-width: 640px) {
   .markdown :global([data-streamdown='code-block-actions']),
-  .markdown :global([data-streamdown='table-wrapper'] > div:first-child:not(:last-child)),
+  .tableCopy,
   .imageAction {
     opacity: 1;
   }

@@ -23,7 +23,7 @@ interface SkillsEditor {
   wrapLines: boolean
   setWrapLines: (value: boolean) => void
   change: (content: string) => void
-  open: (target: L2SkillFileGetRequest) => Promise<boolean>
+  open: (target: L2SkillFileGetRequest | null) => Promise<boolean>
   save: () => Promise<boolean>
   beforeLeave: () => Promise<boolean>
   decide: (choice: 'save' | 'discard' | 'cancel') => Promise<void>
@@ -32,13 +32,20 @@ interface SkillsEditor {
 function normalize(text: string): string {
   return text.replace(/\r\n|\r/g, '\n')
 }
+function createDocument(
+  target: L2SkillFileGetRequest,
+  file: L2SkillFileGetResponse
+): L2SkillDocument {
+  return { target, file, draft: file.kind === 'text' ? normalize(file.content) : '', error: null }
+}
 function isDirty(document: L2SkillDocument | null): boolean {
   return document?.file?.kind === 'text' && document.draft !== normalize(document.file.content)
 }
 
 export function useL2SkillsEditor(
   biz: L2SkillsBiz,
-  onSaved: (cwd: string | null) => void
+  onSaved: (cwd: string | null) => void,
+  active: boolean
 ): SkillsEditor {
   const { wrapLines } = useL4CodePreferences()
   const [document, setDocument] = useState<L2SkillDocument | null>(null)
@@ -70,6 +77,27 @@ export function useL2SkillsEditor(
       decision.current = null
     }
   }, [])
+
+  useEffect(() => {
+    const previous = current.current
+    if (!active || !previous || isDirty(previous) || navigatePending.current) return
+    const request = new AbortController()
+    // 编辑、保存和选取其他文件都会替换文档对象，迟到的刷新不能覆盖新内容。
+    const stale = (): boolean => request.signal.aborted || current.current !== previous
+    void biz.getFile(previous.target, request.signal).then(
+      (file) => {
+        if (!stale()) apply(createDocument(previous.target, file))
+      },
+      (cause: unknown) => {
+        if (!stale())
+          apply({
+            ...previous,
+            error: cause instanceof Error ? cause.message : l2SkillsText('fileReadFailed')
+          })
+      }
+    )
+    return () => request.abort()
+  }, [active, apply, biz])
 
   const save = useCallback((): Promise<boolean> => {
     if (savePending.current) return savePending.current
@@ -137,11 +165,15 @@ export function useL2SkillsEditor(
   )
 
   const open = useCallback(
-    async (target: L2SkillFileGetRequest): Promise<boolean> => {
+    async (target: L2SkillFileGetRequest | null): Promise<boolean> => {
       if (navigatePending.current) return false
       navigatePending.current = true
       try {
         if (!(await beforeLeave()) || !mounted.current) return false
+        if (!target) {
+          apply(null)
+          return true
+        }
         controller.current?.abort()
         const request = new AbortController()
         controller.current = request
@@ -151,12 +183,7 @@ export function useL2SkillsEditor(
         try {
           const file = await biz.getFile(target, request.signal)
           if (request.signal.aborted || !mounted.current) return false
-          apply({
-            target,
-            file,
-            draft: file.kind === 'text' ? normalize(file.content) : '',
-            error: null
-          })
+          apply(createDocument(target, file))
           return true
         } catch (error) {
           if (!request.signal.aborted) {

@@ -70,7 +70,7 @@ export function L2PluginDirectInstall(props: DirectInstallProps): React.JSX.Elem
         if (!open) props.onClose()
       }}
     >
-      <L4AppDialogContent finalFocus className="z-[130] max-w-lg" backdropClassName="z-[120]">
+      <L4AppDialogContent className="z-[130] max-w-lg" backdropClassName="z-[120]">
         <L4AppDialogHeader className="p-5 pr-12 pb-3">
           <L4AppDialogTitle>{t('directInstall')}</L4AppDialogTitle>
         </L4AppDialogHeader>

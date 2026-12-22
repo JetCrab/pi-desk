@@ -5,7 +5,6 @@ import {
   PluginCheckbox,
   PluginField,
   PluginInput,
-  PluginLoadingState,
   PluginSelect,
   PluginSpinner
 } from '@jetcrab/pi-desk-sdk/react/base'
@@ -78,14 +77,7 @@ export function TiboSettingsView({
               })
             }}
           />
-          {modelsLoading ? (
-            <PluginLoadingState
-              loading
-              loadingLabel={tiboText(region, '正在读取模型…', 'Loading models…')}
-            >
-              {null}
-            </PluginLoadingState>
-          ) : modelsError ? (
+          {modelsLoading ? null : modelsError ? (
             <PluginAlert tone="error" density="compact">
               {modelsError}
             </PluginAlert>
@@ -113,7 +105,10 @@ export function TiboSettingsView({
               disabled={saving || modelsLoading}
               onClick={state.reload}
             >
-              {tiboText(region, '重新读取模型', 'Reload models')}
+              {modelsLoading ? <PluginSpinner /> : null}
+              {modelsLoading
+                ? tiboText(region, '正在读取模型…', 'Loading models…')
+                : tiboText(region, '重新读取模型', 'Reload models')}
             </PluginButton>
           </PluginActionRow>
         </div>

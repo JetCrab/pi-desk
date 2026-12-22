@@ -42,15 +42,11 @@
   container-type: inline-size;
 }
 
-.messageCopyAction {
-  pointer-events: none;
-  opacity: 0;
-}
-
-.copyableMessage:hover .messageCopyAction,
-.copyableMessage:focus-within .messageCopyAction {
-  pointer-events: auto;
-  opacity: 1;
+@media (hover: hover) and (width > 640px) {
+  .copyableMessage:not(:hover, :focus-within) .messageFooter {
+    pointer-events: none;
+    opacity: 0;
+  }
 }
 
 .usageLabeled,
@@ -69,12 +65,5 @@
 
   .usageCompact {
     display: none;
-  }
-}
-
-@media (hover: none), (max-width: 640px) {
-  .messageCopyAction {
-    pointer-events: auto;
-    opacity: 1;
   }
 }

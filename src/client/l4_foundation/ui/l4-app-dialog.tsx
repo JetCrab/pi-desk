@@ -82,7 +82,7 @@ function L4AppDialogContent({
         data-slot="app-dialog-content"
         finalFocus={finalFocus}
         className={cn(
-          'fixed top-[calc(50%+var(--pi-desk-window-inset)/2)] left-1/2 z-[110] flex max-h-[calc(var(--pi-desk-content-height)-2rem)] w-[calc(100%-2rem)] max-w-[27.5rem] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-xl border border-border bg-popover text-sm text-popover-foreground shadow-lg outline-none duration-100 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95',
+          'fixed top-[calc(50%+var(--pi-desk-window-inset)/2)] left-1/2 z-[110] flex max-h-[calc(var(--pi-desk-content-height)-2rem)] w-[calc(100%-2rem)] max-w-[27.5rem] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-xl border border-border bg-background text-sm text-foreground shadow-lg outline-none duration-100 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95',
           className
         )}
         {...props}
@@ -157,7 +157,7 @@ function L4AppDialogFooter({
     <div
       data-slot="app-dialog-footer"
       className={cn(
-        'flex shrink-0 flex-wrap justify-end gap-2 border-t bg-popover px-4 py-3',
+        'flex shrink-0 flex-wrap justify-end gap-2 border-t bg-background px-4 py-3',
         className
       )}
       {...props}

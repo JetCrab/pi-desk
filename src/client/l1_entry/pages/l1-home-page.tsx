@@ -162,16 +162,17 @@ export function L1HomePage(): React.JSX.Element {
             onBeforeLeaveChange={onBeforeLeaveChange}
           />
         )}
-        renderCapabilityModesSettings={({ onBeforeLeaveChange }) => (
+        renderCapabilityModesSettings={({ sectionHeading, onBeforeLeaveChange }) => (
           <L2CapabilityModesSettings
+            sectionHeading={sectionHeading}
             modeNames={input.capabilityModes}
             source={input.source}
             onBeforeLeaveChange={onBeforeLeaveChange}
           />
         )}
-        renderPluginManagement={(navigationButton) => (
+        renderPluginManagement={(sectionHeading) => (
           <L2PluginManagement
-            navigationButton={navigationButton}
+            sectionHeading={sectionHeading}
             basicMode={input.basicMode}
             snapshot={input.pluginManagementSnapshot}
             biz={pluginManagementBiz}

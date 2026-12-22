@@ -28,7 +28,7 @@ export const showcaseChapters = [
     description: '连接同一个 Pi Desk 服务，消息与结果在两端接续。',
     href: '/docs/devices/',
     steps: [
-      { title: '电脑输入', description: '空会话显示水獭欢迎；电脑草稿只在本机。', duration: 2400 },
+      { title: '电脑输入', description: '电脑上的草稿只保存在本机。', duration: 2400 },
       { title: '消息同步', description: '电脑发送后手机收到，助手处理要求。', duration: 1900 },
       { title: '两端看结果', description: '回复在两端的同一会话显示。', duration: 2200 },
       { title: '手机追加', description: '手机接着已有会话输入新的要求。', duration: 2400 },

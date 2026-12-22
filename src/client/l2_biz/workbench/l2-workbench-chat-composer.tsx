@@ -9,6 +9,7 @@ import {
   PaperclipIcon,
   RefreshCwIcon,
   RotateCcwIcon,
+  SearchIcon,
   Trash2Icon,
   XIcon
 } from 'lucide-react'
@@ -26,7 +27,8 @@ import {
   type DragEvent,
   type FormEvent,
   type KeyboardEvent,
-  type ReactNode
+  type ReactNode,
+  type Ref
 } from 'react'
 import { L2ChatSourceSchema, type L2ChatSource } from '@common/l2_biz/chat/l2-chat-contract'
 import type { L2PiModelOption } from '@common/l2_biz/pi-model/l2-pi-model-contract'
@@ -107,6 +109,8 @@ export interface L2WorkbenchComposerSlots {
 interface L2WorkbenchChatComposerProps
   extends L2WorkbenchComposerSlots, L2WorkbenchPluginWidgetSlots {
   onOpenSettings?: (target?: 'model-presets') => void
+  menuTriggerRef: Ref<HTMLButtonElement>
+  onOpenFind: () => void
   workSession: L2WorkSessionListItem
   chatRuntime: L2WorkbenchChatRuntime
   inputRuntime: L2WorkbenchChatInputRuntime
@@ -154,6 +158,8 @@ function fileListFromClipboard(event: ClipboardEvent<HTMLTextAreaElement>): File
 
 function L2WorkbenchChatComposerComponent({
   onOpenSettings,
+  menuTriggerRef,
+  onOpenFind,
   workSession,
   chatRuntime,
   inputRuntime,
@@ -314,10 +320,11 @@ function L2WorkbenchChatComposerComponent({
       }))
     })
   }
-  const visibleOutbox =
-    inputState.outbox && !(idleSending && inputState.outbox.status === 'sending')
-      ? inputState.outbox
-      : null
+  const { outbox } = inputState
+  const imagePickerDisabled = idleSending || inputState.images.length >= 10
+  const openImagePicker = (): void => {
+    fileInputRef.current?.click()
+  }
   const showRunningActions = mainRunning && !idleSending
   const desktopMetadataRow = useL2WorkbenchComposerLayout(
     mobile,
@@ -538,54 +545,44 @@ function L2WorkbenchChatComposerComponent({
 
   return (
     <div className="mx-auto w-full max-w-3xl px-2 pb-2 sm:px-4 sm:pb-3">
-      {visibleOutbox ? (
+      {outbox && outbox.status !== 'sending' ? (
         <div
           className={cn(
-            'mb-2 rounded-lg border px-3 py-2 text-xs',
-            visibleOutbox.status === 'unknown'
+            'mb-2 flex flex-wrap items-center gap-2 rounded-lg border px-3 py-2 text-xs',
+            outbox.status === 'unknown'
               ? 'border-amber-500/50 bg-amber-500/10 text-amber-900 dark:text-amber-200'
-              : visibleOutbox.status === 'failed'
-                ? 'border-destructive/40 bg-destructive/5 text-destructive'
-                : 'border-border bg-muted/50 text-muted-foreground'
+              : 'border-destructive/40 bg-destructive/5 text-destructive'
           )}
         >
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="min-w-0 flex-1">
-              {visibleOutbox.status === 'sending'
-                ? t('confirmingSend')
-                : visibleOutbox.status === 'unknown'
-                  ? t('sendUnknown')
-                  : t('sendFailure', { error: visibleOutbox.error ?? t('unknownError') })}
-            </span>
-            {visibleOutbox.status === 'sending' ? null : (
-              <>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={actionPending}
-                  onClick={() =>
-                    void runAction(() => inputRuntime.restoreOutbox(source), t('outboxRestored'))
-                  }
-                >
-                  <RotateCcwIcon />
-                  {t('restoreDraft')}
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  disabled={actionPending}
-                  onClick={() =>
-                    void runAction(() => inputRuntime.deleteOutbox(source), t('outboxDeleted'))
-                  }
-                >
-                  <Trash2Icon />
-                  {t('delete')}
-                </Button>
-              </>
-            )}
-          </div>
+          <span className="min-w-0 flex-1">
+            {outbox.status === 'unknown'
+              ? t('sendUnknown')
+              : t('sendFailure', { error: outbox.error ?? t('unknownError') })}
+          </span>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={actionPending}
+            onClick={() =>
+              void runAction(() => inputRuntime.restoreOutbox(source), t('outboxRestored'))
+            }
+          >
+            <RotateCcwIcon />
+            {t('restoreDraft')}
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            disabled={actionPending}
+            onClick={() =>
+              void runAction(() => inputRuntime.deleteOutbox(source), t('outboxDeleted'))
+            }
+          >
+            <Trash2Icon />
+            {t('delete')}
+          </Button>
         </div>
       ) : null}
 
@@ -774,28 +771,37 @@ function L2WorkbenchChatComposerComponent({
             <PromptInputTools data-composer-tools="primary" className={styles.primaryTools}>
               <DropdownMenu>
                 <DropdownMenuTrigger
+                  ref={menuTriggerRef}
                   render={<PromptInputButton tooltip={t('more')} aria-label={t('moreActions')} />}
                 >
                   <EllipsisIcon className="size-4" />
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="start" side="top" className="w-52">
-                  <DropdownMenuGroup>
-                    <DropdownMenuItem
-                      disabled={idleSending || inputState.images.length >= 10}
-                      onClick={() => fileInputRef.current?.click()}
-                    >
-                      <PaperclipIcon className="size-4" />
-                      {t('addImage')}
-                    </DropdownMenuItem>
+                  <DropdownMenuGroup className="peer empty:hidden">
+                    {!mobile ? (
+                      <DropdownMenuItem disabled={imagePickerDisabled} onClick={openImagePicker}>
+                        <PaperclipIcon className="size-4" />
+                        {t('addImage')}
+                      </DropdownMenuItem>
+                    ) : null}
                     <L2GitBranchMenuItem
                       workSession={workSession}
                       runtime={gitRuntime}
                       onOpen={onOpenGitBranchPicker}
                     />
                   </DropdownMenuGroup>
-                  <DropdownMenuSeparator />
+                  <DropdownMenuSeparator className="peer-empty:hidden" />
                   <DropdownMenuGroup>
                     <DropdownMenuLabel>{t('session')}</DropdownMenuLabel>
+                    <DropdownMenuItem
+                      aria-label={t('chatFind')}
+                      aria-keyshortcuts="Control+f Meta+f"
+                      onClick={onOpenFind}
+                    >
+                      <SearchIcon className="size-4" />
+                      {t('chatFind')}
+                      <span className="ml-auto text-xs text-muted-foreground">Ctrl+F</span>
+                    </DropdownMenuItem>
                     <DropdownMenuItem
                       aria-label={t('switchBranch')}
                       disabled={!chatReady || !inputState.loaded || inputState.loading}
@@ -910,6 +916,17 @@ function L2WorkbenchChatComposerComponent({
                 </DropdownMenuContent>
               </DropdownMenu>
 
+              {mobile ? (
+                <PromptInputButton
+                  aria-label={t('addImage')}
+                  tooltip={t('addImage')}
+                  disabled={imagePickerDisabled}
+                  onClick={openImagePicker}
+                >
+                  <PaperclipIcon className="size-4" />
+                </PromptInputButton>
+              ) : null}
+
               {contextUsage && currentModelOption?.contextWindow !== null ? (
                 <L2WorkbenchContextUsage
                   sessionId={workSession.sessionId}
@@ -974,6 +991,7 @@ function L2WorkbenchChatComposerComponent({
                 ready={chatReady}
                 stopping={idleSending || inputState.pendingStart !== null || mainRunning}
                 expanded={showRunningActions}
+                sending={showRunningActions && outbox?.status === 'sending'}
                 sendDisabled={!canSend || sendActionPending}
                 stopDisabled={!chatReady || actionPending}
                 onSend={() => void send()}

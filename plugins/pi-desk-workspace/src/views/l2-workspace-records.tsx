@@ -1,5 +1,17 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
+  ArrowLeft,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  CircleCheck,
+  CircleHelp,
+  CircleX,
+  Clock,
+  ListFilter,
+  Search
+} from 'lucide-react'
+import {
   PluginButton,
   PluginEmptyState,
   PluginInput,
@@ -31,6 +43,15 @@ function RecordRow({
   onToggle
 }: RowProps): React.JSX.Element {
   const label = operationLabel(op)
+  const Mark =
+    op.result === 'success'
+      ? CircleCheck
+      : op.result === 'failed'
+        ? CircleX
+        : op.result === null
+          ? Clock
+          : CircleHelp
+  const duration = op.endedAt === null ? null : workspaceDuration(op.endedAt - op.startedAt)
   return (
     <div
       className="workspace-operation"
@@ -43,16 +64,20 @@ function RecordRow({
         className="workspace-record-row"
         onClick={onToggle}
       >
-        <time title={workspaceTime(op.startedAt, stamp)}>{time.format(op.startedAt)}</time>
+        <span className="workspace-record-mark" data-tone={label.tone}>
+          <Mark size={16} />
+        </span>
         <span>{operationName(op)}</span>
+        <small className="workspace-record-duration">{duration}</small>
         <small data-tone={label.tone}>{label.label}</small>
-        <span aria-hidden="true">{expanded ? '⌄' : '›'}</span>
+        <time title={workspaceTime(op.startedAt, stamp)}>{time.format(op.startedAt)}</time>
+        {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
       </button>
       {expanded ? (
         <div className="workspace-record-content">
           <span className="workspace-caption">
             {op.command} · {workspaceTime(op.startedAt, stamp)}
-            {op.endedAt !== null ? ` · 耗时 ${workspaceDuration(op.endedAt - op.startedAt)}` : ''}
+            {duration ? ` · 耗时 ${duration}` : ''}
           </span>
           {op.summary ? <p className="workspace-preserve-text">{op.summary}</p> : null}
           {active ? <PluginLogViewer path={op.logPath} /> : null}
@@ -129,7 +154,7 @@ export function WorkspaceRecords({
   }
   return (
     <>
-      <section hidden={history} aria-label="近期活动">
+      <section hidden={history} className="workspace-recent" aria-label="近期活动">
         <div className="workspace-records-heading">
           <strong>近期活动</strong>
           {operations.length > 3 ? (
@@ -141,7 +166,7 @@ export function WorkspaceRecords({
                 onHistory(true)
               }}
             >
-              查看全部 {operations.length} 条 ›
+              查看全部 {operations.length} 条 <ChevronRight size={14} />
             </button>
           ) : null}
         </div>
@@ -161,26 +186,28 @@ export function WorkspaceRecords({
                 onHistory(false)
               }}
             >
-              ‹ 返回详情
+              <ArrowLeft size={16} />
+              返回详情
             </button>
             <span className="workspace-caption" role="status">
               {count} / {operations.length} 条
             </span>
           </div>
           <div className="workspace-history-tools">
-            <PluginInput
-              type="search"
-              controlSize="sm"
-              placeholder="查找命令"
-              aria-label="查找命令"
-              value={query}
-              onChange={(e) => {
-                setQuery(e.target.value)
-                resetPosition()
-              }}
-            />
+            <label className="workspace-search">
+              <Search size={16} />
+              <PluginInput
+                type="search"
+                placeholder="查找命令"
+                aria-label="查找命令"
+                value={query}
+                onChange={(e) => {
+                  setQuery(e.target.value)
+                  resetPosition()
+                }}
+              />
+            </label>
             <PluginButton
-              size="sm"
               variant={failed ? 'secondary' : 'ghost'}
               aria-pressed={failed}
               onClick={() => {
@@ -188,7 +215,7 @@ export function WorkspaceRecords({
                 resetPosition()
               }}
             >
-              只看失败
+              {failed ? <Check /> : <ListFilter />}只看失败
             </PluginButton>
           </div>
           <div

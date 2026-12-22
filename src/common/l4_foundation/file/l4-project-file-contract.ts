@@ -57,6 +57,10 @@ export const L4ProjectFilePreviewPathSchema = z
   )
 
 export const L4ProjectFileImagePreviewModeSchema = z.enum(['compressed', 'original'])
+export const L4ProjectFileImageReadModeSchema = z.enum([
+  ...L4ProjectFileImagePreviewModeSchema.options,
+  'thumbnail'
+])
 export const L4ProjectFileImageMimeTypeSchema = z.enum([
   'image/jpeg',
   'image/png',
@@ -156,4 +160,5 @@ export type L4ProjectContentMatch = z.infer<typeof L4ProjectContentMatchSchema>
 export type L4ProjectFileSearch = z.infer<typeof L4ProjectFileSearchSchema>
 export type L4ProjectFileContent = z.infer<typeof L4ProjectFileContentSchema>
 export type L4ProjectFileImagePreviewMode = z.infer<typeof L4ProjectFileImagePreviewModeSchema>
+export type L4ProjectFileImageReadMode = z.infer<typeof L4ProjectFileImageReadModeSchema>
 export type L4ProjectFileImageMimeType = z.infer<typeof L4ProjectFileImageMimeTypeSchema>

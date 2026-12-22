@@ -24,3 +24,32 @@
   border-left-color: color-mix(in oklab, var(--border) 35%, transparent);
   padding-left: 3px;
 }
+
+.sidebarTree [role='tree'] > div {
+  padding-inline: 6px;
+}
+
+.sidebarTree [role='treeitem']:not([aria-expanded]),
+.sidebarTree [role='treeitem'][aria-expanded] > div:first-child {
+  min-height: 28px;
+  gap: 8px;
+  border-radius: 6px;
+  padding-inline: 8px;
+}
+
+.sidebarTree [role='treeitem'][aria-expanded] > div:first-child > button {
+  min-height: 28px;
+  gap: 8px;
+}
+
+.sidebarTree [role='treeitem']:not([aria-expanded]) > span:first-child,
+.sidebarTree [role='treeitem'][aria-expanded] > div:first-child > button > span:first-child {
+  width: 14px;
+  margin-right: -2px;
+}
+
+.sidebarTree [data-slot='collapsible-content'] > div {
+  margin-left: 15px;
+  border-left-color: var(--border);
+  padding-left: 0;
+}

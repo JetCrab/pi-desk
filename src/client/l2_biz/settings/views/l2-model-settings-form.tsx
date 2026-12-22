@@ -101,6 +101,10 @@ export function tokensToK(tokens: number): string {
     : String(whole)
 }
 
+export function formatModelCapacity(tokens: number): string {
+  return tokens % 1_000_000 === 0 ? `${tokens / 1_000_000}M` : `${tokensToK(tokens)}K`
+}
+
 export function kToTokens(value: string): number | null {
   if (!/^\d+(?:\.\d{0,3})?$/.test(value)) return null
   const [whole, fraction = ''] = value.split('.')

@@ -10,6 +10,7 @@ import {
 } from '@common/l4_foundation/realtime/l4-app-websocket-contract'
 import { getL1AppSocketRuntimeBridge } from './l1-app-socket-bridge'
 import { getL1WebAuthRuntimeBridge } from './l1-web-auth-bridge'
+import { isL1SandboxAsset, matchL1PreviewHttp, serveL1PreviewHttp } from './l1-preview-http'
 import type { L4PiDeskPackageMaintenanceRequest } from '@server/l4_foundation/pi/l4-pi-desk-process-control'
 import type { L4EnvironmentMaintenanceRequest } from '@server/l4_foundation/environment/l4-environment-operations'
 import { WebSocketServer } from 'ws'
@@ -210,9 +211,13 @@ async function startServer(): Promise<void> {
       endShutdownResponse(request, response)
       return
     }
-    if (!allowHttpRequest(request, response, hostname)) return
+    const preview = matchL1PreviewHttp(request)
+    // sandbox 没有宿主 Cookie，仅站点子资源按临时目录授权，绝不转发给 Next。
+    if (!(preview && isL1SandboxAsset(preview)) && !allowHttpRequest(request, response, hostname))
+      return
 
-    const handle = (): Promise<void> => requestHandler(request, response)
+    const handle = (): Promise<void> =>
+      preview ? serveL1PreviewHttp(request, response, preview) : requestHandler(request, response)
     const handled =
       request.method === 'POST' && request.url?.split('?', 1)[0] === LOGIN_API_PATH
         ? withL4LoginSource(request, handle)

@@ -15,6 +15,7 @@ import {
   L4ProjectDirectoryPathSchema,
   L4ProjectFileImageMimeTypeSchema,
   L4ProjectFileImagePreviewModeSchema,
+  L4ProjectFileImageReadModeSchema,
   L4ProjectFilePathSchema,
   L4ProjectFilePreviewPathSchema
 } from '@common/l4_foundation/file/l4-project-file-contract'
@@ -65,7 +66,7 @@ export const L2WorkSessionFileImageMimeTypeSchema = L4ProjectFileImageMimeTypeSc
 
 export const L2WorkSessionFileGetRequestSchema = L2WorkSessionFileProjectRefSchema.extend({
   path: L2WorkSessionFilePreviewPathSchema,
-  imagePreviewMode: L2WorkSessionFileImagePreviewModeSchema
+  imagePreviewMode: L4ProjectFileImageReadModeSchema
 }).strict()
 
 export const L2WorkSessionFileGetResponseSchema = L4ProjectFileContentSchema

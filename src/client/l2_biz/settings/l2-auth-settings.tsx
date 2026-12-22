@@ -66,8 +66,8 @@ export function L2AuthSettings(): React.JSX.Element {
       </header>
       {state.settings ? (
         <>
-          <div className="divide-y rounded-xl border bg-card px-4 @min-[38rem]:px-5">
-            <div className="flex min-h-15 flex-wrap items-center gap-2 py-3.5 @min-[32rem]:min-h-18 @min-[32rem]:gap-3">
+          <div className="overflow-hidden rounded-xl border bg-card">
+            <div className="flex min-h-15 flex-wrap items-center gap-2 px-4 py-3.5 @min-[32rem]:min-h-18 @min-[32rem]:gap-3 @min-[38rem]:px-5">
               <StatusIcon className="size-4.5 shrink-0 text-foreground/80" aria-hidden="true" />
               <span className="font-medium">{t('protection')}</span>
               <span
@@ -116,7 +116,6 @@ export function L2AuthSettings(): React.JSX.Element {
                       align="end"
                       positionerClassName="z-[120]"
                       className="w-max min-w-36 gap-0 p-1"
-                      finalFocus
                     >
                       <Button
                         variant="ghost"
@@ -170,7 +169,6 @@ export function L2AuthSettings(): React.JSX.Element {
               <L4AppDialogContent
                 className="z-[120] max-w-[28.5rem]"
                 backdropClassName="z-[115]"
-                finalFocus
                 showCloseButton={!state.saving}
               >
                 <L4AppDialogHeader className="px-5 pt-5 pr-12">

@@ -28,7 +28,7 @@ export const L3_CONVERSATION_LOCALE_MESSAGES = {
     messageCopyFailed: 'Could not copy the message. Please copy it manually.',
     copied: 'Copied',
     copyMessage: 'Copy message',
-    resendMessage: 'Resend',
+    editMessage: 'Edit message',
     usage: 'Input {{input}} / Output {{output}} / Cached input {{cached}} / {{cost}}',
     chatImage: 'Chat image {{count}}',
     imageLoading: 'Loading image…',
@@ -96,7 +96,8 @@ export const L3_CONVERSATION_LOCALE_MESSAGES = {
       kind: { package: 'Package', extension: 'Local extension' },
       status: {
         ready: 'Loaded',
-        available: 'Available',
+        enabled: 'Enabled',
+        available: 'Not loaded',
         disabled: 'Disabled',
         failed: 'Load failed'
       },
@@ -186,7 +187,7 @@ export const L3_CONVERSATION_LOCALE_MESSAGES = {
     messageCopyFailed: '复制消息失败，请手动复制。',
     copied: '已复制',
     copyMessage: '复制消息',
-    resendMessage: '重发',
+    editMessage: '编辑消息',
     usage: '输入 {{input}} / 输出 {{output}} / 输入缓存 {{cached}} / {{cost}}',
     chatImage: '聊天图片 {{count}}',
     imageLoading: '加载图片…',
@@ -252,7 +253,13 @@ export const L3_CONVERSATION_LOCALE_MESSAGES = {
       environment: { development: '开发环境', production: '正式环境' },
       mode: { basic: '基础模式', normal: '正常模式' },
       kind: { package: '插件包', extension: '本地扩展' },
-      status: { ready: '已加载', available: '可用', disabled: '已禁用', failed: '加载失败' },
+      status: {
+        ready: '已加载',
+        enabled: '已启用',
+        available: '未加载',
+        disabled: '已禁用',
+        failed: '加载失败'
+      },
       action: { add: '安装', update: '更新', del: '卸载', apply: '加载变更' },
       phase: {
         queued: '排队中',

@@ -95,20 +95,24 @@ export function workspaceProjectName(cwd: string): string {
 }
 
 export function workspaceGroups(workspaces: WorkspaceSnapshotItem[]): {
+  current: WorkspaceSnapshotItem | undefined
   occupied: WorkspaceSnapshotItem[]
   available: WorkspaceSnapshotItem[]
 } {
   return {
+    current: workspaces.find((workspace) => workspace.active),
     occupied: workspaces
-      .filter((workspace) => workspace.status === 'occupied')
+      .filter((workspace) => workspace.status === 'occupied' && !workspace.active)
       .sort((left, right) => right.occupation!.occupiedAt - left.occupation!.occupiedAt),
     available: workspaces.filter((workspace) => workspace.status === 'available')
   }
 }
 
 export function workspaceDuration(milliseconds: number): string {
-  const minutes = Math.floor(Math.max(0, milliseconds) / 60_000)
-  if (minutes === 0) return '不到 1 分钟'
+  const seconds = Math.floor(Math.max(0, milliseconds) / 1000)
+  if (!seconds) return '不到 1 秒'
+  if (seconds < 60) return `${seconds} 秒`
+  const minutes = Math.floor(seconds / 60)
   if (minutes < 60) return `${minutes} 分钟`
   const hours = Math.floor(minutes / 60)
   if (hours < 24) return `${hours} 小时 ${minutes % 60} 分钟`

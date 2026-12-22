@@ -1,8 +1,9 @@
 'use client'
 
 import { ArrowRightIcon } from 'lucide-react'
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { L4LoadingSpinner } from '@client/l4_foundation/ui/loading/l4-loading-spinner'
 import { PromptInputButton } from '@client/l4_foundation/ui/ai-elements/prompt-input'
 import styles from '../l2-workbench-chat-composer.module.css'
 
@@ -92,10 +93,25 @@ function ComposerMorphIcon({ stopping }: { stopping: boolean }): React.JSX.Eleme
   )
 }
 
+function PendingSendIcon(): React.JSX.Element {
+  const [showSpinner, setShowSpinner] = useState(false)
+  useEffect(() => {
+    const timer = window.setTimeout(() => setShowSpinner(true), 500)
+    return () => window.clearTimeout(timer)
+  }, [])
+
+  return showSpinner ? (
+    <L4LoadingSpinner aria-hidden="true" />
+  ) : (
+    <ArrowRightIcon className="size-4" />
+  )
+}
+
 interface L2WorkbenchComposerActionsProps {
   ready: boolean
   stopping: boolean
   expanded: boolean
+  sending: boolean
   sendDisabled: boolean
   stopDisabled: boolean
   onSend: () => void
@@ -106,6 +122,7 @@ export function L2WorkbenchComposerActions({
   ready,
   stopping,
   expanded,
+  sending,
   sendDisabled,
   stopDisabled,
   onSend,
@@ -113,6 +130,7 @@ export function L2WorkbenchComposerActions({
 }: L2WorkbenchComposerActionsProps): React.JSX.Element {
   const { t } = useTranslation('workbench')
   const mainLabel = stopping ? t('stopResponse') : ready ? t('send') : t('synchronizing')
+  const steerLabel = sending ? t('sending') : t('steerNow')
 
   return (
     <div className={styles.actions} data-composer-actions data-expanded={expanded}>
@@ -120,13 +138,14 @@ export function L2WorkbenchComposerActions({
         <div className={styles.runningActions} data-composer-running-actions>
           <PromptInputButton
             className={styles.actionButton}
-            tooltip={t('steerNow')}
-            aria-label={t('steerNow')}
+            tooltip={steerLabel}
+            aria-label={steerLabel}
+            aria-busy={sending}
             variant="secondary"
             disabled={!expanded || sendDisabled}
             onClick={onSend}
           >
-            <ArrowRightIcon className="size-4" />
+            {sending ? <PendingSendIcon /> : <ArrowRightIcon className="size-4" />}
           </PromptInputButton>
         </div>
       </div>

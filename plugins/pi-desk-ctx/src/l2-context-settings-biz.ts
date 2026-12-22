@@ -12,9 +12,7 @@ import {
 } from './context-settings.js'
 
 export interface RuleDraft {
-  currentEnabled: boolean
   currentK: string
-  projectedEnabled: boolean
   projectedK: string
 }
 
@@ -68,13 +66,19 @@ function profileToDraft(profile: ContextIgnoreProfile): ProfileDraft {
     keepRecentUserTurns: String(profile.keepRecentUserTurns),
     processBudgetK: String(profile.processTokenBudget / 1000),
     rules: profile.rules.map((rule) => ({
-      currentEnabled: rule.currentTokensAtLeast !== undefined,
       currentK:
         rule.currentTokensAtLeast === undefined ? '' : String(rule.currentTokensAtLeast / 1000),
-      projectedEnabled: rule.projectedTokensAtMost !== undefined,
       projectedK:
         rule.projectedTokensAtMost === undefined ? '' : String(rule.projectedTokensAtMost / 1000)
     }))
+  }
+}
+
+export function newProfileDraft(): ProfileDraft {
+  const recommended = defaultContextIgnoreSettings().profiles[1]!
+  return {
+    ...profileToDraft({ ...recommended, checkpointTokens: undefined, rules: [] }),
+    maxContextK: ''
   }
 }
 
@@ -203,20 +207,20 @@ function draftToSettings(draft: SettingsDraft): ContextIgnoreSettings {
       ),
       processTokenBudget: amount(profile.processBudgetK, 'processBudgetK', '过程用量上限'),
       rules: profile.rules.map((rule, index) => {
-        if (!rule.currentEnabled && !rule.projectedEnabled) {
+        if (!rule.currentK.trim() && !rule.projectedK.trim()) {
           throw new InvalidDraft({
             profileKey: profile.key,
             field: `rule-${index}`,
-            message: '请至少选择一个条件'
+            message: '每条规则至少填写一个条件'
           })
         }
         return {
-          ...(rule.currentEnabled
+          ...(rule.currentK.trim()
             ? {
                 currentTokensAtLeast: amount(rule.currentK, `current-${index}`, '当前用量')
               }
             : {}),
-          ...(rule.projectedEnabled
+          ...(rule.projectedK.trim()
             ? {
                 projectedTokensAtMost: amount(
                   rule.projectedK,
@@ -232,14 +236,20 @@ function draftToSettings(draft: SettingsDraft): ContextIgnoreSettings {
   return parseContextIgnoreSettings({ enabled: draft.enabled, profiles, imageBudget })
 }
 
-function sortProfiles(profiles: ProfileDraft[]): ProfileDraft[] {
-  return [...profiles].sort((left, right) => {
-    if (left.maxContextK === null) return 1
-    if (right.maxContextK === null) return -1
-    if (left.maxContextK === '') return 1
-    if (right.maxContextK === '') return -1
-    return Number(left.maxContextK) - Number(right.maxContextK)
-  })
+export function validateDraft(draft: SettingsDraft): {
+  settings: ContextIgnoreSettings | null
+  issue: DraftIssue | null
+  error: string | null
+} {
+  try {
+    return { settings: draftToSettings(draft), issue: null, error: null }
+  } catch (cause) {
+    return {
+      settings: null,
+      issue: cause instanceof InvalidDraft ? cause.issue : null,
+      error: cause instanceof Error ? cause.message : String(cause)
+    }
+  }
 }
 
 function comparableDraft(draft: SettingsDraft): string {
@@ -265,9 +275,7 @@ export interface ContextSettingsController {
   selectProfile(key: number): void
   updateProfile(update: Partial<ProfileDraft>): void
   updateRule(index: number, update: Partial<RuleDraft>): void
-  sortProfiles(): void
-  addProfile(): void
-  deleteProfile(): void
+  replaceProfiles(profiles: ProfileDraft[], activeKey: number): void
   addRule(): void
   removeRule(index: number): void
   cancel(): void
@@ -296,17 +304,7 @@ export function useContextSettings(
   const dirtyRef = useRef(dirty)
   const profile =
     draft.profiles.find((candidate) => candidate.key === activeKey) ?? draft.profiles[0]!
-  const validation = useMemo(() => {
-    try {
-      return { settings: draftToSettings(draft), issue: null, error: null }
-    } catch (cause) {
-      return {
-        settings: null,
-        issue: cause instanceof InvalidDraft ? cause.issue : null,
-        error: cause instanceof Error ? cause.message : String(cause)
-      }
-    }
-  }, [draft])
+  const validation = useMemo(() => validateDraft(draft), [draft])
 
   useEffect(() => {
     dirtyRef.current = dirty
@@ -443,27 +441,13 @@ export function useContextSettings(
         )
       })
     },
-    sortProfiles() {
-      setDraft((current) => ({ ...current, profiles: sortProfiles(current.profiles) }))
-    },
-    addProfile() {
-      const recommended = defaultContextIgnoreSettings().profiles[1]!
-      const next = profileToDraft({ ...recommended, checkpointTokens: undefined, rules: [] })
-      next.maxContextK = ''
-      setDraft((current) => ({ ...current, profiles: sortProfiles([...current.profiles, next]) }))
-      setActiveKey(next.key)
-    },
-    deleteProfile() {
-      const next = draft.profiles.filter((candidate) => candidate.key !== profile.key)
-      setDraft({ ...draft, profiles: next })
-      setActiveKey(next[0]!.key)
+    replaceProfiles(profiles, key) {
+      setDraft((current) => ({ ...current, profiles }))
+      setActiveKey(key)
     },
     addRule() {
       updateProfile({
-        rules: [
-          ...profile.rules,
-          { currentEnabled: true, currentK: '', projectedEnabled: true, projectedK: '' }
-        ]
+        rules: [...profile.rules, { currentK: '', projectedK: '' }]
       })
     },
     removeRule(index) {

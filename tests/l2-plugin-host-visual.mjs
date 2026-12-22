@@ -105,7 +105,7 @@ const mobileSidebarOutput = join(
   'temp',
   '验收',
   '客户端_移动端',
-  '快捷入口__六项均衡.png'
+  '快捷入口__六项居中.png'
 )
 const mobileApplicationOutput = join(
   projectRoot,
@@ -801,6 +801,32 @@ async function rightClickAriaLabel(client, label) {
   })
 }
 
+async function assertShortcutLayout(client) {
+  const layout = await evaluate(
+    client,
+    `(() => {
+    const footer = document.querySelector('[aria-label="快捷入口"]');
+    const buttons = [...footer.querySelectorAll('button')];
+    const bounds = footer.getBoundingClientRect();
+    const rects = buttons.map(button => button.getBoundingClientRect());
+    return {
+      labels: buttons.map(button => button.title),
+      iconsOnly: buttons.every(button => !button.innerText.trim() && button.querySelector('svg')),
+      rows: new Set(rects.map(rect => Math.round(rect.top))).size,
+      centered: Math.abs(rects[0].left - bounds.left - (bounds.right - rects.at(-1).right)) < 1,
+      reachable: rects.every(rect => rect.width >= 28 && rect.height >= 28 && rect.left >= bounds.left && rect.right <= bounds.right)
+    }
+  })()`
+  )
+  assert.deepEqual(layout, {
+    labels: ['Fixture 应用', '入口 1', '入口 2', '入口 3', '入口 4', '设置'],
+    iconsOnly: true,
+    rows: 1,
+    centered: true,
+    reachable: true
+  })
+}
+
 async function refreshFixtureWorkSessionSnapshot(client) {
   const created = await evaluate(
     client,
@@ -814,7 +840,7 @@ async function refreshFixtureWorkSessionSnapshot(client) {
   assert.equal(created.ok, true, created.body?.msg)
   await waitFor(
     client,
-    `document.querySelectorAll('[data-testid^="work-session-delete-"]').length === 2`,
+    `document.querySelectorAll('[data-testid^="work-session-row-"]').length === 2`,
     '新增会话 Snapshot 已应用'
   )
 
@@ -830,7 +856,7 @@ async function refreshFixtureWorkSessionSnapshot(client) {
   assert.equal(deleted.ok, true, deleted.body?.msg)
   await waitFor(
     client,
-    `document.querySelectorAll('[data-testid^="work-session-delete-"]').length === 1`,
+    `document.querySelectorAll('[data-testid^="work-session-row-"]').length === 1`,
     '删除会话 Update 已应用'
   )
 }
@@ -916,7 +942,7 @@ async function assertFilePreviews(client) {
       nativeVirtualKeyCode: 27
     })
   }
-  const assertStandaloneChrome = async () => {
+  const assertStandaloneChrome = async (html = false) => {
     assert.deepEqual(
       await evaluate(
         client,
@@ -936,7 +962,7 @@ async function assertFilePreviews(client) {
         hasFileTabs: false,
         hasProjectDirectory: false,
         hasProjectFiles: false,
-        hasDisplayMode: false,
+        hasDisplayMode: html,
         hasSessionWorkspace: false
       },
       'standalone 不得带入会话文件Chrome'
@@ -953,7 +979,15 @@ async function assertFilePreviews(client) {
   await clickText(client, '桌面端 HTML 最终验收')
   const standaloneHtmlVisible = `document.querySelector(${JSON.stringify(`${standaloneSelector} iframe[title="artifact.html HTML 预览"]`)}) !== null`
   await waitFor(client, standaloneHtmlVisible, '交付物进入独立HTML预览')
-  await assertStandaloneChrome()
+  await assertStandaloneChrome(true)
+  await clickText(client, '源码')
+  await waitFor(
+    client,
+    `document.querySelector('${standaloneSelector} [data-testid="code-preview"]')?.textContent.includes('内联脚本已运行')`,
+    '独立 HTML 切到源码'
+  )
+  await clickText(client, '预览')
+  await waitFor(client, standaloneHtmlVisible, '独立 HTML 恢复预览')
   assert.deepEqual(
     await sessionFileState(),
     beforeDesktopStandalone,
@@ -1127,7 +1161,7 @@ async function assertFilePreviews(client) {
   const beforeMobileStandalone = await sessionFileState()
   await clickText(client, '桌面端 HTML 最终验收')
   await waitFor(client, standaloneHtmlVisible, '手机交付物进入独立HTML预览')
-  await assertStandaloneChrome()
+  await assertStandaloneChrome(true)
   assert.deepEqual(
     await sessionFileState(),
     beforeMobileStandalone,
@@ -1268,13 +1302,18 @@ async function main() {
 
     await navigate(client, `http://127.0.0.1:${appPort}/`)
     await setViewport(client, 1440, 900, false)
-    await waitFor(client, `document.body.innerText.includes('Fixture 应用')`, '插件应用入口显示')
+    await waitFor(
+      client,
+      `document.querySelector('[aria-label="Fixture 应用"]') !== null`,
+      '插件应用入口显示'
+    )
     await clickText(client, '插件平台视觉项目')
     await waitFor(client, `document.body.innerText.includes('聊天状态会在插件')`, '聊天显示')
     await evaluate(
       client,
       `document.querySelectorAll('nextjs-portal').forEach((element) => { element.style.display = 'none' })`
     )
+    await assertShortcutLayout(client)
     if (process.argv.includes('--files-only')) {
       await assertFilePreviews(client)
       return
@@ -1295,35 +1334,6 @@ async function main() {
     assert.equal(startupUiChunkRequests, 0)
     assert.ok(startupBrowserRequests >= startupEntryRequests)
     assert.equal(await evaluate(client, `window.__uiFixtureFactoryCount`), 1)
-    const desktopShortcutLayout = await evaluate(
-      client,
-      `(() => {
-        const footer = document.querySelector('[aria-label="快捷入口"]');
-        const buttons = [...footer.querySelectorAll('button')];
-        const rowItemCounts = new Map();
-        for (const button of buttons) {
-          const top = Math.round(button.getBoundingClientRect().top);
-          rowItemCounts.set(top, (rowItemCounts.get(top) ?? 0) + 1);
-        }
-        return {
-          labels: buttons.map((button) => button.textContent.trim()),
-          rowItemCounts: [...rowItemCounts.values()],
-          widths: buttons.map((button) => button.getBoundingClientRect().width),
-          heights: buttons.map((button) => button.getBoundingClientRect().height)
-        };
-      })()`
-    )
-    assert.deepEqual(desktopShortcutLayout.labels, [
-      '设置',
-      'Fixture 应用',
-      '入口 1',
-      '入口 2',
-      '入口 3',
-      '入口 4'
-    ])
-    assert.deepEqual(desktopShortcutLayout.rowItemCounts, [3, 3])
-    assert.ok(desktopShortcutLayout.widths.every((width) => Math.abs(width - 56) < 0.1))
-    assert.ok(desktopShortcutLayout.heights.every((height) => Math.abs(height - 56) < 0.1))
     const desktopSidebar = await screenshot(client)
 
     await clickAriaLabel(client, '显示交付物')
@@ -1514,7 +1524,7 @@ async function main() {
     const desktopCapabilities = await screenshot(client)
     await clickAriaLabel(client, '关闭弹窗')
 
-    await clickText(client, 'Fixture 应用')
+    await clickAriaLabel(client, 'Fixture 应用')
     await waitFor(
       client,
       `document.body.innerText.includes('Fixture 发布中心')`,
@@ -1627,7 +1637,7 @@ async function main() {
     assert.equal(await evaluate(client, `window.__uiFixtureFactoryCount`), 1)
     await clickAriaLabel(client, '关闭弹窗')
 
-    await clickText(client, '设置')
+    await clickSelector(client, '[data-testid="sidebar-shortcuts"] button[title="设置"]')
     await clickAriaLabel(client, '展开或收起插件设置')
     await waitFor(client, `document.body.innerText.includes('Fixture 设置')`, '插件设置导航')
     await clickText(client, 'Fixture 设置')
@@ -1713,7 +1723,11 @@ async function main() {
       '移动端工作会话布局'
     )
     await clickAriaLabel(client, '显示工作会话菜单')
-    await waitFor(client, `document.body.innerText.includes('Fixture 应用')`, '移动端插件应用入口')
+    await waitFor(
+      client,
+      `document.querySelector('[aria-label="Fixture 应用"]') !== null`,
+      '移动端插件应用入口'
+    )
     await clickText(client, '新会话')
     await waitFor(
       client,
@@ -1734,35 +1748,7 @@ async function main() {
     await waitFor(client, `window.__fixtureSidebarMounts === 3`, '移动端 Sidebar 重新 mount')
     await clickAriaLabel(client, '显示工作会话')
     await waitFor(client, `window.__fixtureSidebarDisposes === 3`, '移动端切换 Tab dispose')
-    const mobileShortcutLayout = await evaluate(
-      client,
-      `(() => {
-        const footer = document.querySelector('[aria-label="快捷入口"]');
-        const buttons = [...footer.querySelectorAll('button')];
-        const rowItemCounts = new Map();
-        for (const button of buttons) {
-          const top = Math.round(button.getBoundingClientRect().top);
-          rowItemCounts.set(top, (rowItemCounts.get(top) ?? 0) + 1);
-        }
-        return {
-          labels: buttons.map((button) => button.textContent.trim()),
-          rowItemCounts: [...rowItemCounts.values()],
-          widths: buttons.map((button) => button.getBoundingClientRect().width),
-          heights: buttons.map((button) => button.getBoundingClientRect().height)
-        };
-      })()`
-    )
-    assert.deepEqual(mobileShortcutLayout.labels, [
-      '设置',
-      'Fixture 应用',
-      '入口 1',
-      '入口 2',
-      '入口 3',
-      '入口 4'
-    ])
-    assert.deepEqual(mobileShortcutLayout.rowItemCounts, [3, 3])
-    assert.ok(mobileShortcutLayout.widths.every((width) => Math.abs(width - 56) < 0.1))
-    assert.ok(mobileShortcutLayout.heights.every((height) => Math.abs(height - 56) < 0.1))
+    await assertShortcutLayout(client)
     const mobileSidebar = await screenshot(client)
     await clickAriaLabel(client, '设置，有扩展异常')
     await clickAriaLabel(client, '当前设置分类')
@@ -1811,7 +1797,7 @@ async function main() {
 
     await clickAriaLabel(client, '关闭弹窗')
     await clickAriaLabel(client, '显示工作会话菜单')
-    await clickText(client, 'Fixture 应用')
+    await clickAriaLabel(client, 'Fixture 应用')
     await waitFor(
       client,
       `document.body.innerText.includes('Fixture 发布中心')`,

@@ -166,6 +166,11 @@
   --pi-desk-plugin-radius: var(--radius);
 }
 
+.pi-desk-ui-dialog {
+  --pi-desk-plugin-popover: var(--background);
+  --pi-desk-plugin-popover-foreground: var(--foreground);
+}
+
 [data-pi-desk-kind='session-sidebar-tab'] {
   --pi-desk-plugin-background: var(--sidebar);
 }

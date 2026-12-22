@@ -4,7 +4,8 @@ import { Maximize2Icon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { L3_STREAMDOWN_ZH_TRANSLATIONS } from '@common/l3_modules/conversation/l3-conversation-locale-messages'
 import { useL4Region } from '@client/l4_foundation/locale/l4-region-provider'
-import { useMemo, useState, type ComponentProps, type MouseEvent } from 'react'
+import { useMemo, useRef, useState, type ComponentProps, type MouseEvent } from 'react'
+import { defaultTranslations, extractTableDataFromElement, tableDataToMarkdown } from 'streamdown'
 import type { MessageResponseProps } from '@client/l4_foundation/ui/ai-elements/message'
 import { MessageResponse } from '@client/l4_foundation/ui/ai-elements/message'
 import { copyL4BrowserText } from '@client/l4_foundation/lib/l4-browser-clipboard'
@@ -17,6 +18,7 @@ import {
   L4_MARKDOWN_REMARK_PLUGINS
 } from '@client/l4_foundation/ui/markdown/l4-markdown'
 import { useL4AppToast } from '@client/l4_foundation/ui/l4-app-toast'
+import { MessageCopyAction } from './l3-conversation-copy-action'
 import styles from './l3-conversation-markdown.module.css'
 
 const COMPACT_CODE_CONTROLS = {
@@ -40,6 +42,36 @@ function getCodeCopyText(target: EventTarget | null): string | null {
     copyButton
       .closest<HTMLElement>('[data-streamdown="code-block"]')
       ?.querySelector<HTMLElement>('[data-streamdown="code-block-body"]')?.textContent ?? null
+  )
+}
+
+function L3ConversationMarkdownTable({
+  className,
+  ...props
+}: ComponentProps<'table'> & { node?: unknown }): React.JSX.Element {
+  delete props.node
+  const tableRef = useRef<HTMLTableElement>(null)
+  const { locale } = useL4Region()
+  const translations = locale === 'zh-CN' ? L3_STREAMDOWN_ZH_TRANSLATIONS : defaultTranslations
+
+  const getMarkdown = (): string => {
+    return tableDataToMarkdown(extractTableDataFromElement(tableRef.current!))
+  }
+
+  return (
+    <div data-streamdown="table-wrapper">
+      <div className={styles.tableCopy}>
+        <MessageCopyAction text={getMarkdown} copyLabel={translations.copyTable} />
+      </div>
+      <div className="overflow-auto rounded-md border border-border bg-background">
+        <table
+          {...props}
+          ref={tableRef}
+          data-streamdown="table"
+          className={cn('w-full divide-y divide-border', className)}
+        />
+      </div>
+    </div>
   )
 }
 
@@ -156,7 +188,8 @@ export function L3ConversationMarkdown({
           ...L4_MARKDOWN_COMPONENTS,
           ...components,
           a: L3ConversationMarkdownLink,
-          img: L3ConversationMarkdownImage
+          img: L3ConversationMarkdownImage,
+          table: L3ConversationMarkdownTable
         }}
         {...props}
         translations={locale === 'zh-CN' ? L3_STREAMDOWN_ZH_TRANSLATIONS : undefined}

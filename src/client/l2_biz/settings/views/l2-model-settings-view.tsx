@@ -1,7 +1,7 @@
 'use client'
 
-import { CodeIcon, MoreHorizontalIcon, RefreshCwIcon, SaveIcon } from 'lucide-react'
-import { useState } from 'react'
+import { CodeIcon, MoreHorizontalIcon, RefreshCwIcon } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
 import { L4LoadingSpinner } from '@client/l4_foundation/ui/loading/l4-loading-spinner'
 import { useTranslation } from 'react-i18next'
 import type { BrowserBeforeLeaveHandler } from '@jetcrab/pi-desk-sdk/browser'
@@ -32,14 +32,14 @@ function ModelSettingsPlaceholder({
   const { t } = useTranslation('settings')
   return (
     <div
-      className="@container flex h-full flex-col items-center justify-center gap-3 bg-card text-sm text-muted-foreground"
+      className="@container flex h-full flex-col items-center justify-center gap-3 bg-background text-sm text-muted-foreground"
       aria-busy={loading}
     >
       {loading ? (
-        <div className="flex size-full">
+        <div className="flex size-full @min-[44rem]:py-4 @min-[44rem]:pl-4 @min-[51rem]:py-5 @min-[51rem]:pl-5">
           <div
             aria-hidden="true"
-            className="hidden w-60 shrink-0 space-y-4 border-r bg-sidebar p-4 @3xl:block"
+            className="hidden w-[clamp(14.5rem,30%,17.5rem)] shrink-0 space-y-4 rounded-xl border bg-sidebar p-3 @min-[44rem]:block"
           >
             <div className="h-8 rounded-lg border" />
             <div className="h-4 w-1/2 rounded bg-muted" />
@@ -66,10 +66,12 @@ function ModelSettingsPlaceholder({
 }
 
 export function L2ModelSettingsView({
+  sectionHeading,
   onBeforeLeaveChange,
   connectionReady = false,
   initialTab
 }: {
+  sectionHeading: ReactNode
   onBeforeLeaveChange: (handler: BrowserBeforeLeaveHandler | null) => void
   initialTab?: ModelSettingsTab
   connectionReady?: boolean
@@ -117,15 +119,18 @@ export function L2ModelSettingsView({
 
   return (
     <div className="@container/model-settings flex h-full min-h-0 flex-col">
-      <div className="flex shrink-0 items-center justify-between gap-2 border-b p-4">
-        <L4ChoiceGroup<ModelSettingsTab>
-          label={t('models')}
-          layout="segmented"
-          value={tab}
-          options={MODEL_SETTINGS_TABS.map((option) => ({ ...option, label: t(option.label) }))}
-          onChange={selectTab}
-        />
-        <div className="hidden gap-2 @[40rem]/model-settings:flex">
+      <header className="flex shrink-0 flex-wrap items-center gap-x-5 gap-y-3 p-4 pr-14 @3xl:pl-6">
+        {sectionHeading}
+        <div className="order-last flex w-full @lg:order-none @lg:w-auto [&_[role=radio]]:px-3 [&_[role=radiogroup]]:bg-secondary">
+          <L4ChoiceGroup<ModelSettingsTab>
+            label={t('models')}
+            layout="segmented"
+            value={tab}
+            options={MODEL_SETTINGS_TABS.map((option) => ({ ...option, label: t(option.label) }))}
+            onChange={selectTab}
+          />
+        </div>
+        <div className="ml-auto hidden items-center gap-2 text-muted-foreground @[45rem]/model-settings:flex">
           <Button
             type="button"
             variant="ghost"
@@ -138,7 +143,7 @@ export function L2ModelSettingsView({
           </Button>
           <Button
             type="button"
-            variant="outline"
+            variant="ghost"
             size="sm"
             title={
               catalogUpdatedAt
@@ -166,7 +171,7 @@ export function L2ModelSettingsView({
                 variant="ghost"
                 size="icon-sm"
                 aria-label={t('modelMoreActions')}
-                className="shrink-0 @[40rem]/model-settings:hidden"
+                className="ml-auto shrink-0 @[45rem]/model-settings:hidden"
               >
                 <MoreHorizontalIcon />
               </Button>
@@ -201,7 +206,7 @@ export function L2ModelSettingsView({
             </Button>
           </PopoverContent>
         </Popover>
-      </div>
+      </header>
 
       <div
         className={cn(
@@ -246,36 +251,43 @@ export function L2ModelSettingsView({
           </>
         ) : null}
       </div>
-      {settings ? (
-        <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t bg-card px-4 py-3">
+      {settings && formDirty ? (
+        <footer className="flex shrink-0 flex-wrap items-center gap-1 border-t bg-background px-3 py-3 @[21rem]/model-settings:gap-2 @[21rem]/model-settings:px-4 @[32rem]/model-settings:px-6">
           <span
             className={cn('text-xs text-muted-foreground', formInvalid && 'text-destructive')}
             role="status"
           >
-            {formInvalid
-              ? t('fixModelInputs')
-              : formDirty
-                ? t('modelDraftPending')
-                : t('modelDraftClean')}
+            {formInvalid ? (
+              t('fixModelInputs')
+            ) : (
+              <>
+                <span className="@[23rem]/model-settings:hidden">{t('modelUnsaved')}</span>
+                <span className="hidden @[23rem]/model-settings:inline">
+                  {t('modelDraftPending')}
+                </span>
+              </>
+            )}
           </span>
-          <div className="flex gap-2">
+          <div className="ml-auto flex @[21rem]/model-settings:gap-2">
             <Button
               type="button"
               variant="ghost"
-              size="sm"
-              disabled={saving || !formDirty || serviceDirty}
+              aria-label={t('revertModels')}
+              disabled={saving || serviceDirty}
               onClick={revertConfig}
             >
-              {t('revertModels')}
+              <span className="@[21rem]/model-settings:hidden">{t('modelRevertShort')}</span>
+              <span className="hidden @[21rem]/model-settings:inline">{t('revertModels')}</span>
             </Button>
             <Button
               type="button"
-              size="sm"
+              aria-label={t('saveModels')}
               onClick={saveConfig}
-              disabled={saving || !formDirty || formInvalid || serviceDirty}
+              disabled={saving || formInvalid || serviceDirty}
             >
-              {saving ? <L4LoadingSpinner /> : <SaveIcon />}
-              {t('saveModels')}
+              {saving ? <L4LoadingSpinner /> : null}
+              <span className="@[21rem]/model-settings:hidden">{t('save', { ns: 'common' })}</span>
+              <span className="hidden @[21rem]/model-settings:inline">{t('saveModels')}</span>
             </Button>
           </div>
         </footer>

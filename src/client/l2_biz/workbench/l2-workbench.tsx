@@ -74,6 +74,7 @@ import {
   remindL2CompletedWorkSessions,
   startL2CompletionReminders
 } from './l2-workbench-completion-reminders'
+import { L2FileSidebarActions } from './file-workspace/l2-file-sidebar-actions'
 import { L2FileWorkspaceRuntime } from './file-workspace/l2-file-workspace-runtime'
 import { L2ProjectFileBrowser } from './file-workspace/l2-project-file-browser'
 import {
@@ -106,6 +107,7 @@ import {
   getL2DisplayedWorkSessionIds,
   loadL2WorkbenchLayout,
   reconcileL2WorkbenchLayout,
+  reuseL2WorkbenchSessions,
   saveL2WorkbenchLayout,
   type L2WorkbenchLayoutState
 } from './l2-workbench-layout'
@@ -268,6 +270,7 @@ export function L2Workbench({
   const appRuntimeRef = useRef<L3AppRuntime>(EMPTY_APP_RUNTIME)
   const workSessionsInitializedRef = useRef(false)
   const focusedWorkIdRef = useRef<string | null>(null)
+  const pendingMobileActivationRef = useRef<string | null>(null)
   const branchPickerShortcutLastEscapeRef = useRef(0)
   const allowDefaultSelectionRef = useRef(true)
   const localBindingOperationsRef = useRef(new Set<string>())
@@ -291,11 +294,6 @@ export function L2Workbench({
       new L2GitWorkspaceRuntime(gitBiz, (cwd, repositoryRoot) => {
         fileRuntime.handleGitBranchChanged(cwd, repositoryRoot)
       })
-  )
-  useSyncExternalStore(
-    fileRuntime.subscribe.bind(fileRuntime),
-    fileRuntime.getRevision,
-    fileRuntime.getRevision
   )
   const [workSessions, setWorkSessions] = useState<L2WorkSessionListResponse['workSessions']>([])
   const [pinnedCount, setPinnedCount] = useState(0)
@@ -527,7 +525,13 @@ export function L2Workbench({
     },
     [pluginSidebarTargetKey]
   )
-  const activeFileWorkspace = fileRuntime.getWorkspace(activeWorkId)
+  const readFileRefreshLoading = (): boolean =>
+    fileRuntime.getWorkspace(activeWorkId)?.directories.get('')?.status === 'loading'
+  const fileRefreshLoading = useSyncExternalStore(
+    fileRuntime.subscribe,
+    readFileRefreshLoading,
+    readFileRefreshLoading
+  )
 
   useEffect(() => {
     if (!sidebarMode.startsWith('plugin:')) return
@@ -627,6 +631,31 @@ export function L2Workbench({
     setFocusedWorkId(workId)
   }, [])
 
+  const activatePrimaryWorkSession = useCallback(
+    (workId: string): void => {
+      pendingMobileActivationRef.current = null
+      allowDefaultSelectionRef.current = false
+      setLayout({ primaryWorkId: workId })
+      updateFocusedWorkId(workId)
+    },
+    [updateFocusedWorkId]
+  )
+
+  const showCreatedWorkSession = useCallback(
+    (workId: string): void => {
+      if (mobile) {
+        closeMobileDrawer()
+        // HTTP 可能先于列表推送。保留原来的分页，避免轮播把焦点回写为首个固定会话。
+        if (!workSessionsRef.current.some((item) => item.workId === workId)) {
+          pendingMobileActivationRef.current = workId
+          return
+        }
+      }
+      activatePrimaryWorkSession(workId)
+    },
+    [activatePrimaryWorkSession, closeMobileDrawer, mobile]
+  )
+
   const acknowledgeCompleted = useCallback(
     (workId: string): void => {
       if (loading || acknowledgingCompletedWorkIdsRef.current.has(workId)) return
@@ -661,8 +690,8 @@ export function L2Workbench({
 
       workSessionsInitializedRef.current = true
       pluginHost.replaceWorkSessions(next.workSessions)
-      workSessionsRef.current = next.workSessions
-      fileRuntime.reconcileWorkSessions(next.workSessions)
+      workSessionsRef.current = reuseL2WorkbenchSessions(workSessionsRef.current, next.workSessions)
+      fileRuntime.reconcileWorkSessions(workSessionsRef.current)
       pinnedCountRef.current = next.pinnedCount
       setPluginStandaloneFilePreview((current) => {
         if (!current) return null
@@ -673,8 +702,13 @@ export function L2Workbench({
           ? current
           : null
       })
-      setWorkSessions(next.workSessions)
+      setWorkSessions(workSessionsRef.current)
       setPinnedCount(next.pinnedCount)
+      const pendingId = pendingMobileActivationRef.current
+      if (pendingId && nextWorkIds.has(pendingId)) {
+        activatePrimaryWorkSession(pendingId)
+        return
+      }
       setLayout((current) =>
         reconcileL2WorkbenchLayout(current, next.workSessions, passiveInvalidatedWorkIds)
       )
@@ -685,7 +719,7 @@ export function L2Workbench({
         updateFocusedWorkId(null)
       }
     },
-    [fileRuntime, pluginHost, updateFocusedWorkId]
+    [activatePrimaryWorkSession, fileRuntime, pluginHost, updateFocusedWorkId]
   )
 
   const applyWorkSessionSnapshot = useCallback(
@@ -1068,40 +1102,31 @@ export function L2Workbench({
 
   const focusWorkSession = useCallback(
     (workId: string): void => {
-      const target = workSessionsRef.current.find((workSession) => workSession.workId === workId)
-      if (!target) return
+      const index = workSessionsRef.current.findIndex((item) => item.workId === workId)
+      if (index === -1) return
 
+      pendingMobileActivationRef.current = null
       allowDefaultSelectionRef.current = false
-      const currentPinnedWorkIds = workSessionsRef.current
-        .slice(0, pinnedCountRef.current)
-        .map((workSession) => workSession.workId)
-
-      const alreadyFocused = focusedWorkIdRef.current === workId
-      const fixed = currentPinnedWorkIds.includes(workId)
-      if (fixed && workId !== layout.primaryWorkId) {
-        if (!alreadyFocused) updateFocusedWorkId(workId)
-        if (mobile) setMobileDrawerOpen(false)
-        return
-      }
-
-      if (layout.primaryWorkId !== workId) {
+      if (index >= pinnedCountRef.current) {
         setLayout((current) =>
           current.primaryWorkId === workId ? current : { ...current, primaryWorkId: workId }
         )
       }
-      if (!alreadyFocused) updateFocusedWorkId(workId)
-      if (mobile) setMobileDrawerOpen(false)
+      updateFocusedWorkId(workId)
     },
-    [layout, mobile, updateFocusedWorkId]
+    [updateFocusedWorkId]
   )
 
   const selectSidebarWorkSession = useCallback(
     (workId: string): void => {
       const target = workSessionsRef.current.find((workSession) => workSession.workId === workId)
-      if (target?.status === 'completed') acknowledgeCompleted(workId)
+      if (!target) return
+      if (target.status === 'completed') acknowledgeCompleted(workId)
       focusWorkSession(workId)
+      // 删除当前页时轮播也会同步焦点，只有主动选择会话才收起抽屉。
+      if (mobile) closeMobileDrawer()
     },
-    [acknowledgeCompleted, focusWorkSession]
+    [acknowledgeCompleted, closeMobileDrawer, focusWorkSession, mobile]
   )
 
   const goToPluginWorkSession = useCallback(
@@ -1123,13 +1148,10 @@ export function L2Workbench({
         cwd: input.cwd,
         sessionId: input.sessionId
       })
-      allowDefaultSelectionRef.current = false
-      setLayout({ primaryWorkId: workSession.workId })
-      updateFocusedWorkId(workSession.workId)
-      if (mobile) setMobileDrawerOpen(false)
+      showCreatedWorkSession(workSession.workId)
       return workSession
     },
-    [loading, mobile, selectSidebarWorkSession, updateFocusedWorkId, workbenchBiz, t]
+    [loading, selectSidebarWorkSession, showCreatedWorkSession, workbenchBiz, t]
   )
 
   const updateArrangement = useCallback(
@@ -1261,24 +1283,27 @@ export function L2Workbench({
     })
   }, [loadDirectories, loadDirectoryEntries, loading])
 
-  const openReplacePicker = useCallback((): void => {
-    if (loading) return
-    const target = workSessions.find((workSession) => workSession.workId === activeWorkId)
-    if (!target) return
+  const openReplacePicker = useCallback(
+    (workId = activeWorkId): void => {
+      if (loading) return
+      const target = workSessions.find((workSession) => workSession.workId === workId)
+      if (!target) return
 
-    setPickerError(null)
-    directoryRequestIdRef.current += 1
-    setDirectoriesLoading(false)
-    ignoredDirectoryRequestIdRef.current += 1
-    setIgnoredDirectoriesLoading(false)
-    directoryBrowserRequestIdRef.current += 1
-    setDirectoryBrowserLoading(false)
-    setPickerMode('replace')
-    setPickerView('history')
-    setReplacementWorkId(target.workId)
-    setPickerCwd(target.cwd)
-    setDirectoryDialogOpen(true)
-  }, [activeWorkId, loading, workSessions])
+      setPickerError(null)
+      directoryRequestIdRef.current += 1
+      setDirectoriesLoading(false)
+      ignoredDirectoryRequestIdRef.current += 1
+      setIgnoredDirectoriesLoading(false)
+      directoryBrowserRequestIdRef.current += 1
+      setDirectoryBrowserLoading(false)
+      setPickerMode('replace')
+      setPickerView('history')
+      setReplacementWorkId(target.workId)
+      setPickerCwd(target.cwd)
+      setDirectoryDialogOpen(true)
+    },
+    [activeWorkId, loading, workSessions]
+  )
 
   const returnToDirectoryList = (): void => {
     setPickerError(null)
@@ -1345,10 +1370,7 @@ export function L2Workbench({
     async (workSession: L2WorkSessionListItem): Promise<void> => {
       const behavior = mobile ? 'activate' : newWorkSessionBehavior
       if (behavior === 'activate') {
-        allowDefaultSelectionRef.current = false
-        setLayout({ primaryWorkId: workSession.workId })
-        updateFocusedWorkId(workSession.workId)
-        if (mobile) setMobileDrawerOpen(false)
+        showCreatedWorkSession(workSession.workId)
         return
       }
       if (behavior !== 'pin') return
@@ -1369,7 +1391,14 @@ export function L2Workbench({
         setOrdering(false)
       }
     },
-    [applyWorkSessionSnapshot, mobile, newWorkSessionBehavior, updateFocusedWorkId, workbenchBiz, t]
+    [
+      applyWorkSessionSnapshot,
+      mobile,
+      newWorkSessionBehavior,
+      showCreatedWorkSession,
+      workbenchBiz,
+      t
+    ]
   )
 
   const showBranchOperationError = useCallback(
@@ -1704,8 +1733,8 @@ export function L2Workbench({
   )
   useEffect(
     () =>
-      pluginHost.bindImageReader(({ source, cwd, path }, signal) =>
-        readL2WorkSessionImage(fileBiz, { workId: source.workId, cwd, path }, signal)
+      pluginHost.bindImageReader(({ source, ...file }, signal) =>
+        readL2WorkSessionImage(fileBiz, { workId: source.workId, ...file }, signal)
       ),
     [pluginHost, fileBiz]
   )
@@ -1813,6 +1842,9 @@ export function L2Workbench({
     },
     [closeMobileDrawer]
   )
+  const openSidebarSettings = useCallback((): void => {
+    handleSidebarOpenSettings()
+  }, [handleSidebarOpenSettings])
   const handleSidebarOpenPluginApplication = useCallback(
     (application: L2SidebarPluginApplication): void => {
       closeMobileDrawer()
@@ -1863,33 +1895,75 @@ export function L2Workbench({
       ? gitBranchPickerTarget
       : null
   // 隐藏时保留浏览状态并暂停加载，避免切换会话触发后台目录请求。
-  const fileBrowser = useMemo(
-    () =>
-      fileBrowserMounted && activeWorkSession ? (
-        <Activity mode={sidebarOpen && sidebarMode === 'files' ? 'visible' : 'hidden'}>
-          <L2ProjectFileBrowser
-            key={`${activeWorkSession.workId}:${activeWorkSession.sessionId}:${activeWorkSession.branchId}`}
-            workId={activeWorkSession.workId}
-            cwd={activeWorkSession.cwd}
-            projectName={activeWorkSession.projectName}
-            runtime={fileRuntime}
-            gitRuntime={gitRuntime}
-            onOpenGitBranches={openGitBranchPicker}
-            onFileOpened={handleSidebarFileOpened}
-          />
-        </Activity>
-      ) : null,
-    [
-      activeWorkSession,
-      fileBrowserMounted,
-      fileRuntime,
-      gitRuntime,
-      handleSidebarFileOpened,
-      openGitBranchPicker,
-      sidebarMode,
-      sidebarOpen
-    ]
-  )
+  const fileBrowserActive = sidebarOpen && sidebarMode === 'files'
+  const fileBrowser = useMemo(() => {
+    if (!fileBrowserMounted) return null
+    const actions = (
+      <L2FileSidebarActions
+        canBrowseFiles={activeCwd !== null}
+        disabled={loading}
+        refreshing={fileRefreshLoading}
+        onRefresh={handleSidebarRefreshFiles}
+        onPreview={() => {
+          if (!activeWorkId) return
+          closeMobileDrawer()
+          fileRuntime.collapseExpandedWindow()
+          pluginHost.previewProject(fileRuntime.getDirectory(activeWorkId))
+        }}
+        onPreviewWindow={() => {
+          if (activeWorkId) onOpenProjectPreviewWindow(fileRuntime.getDirectory(activeWorkId))
+        }}
+        onOpenTerminal={() => {
+          closeMobileDrawer()
+          fileRuntime.collapseExpandedWindow()
+          void onOpenTerminal(activeCwd ?? undefined).catch(() => undefined)
+        }}
+      />
+    )
+    if (!activeWorkSession) {
+      return (
+        <div className="@container flex h-full flex-col items-end p-3">
+          {actions}
+          <div className="flex w-full flex-1 items-center justify-center text-sm text-muted-foreground">
+            {t('selectSessionFirst')}
+          </div>
+        </div>
+      )
+    }
+    return (
+      <Activity mode={fileBrowserActive ? 'visible' : 'hidden'}>
+        <L2ProjectFileBrowser
+          key={`${activeWorkSession.workId}:${activeWorkSession.sessionId}:${activeWorkSession.branchId}`}
+          workId={activeWorkSession.workId}
+          cwd={activeWorkSession.cwd}
+          projectName={activeWorkSession.projectName}
+          runtime={fileRuntime}
+          gitRuntime={gitRuntime}
+          onOpenGitBranches={openGitBranchPicker}
+          onFileOpened={handleSidebarFileOpened}
+          sidebarActions={actions}
+        />
+      </Activity>
+    )
+  }, [
+    activeCwd,
+    activeWorkId,
+    activeWorkSession,
+    closeMobileDrawer,
+    fileBrowserActive,
+    fileBrowserMounted,
+    fileRefreshLoading,
+    fileRuntime,
+    gitRuntime,
+    handleSidebarFileOpened,
+    handleSidebarRefreshFiles,
+    loading,
+    onOpenProjectPreviewWindow,
+    onOpenTerminal,
+    openGitBranchPicker,
+    pluginHost,
+    t
+  ])
   const pluginTabContent =
     sidebarOpen &&
     activePluginSessionTab &&
@@ -1897,6 +1971,7 @@ export function L2Workbench({
     activePluginSource &&
     activeWorkSession ? (
       <WorkbenchDisplaySlot
+        key={pluginSidebarTargetKey}
         render={renderPluginSessionSidebarTab}
         input={{
           pluginName: activePluginSessionTab.pluginName,
@@ -1912,6 +1987,8 @@ export function L2Workbench({
   const sidebar = (
     <L2WorkSessionSidebar
       mode={sidebarMode}
+      mobileDrawerOpen={mobileDrawerOpen}
+      contextKey={sidebarOpen ? JSON.stringify([activePluginSource, activeCwd]) : null}
       search={sessionSearch}
       mobile={mobile}
       fileBrowser={fileBrowser}
@@ -1919,10 +1996,9 @@ export function L2Workbench({
       pluginHeaderActions={
         sidebarOpen && pluginHeaderActions?.targetKey === pluginSidebarTargetKey
           ? pluginHeaderActions.actions
-          : []
+          : undefined
       }
       pluginSessionTabs={pluginSessionTabs}
-      fileRefreshLoading={activeFileWorkspace?.directories.get('')?.status === 'loading'}
       canBrowseFiles={activeCwd !== null}
       workSessions={workSessions}
       focusedWorkId={activeWorkId}
@@ -1937,27 +2013,9 @@ export function L2Workbench({
       onConsumeNotification={consumeAppNotification}
       onDismissNotification={dismissAppNotification}
       onModeChange={changeSidebarMode}
-      onRefreshFiles={handleSidebarRefreshFiles}
-      onPreviewProject={() => {
-        if (!activeCwd) return
-        closeMobileDrawer()
-        fileRuntime.collapseExpandedWindow()
-        pluginHost.previewProject(activeWorkId ? fileRuntime.getDirectory(activeWorkId) : activeCwd)
-      }}
-      onPreviewProjectWindow={() => {
-        if (!activeCwd) return
-        onOpenProjectPreviewWindow(
-          activeWorkId ? fileRuntime.getDirectory(activeWorkId) : activeCwd
-        )
-      }}
-      onOpenTerminal={() => {
-        closeMobileDrawer()
-        fileRuntime.collapseExpandedWindow()
-        void onOpenTerminal(activeCwd ?? undefined).catch(() => undefined)
-      }}
       onCreate={openCreatePicker}
       onReplace={openReplacePicker}
-      onSettings={() => handleSidebarOpenSettings()}
+      onSettings={openSidebarSettings}
       onOpenPluginApplication={handleSidebarOpenPluginApplication}
       onSelect={selectSidebarWorkSession}
       onTogglePin={togglePinnedWorkSession}
@@ -2138,7 +2196,9 @@ export function L2Workbench({
         onClose={renameSession.close}
       />
       <L2WorkbenchPickerDialog
+        mobile={mobile}
         open={directoryDialogOpen}
+        onClosed={() => setPickerMode(null)}
         pickerMode={pickerMode}
         pickerView={pickerView}
         pickerCwd={pickerCwd}
@@ -2161,9 +2221,6 @@ export function L2Workbench({
             setIgnoredDirectoriesLoading(false)
             directoryBrowserRequestIdRef.current += 1
             setDirectoryBrowserLoading(false)
-            setPickerMode(null)
-            setPickerView('directories')
-            setPickerError(null)
           }
         }}
         onBack={returnToDirectoryList}

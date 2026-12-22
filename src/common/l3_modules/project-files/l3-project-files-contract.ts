@@ -3,7 +3,7 @@ import {
   L4ProjectDirectoryPathSchema,
   L4ProjectFilePathSchema,
   L4ProjectFilePreviewPathSchema,
-  L4ProjectFileImagePreviewModeSchema,
+  L4ProjectFileImageReadModeSchema,
   L4ProjectFileListSchema,
   L4ProjectFileSearchSchema,
   L4ProjectSearchInputSchema,
@@ -34,9 +34,8 @@ export type L3ProjectReadContext = z.infer<typeof L3ProjectReadContextSchema>
 const repository = L3ProjectReadContextSchema.extend({
   repositoryRoot: L4ProjectDirectoryPathSchema
 })
-const fileGet = L3ProjectReadContextSchema.extend({
-  path: L4ProjectFilePreviewPathSchema,
-  imagePreviewMode: L4ProjectFileImagePreviewModeSchema
+const previewFile = L3ProjectReadContextSchema.extend({
+  path: L4ProjectFilePreviewPathSchema
 }).superRefine((input, context) => {
   if (!input.workId && !L4ProjectFilePathSchema.safeParse(input.path).success) {
     context.addIssue({ code: 'custom', path: ['path'], message: '独立项目预览只接受根内相对路径' })
@@ -73,9 +72,24 @@ export const L3ProjectFileSearch = {
 } as const
 export const L3ProjectFileGet = {
   path: '/api/project-files/get',
-  request: fileGet,
+  request: previewFile.safeExtend({ imagePreviewMode: L4ProjectFileImageReadModeSchema }),
   response: L4ProjectFileContentSchema
 } as const
+export const L3ProjectFilePreview = {
+  path: '/api/project-files/preview',
+  request: previewFile,
+  response: z
+    .object({
+      id: z.uuid(),
+      size: z.number().int().nonnegative(),
+      modified: z.number(),
+      type: z.string(),
+      sitePath: z.string().optional()
+    })
+    .strict()
+} as const
+export type L3PreviewFile = z.infer<typeof L3ProjectFilePreview.response>
+
 export const L3ProjectGitGet = {
   path: '/api/project-git/get',
   request: L3ProjectReadContextSchema.extend({ refresh: z.boolean().optional() }).strict(),

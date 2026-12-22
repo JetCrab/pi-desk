@@ -56,6 +56,8 @@ export function L4CodeEditor(props: L4CodeEditorProps): React.JSX.Element {
           automaticLayout: true,
           readOnly: current.readOnly,
           domReadOnly: current.readOnly,
+          // Chromium EditContext 在多行替换后的中文组合输入中可能把候选词写回首行。
+          editContext: false,
           wordWrap: readL4CodePreferences().wrapLines ? 'on' : 'off',
           wrappingIndent: 'same',
           minimap: { enabled: false },

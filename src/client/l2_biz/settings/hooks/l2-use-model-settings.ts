@@ -1,4 +1,12 @@
-import { createElement, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  createElement,
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState
+} from 'react'
 import { useTranslation } from 'react-i18next'
 import type { BrowserBeforeLeaveHandler } from '@jetcrab/pi-desk-sdk/browser'
 import type {
@@ -142,6 +150,11 @@ export function useL2ModelSettings(
     setResetVersion((version) => version + 1)
   }, [])
 
+  const acceptRefresh = useEffectEvent((result: L2ModelSettingsGetResponse): void => {
+    if (dirty || nativeOpen || savingRef.current) return
+    applySettings(result)
+  })
+
   useEffect(() => {
     let disposed = false
     queueMicrotask(() => {
@@ -153,7 +166,7 @@ export function useL2ModelSettings(
     void biz
       .getSettings()
       .then((result) => {
-        if (!disposed) applySettings(result)
+        if (!disposed) acceptRefresh(result)
       })
       .catch((error: unknown) => {
         if (disposed) return
@@ -168,7 +181,7 @@ export function useL2ModelSettings(
     return () => {
       disposed = true
     }
-  }, [biz, t, loadAttempt, applySettings])
+  }, [biz, t, loadAttempt])
 
   async function refreshCatalog(): Promise<void> {
     setRefreshing(true)

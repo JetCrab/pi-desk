@@ -57,6 +57,10 @@ export async function copyL2SkillFilePath(target: L2SkillFileGetRequest): Promis
   await navigator.clipboard.writeText(entry.slice(0, entry.lastIndexOf('/') + 1) + target.path)
 }
 
+export function copyL2SkillContent(content: string): Promise<void> {
+  return navigator.clipboard.writeText(content)
+}
+
 export function createL2SkillsBiz(clientId: string): L2SkillsBiz {
   return {
     list: (input, signal) => request(clientId, L2SkillsContracts.list, input, signal),

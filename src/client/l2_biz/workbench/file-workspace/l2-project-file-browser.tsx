@@ -1,14 +1,18 @@
 'use client'
 
-import { ChevronDownIcon, FolderIcon } from 'lucide-react'
-import { useSyncExternalStore } from 'react'
+import { ChevronDownIcon, CopyIcon, FolderIcon } from 'lucide-react'
+import { useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { projectPreviewDirectoryKey } from '@common/l4_foundation/file/l4-project-preview-contract'
+import { copyL4BrowserText } from '@client/l4_foundation/lib/l4-browser-clipboard'
+import { cn } from '@client/l4_foundation/lib/l4-utils'
+import { useL4AppToast } from '@client/l4_foundation/ui/l4-app-toast'
 import {
   DropdownMenu,
   DropdownMenuTrigger,
   DropdownMenuContent,
   DropdownMenuGroup,
+  DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem
@@ -34,6 +38,7 @@ interface Props {
   gitRuntime: L2GitWorkspaceRuntime
   onOpenGitBranches: (target: L2GitBranchPickerTarget) => void
   onFileOpened?: () => void
+  sidebarActions?: ReactNode
 }
 export function L2ProjectFileBrowser({
   workId,
@@ -42,9 +47,11 @@ export function L2ProjectFileBrowser({
   runtime,
   gitRuntime,
   onOpenGitBranches,
-  onFileOpened
+  onFileOpened,
+  sidebarActions
 }: Props): React.JSX.Element {
   const { t } = useTranslation('projectFiles')
+  const toast = useL4AppToast()
   useSyncExternalStore(runtime.subscribe, runtime.getRevision, runtime.getRevision)
   const directory = runtime.getDirectory(workId)
   const directories = runtime.getDirectories(workId)
@@ -55,63 +62,93 @@ export function L2ProjectFileBrowser({
       cwd={directory}
       projectName={name}
       gitReadOnly={!original}
+      sidebarActions={sidebarActions}
       rootTitle={
-        directories.length > 1 ? (
+        sidebarActions || directories.length > 1 ? (
           <DropdownMenu>
             <DropdownMenuTrigger
               data-testid="project-preview-directory-trigger"
-              aria-label={t('selectPreviewDirectory')}
+              aria-label={directories.length > 1 ? t('selectPreviewDirectory') : name}
               title={directory}
-              className="flex min-h-7 min-w-0 flex-1 items-center gap-1 rounded-md px-1 text-left hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
+              className={cn(
+                'flex min-h-7 min-w-0 items-center gap-1 rounded-md px-1 text-left hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring',
+                sidebarActions ? 'max-w-full' : 'flex-1'
+              )}
             >
-              <span className="max-w-[45%] truncate text-xs font-semibold">{name}</span>
-              <span className="text-xs text-muted-foreground">·</span>
-              <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">
-                {compactDirectory(directory)}
-              </span>
+              {sidebarActions ? (
+                <span className="truncate text-sm font-semibold">{name}</span>
+              ) : (
+                <>
+                  <span className="max-w-[45%] truncate text-xs font-semibold">{name}</span>
+                  <span className="text-xs text-muted-foreground">·</span>
+                  <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">
+                    {compactDirectory(directory)}
+                  </span>
+                </>
+              )}
               <ChevronDownIcon className="size-3.5 shrink-0 text-muted-foreground" />
             </DropdownMenuTrigger>
             <DropdownMenuContent
-              finalFocus
               className="w-[23rem] min-w-0 max-w-[calc(100vw-1.5rem)]"
               aria-label={t('previewDirectories')}
             >
               <DropdownMenuGroup>
-                <DropdownMenuLabel>{t('previewDirectories')}</DropdownMenuLabel>
-                <DropdownMenuRadioGroup
-                  value={directory}
-                  onValueChange={(value) => runtime.selectDirectory(workId, value)}
-                >
-                  {directories.map((root) => (
-                    <DropdownMenuRadioItem
-                      key={projectPreviewDirectoryKey(root)}
-                      value={root}
-                      data-testid="project-preview-directory-option"
-                      data-directory={root}
-                      className="items-start py-2 data-checked:bg-muted"
+                {directories.length > 1 ? (
+                  <>
+                    <DropdownMenuLabel>{t('previewDirectories')}</DropdownMenuLabel>
+                    <DropdownMenuRadioGroup
+                      value={directory}
+                      onValueChange={(value) => runtime.selectDirectory(workId, value)}
                     >
-                      <FolderIcon className="mt-0.5 size-4 text-muted-foreground" />
-                      <span className="min-w-0 flex-1">
-                        <span className="flex items-start gap-2">
-                          <span className="min-w-0 flex-1 break-all">
-                            {projectPreviewDirectoryKey(root) === projectPreviewDirectoryKey(cwd)
-                              ? projectName
-                              : directoryName(root)}
-                          </span>
-                          {projectPreviewDirectoryKey(root) === projectPreviewDirectoryKey(cwd) ? (
-                            <span className="shrink-0 text-xs text-muted-foreground">
-                              {t('sessionDirectory')}
+                      {directories.map((root) => (
+                        <DropdownMenuRadioItem
+                          key={projectPreviewDirectoryKey(root)}
+                          value={root}
+                          data-testid="project-preview-directory-option"
+                          data-directory={root}
+                          className="items-start py-2 data-checked:bg-muted"
+                        >
+                          <FolderIcon className="mt-0.5 size-4 text-muted-foreground" />
+                          <span className="min-w-0 flex-1">
+                            <span className="flex items-start gap-2">
+                              <span className="min-w-0 flex-1 break-all">
+                                {projectPreviewDirectoryKey(root) ===
+                                projectPreviewDirectoryKey(cwd)
+                                  ? projectName
+                                  : directoryName(root)}
+                              </span>
+                              {projectPreviewDirectoryKey(root) ===
+                              projectPreviewDirectoryKey(cwd) ? (
+                                <span className="shrink-0 text-xs text-muted-foreground">
+                                  {t('sessionDirectory')}
+                                </span>
+                              ) : null}
                             </span>
-                          ) : null}
-                        </span>
-                        <span className="mt-0.5 block break-all font-mono text-xs leading-5 text-muted-foreground">
-                          {root}
-                        </span>
-                      </span>
-                    </DropdownMenuRadioItem>
-                  ))}
-                </DropdownMenuRadioGroup>
+                            <span className="mt-0.5 block break-all font-mono text-xs leading-5 text-muted-foreground">
+                              {root}
+                            </span>
+                          </span>
+                        </DropdownMenuRadioItem>
+                      ))}
+                    </DropdownMenuRadioGroup>
+                  </>
+                ) : (
+                  <DropdownMenuLabel className="font-mono break-all whitespace-normal">
+                    {directory}
+                  </DropdownMenuLabel>
+                )}
               </DropdownMenuGroup>
+              {sidebarActions ? (
+                <DropdownMenuItem
+                  onClick={async () => {
+                    if (await copyL4BrowserText(directory)) toast.success(t('copied'))
+                    else toast.error(t('copyFailed'))
+                  }}
+                >
+                  <CopyIcon />
+                  {t('copyAbsolutePath')}
+                </DropdownMenuItem>
+              ) : null}
             </DropdownMenuContent>
           </DropdownMenu>
         ) : undefined

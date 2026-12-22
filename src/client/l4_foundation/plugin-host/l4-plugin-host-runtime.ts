@@ -190,8 +190,12 @@ export type L4PluginHostWorkSessionFileReveal = (
   input: L4PluginHostWorkSessionFilePreviewInput
 ) => Promise<void>
 
+type PluginImageMode = 'compressed' | 'thumbnail'
+
 export type L4PluginHostImageReader = (
-  input: Pick<L4PluginHostWorkSessionFilePreviewInput, 'source' | 'cwd' | 'path'>,
+  input: Pick<L4PluginHostWorkSessionFilePreviewInput, 'source' | 'cwd' | 'path'> & {
+    imagePreviewMode: PluginImageMode
+  },
   signal: AbortSignal
 ) => Promise<Blob | null>
 
@@ -1903,6 +1907,7 @@ export class L4PluginHostRuntime {
   private async readImage(
     source: PluginSource,
     path: string,
+    imagePreviewMode: PluginImageMode,
     signal: AbortSignal
   ): Promise<Blob | null> {
     signal.throwIfAborted()
@@ -1912,7 +1917,12 @@ export class L4PluginHostRuntime {
     const read = this.imageReader
     if (!read) throw new Error('Workbench 尚未准备好读取图片')
     const image = await read(
-      { source: structuredClone(workSession.source), cwd: workSession.cwd, path: parsedPath },
+      {
+        source: structuredClone(workSession.source),
+        cwd: workSession.cwd,
+        path: parsedPath,
+        imagePreviewMode
+      },
       signal
     )
     signal.throwIfAborted()
@@ -1967,6 +1977,24 @@ export class L4PluginHostRuntime {
       assertActive()
       return result
     }
+    const imageReader =
+      (mode: PluginImageMode): BrowserPluginHost['workSessionFiles']['readImage'] =>
+      (source, path, signal) =>
+        invoke(async () => {
+          const controller = new AbortController()
+          const abort = (): void => controller.abort()
+          owner.subscriptionDisposers.add(abort)
+          try {
+            return await this.readImage(
+              source,
+              path,
+              mode,
+              signal ? AbortSignal.any([signal, controller.signal]) : controller.signal
+            )
+          } finally {
+            owner.subscriptionDisposers.delete(abort)
+          }
+        })
     const piDesk = this.transport.createPiDeskChannel(pluginName)
     const pi = this.transport.pi
     const reloadPi = pi.reload
@@ -2116,21 +2144,8 @@ export class L4PluginHostRuntime {
           this.previewWorkSessionFile(source, path, options)
         },
         reveal: (source, path) => invoke(() => this.revealWorkSessionFile(source, path)),
-        readImage: (source, path, signal) =>
-          invoke(async () => {
-            const controller = new AbortController()
-            const abort = (): void => controller.abort()
-            owner.subscriptionDisposers.add(abort)
-            try {
-              return await this.readImage(
-                source,
-                path,
-                signal ? AbortSignal.any([signal, controller.signal]) : controller.signal
-              )
-            } finally {
-              owner.subscriptionDisposers.delete(abort)
-            }
-          })
+        readImage: imageReader('compressed'),
+        readImageThumbnail: imageReader('thumbnail')
       },
       projects: {
         preview: (directory) => {

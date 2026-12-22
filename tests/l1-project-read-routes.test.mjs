@@ -29,6 +29,9 @@ const { projectFileGet, projectFileList, projectFileSearch } = await jiti.import
   '../src/server/l1_entry/api/l1-project-read-routes.ts'
 )
 
+const { postL1ProjectPreview, getL1ProjectPreview } = await jiti.import(
+  '../src/server/l1_entry/api/l1-project-preview-route.ts'
+)
 const { createL1ProjectRoute } = await jiti.import('../src/server/l1_entry/api/l1-project-route.ts')
 const { L3ProjectFileSearch } = await jiti.import(
   '../src/common/l3_modules/project-files/l3-project-files-contract.ts'
@@ -94,6 +97,75 @@ test('Project L1按Request Schema执行并保留错误Envelope状态码', async 
   assert.equal(missing.response.status, 404)
   assert.notEqual(missing.body.code, 0)
   assert.equal(missing.body.data, null)
+})
+
+async function previewFixture(context) {
+  const cwd = await searchFixture(context)
+  const base = 'http://localhost/api/project-files/preview'
+  const headers = { 'Content-Type': 'application/json', 'X-Pi-Desk-Client-Id': crypto.randomUUID() }
+  const open = async (path, workId) =>
+    envelope(
+      await postL1ProjectPreview(
+        new Request(base, { method: 'POST', headers, body: JSON.stringify({ cwd, path, workId }) })
+      )
+    )
+  const read = async (resource, range) =>
+    getL1ProjectPreview(
+      new Request(`${base}/${resource}`, { headers: range ? { Range: range } : {} }),
+      resource.split('/')
+    )
+  const release = async (id) =>
+    postL1ProjectPreview(new Request(`${base}?release=${id}`, { method: 'POST', headers }))
+  return { cwd, open, read, release }
+}
+
+test('预览超过 10 MiB 的文件，支持首尾片段、范围错误和主动释放', async (context) => {
+  const { cwd, open, read, release } = await previewFixture(context)
+  const size = 11 * 1024 * 1024
+  await writeFile(join(cwd, 'big.txt'), 'ABC' + 'x'.repeat(size - 6) + 'XYZ')
+  const { body } = await open('big.txt')
+  assert.equal(body.data.size, size)
+  const { id } = body.data
+  const first = await read(id, 'bytes=0-2')
+  assert.equal(first.status, 206)
+  assert.equal(first.headers.get('content-range'), `bytes 0-2/${size}`)
+  assert.equal(await first.text(), 'ABC')
+  assert.equal(await (await read(id, 'bytes=-3')).text(), 'XYZ')
+  assert.equal((await read(id, `bytes=${size}-`)).status, 416)
+  assert.equal((await read(id, 'bytes=0-2,3-6')).status, 416)
+  await release(id)
+  assert.equal((await read(id)).status, 404)
+})
+
+test('HTML 子资源受页面目录和来源约束，普通文件不获得目录权限', async (context) => {
+  const { cwd, open, read, release } = await previewFixture(context)
+  await mkdir(join(cwd, 'site'))
+  await writeFile(join(cwd, 'site', 'index.html'), '<script src="app.js"></script>')
+  await writeFile(join(cwd, 'site', 'app.js'), 'window.loaded=true')
+  await writeFile(join(cwd, 'site', '.env.json'), '{}')
+  await writeFile(join(cwd, 'outside.js'), 'outside')
+  const manage = getL2WorkSessionManage()
+  let current = true
+  context.mock.method(manage, 'getWorkSession', async () => ({ workId: 'session' }))
+  context.mock.method(manage, 'getProjectPreviewContext', () => ({ cwd, isCurrent: () => current }))
+  assert.equal((await open(join(cwd, 'site', 'index.html'))).response.status, 400)
+  const { id, sitePath } = (await open('site/index.html', 'session')).body.data
+  assert.equal(sitePath, 'index.html')
+  const script = await read(`site/${id}/app.js`)
+  assert.equal(await script.text(), 'window.loaded=true')
+  assert.equal(script.headers.get('access-control-allow-origin'), 'null')
+  for (const path of ['../outside.js', '.env.json', 'index.html/../app.js', '..\\outside.js'])
+    assert.equal((await read(`site/${id}/${path}`)).status, 404)
+  const text = (await open('needle.txt')).body.data
+  assert.equal((await read(`site/${text.id}/outside.js`)).status, 404)
+  current = false
+  assert.equal((await read(`site/${id}/app.js`)).status, 404)
+  await release(text.id)
+  const folder = (await open('site/index.html')).body.data
+  assert.equal(folder.sitePath, 'site/index.html')
+  assert.equal(await (await read(`site/${folder.id}/outside.js`)).text(), 'outside')
+  await release(folder.id)
+  assert.equal((await read(`site/${folder.id}/outside.js`)).status, 404)
 })
 
 async function searchFixture(context) {

@@ -6,7 +6,6 @@ import type {
   L4ProjectFileList,
   L4ProjectFileSearch,
   L4ProjectSearchInput,
-  L4ProjectFileContent,
   L4ProjectFileImagePreviewMode
 } from '@common/l4_foundation/file/l4-project-file-contract'
 import type { L4GitRepository } from '@common/l4_foundation/git/l4-git-contract'
@@ -19,6 +18,13 @@ import type {
   L4GitHistoricalDiff,
   L4GitPreviewDiff
 } from '@common/l4_foundation/git/l4-git-history-contract'
+
+import {
+  l3PreviewLease,
+  loadL3Preview,
+  type L3PreviewResult,
+  type L3Progress
+} from './l3-preview-resource'
 
 export class L3ProjectRequestError extends Error {
   constructor(
@@ -67,8 +73,9 @@ export interface L3ProjectFileReader {
   get(
     path: string,
     imagePreviewMode: L4ProjectFileImagePreviewMode,
-    signal?: AbortSignal
-  ): Promise<L4ProjectFileContent>
+    signal?: AbortSignal,
+    onProgress?: L3Progress
+  ): Promise<L3PreviewResult>
   diff(
     root: string,
     path: string,
@@ -105,8 +112,10 @@ export function createL3ProjectReader(
     list: (path, signal) => request(contract.L3ProjectFileList, { ...context, path }, signal),
     search: (input, signal) =>
       request(contract.L3ProjectFileSearch, { ...context, ...input }, signal),
-    get: (path, imagePreviewMode, signal) =>
-      request(contract.L3ProjectFileGet, { ...context, path, imagePreviewMode }, signal),
+    get: async (path, mode, signal, onProgress) => {
+      const file = await request(contract.L3ProjectFilePreview, { ...context, path }, signal)
+      return loadL3Preview(path, l3PreviewLease(clientId, file), mode, signal, onProgress)
+    },
     snapshot: (signal, refresh) =>
       request(contract.L3ProjectGitGet, { ...context, refresh }, signal),
     branches: (repositoryRoot, signal) =>

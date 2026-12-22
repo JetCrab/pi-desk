@@ -11,8 +11,6 @@ import type {
 import { quotaText, type QuotaLocale, type QuotaRegion } from './l2-quota-locale.js'
 import { quotaVisibilityKey } from './l2-quota-display-key.js'
 
-export const QUOTA_PAGE_SIZE = 10
-
 export interface QuotaRecord {
   key: string
   source: QuotaSourceSnapshot

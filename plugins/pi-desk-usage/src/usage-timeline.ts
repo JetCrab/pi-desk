@@ -232,7 +232,7 @@ function sampledSources(states: readonly SourceBuildState[]): {
         kind: state.input.kind,
         title: state.input.kind === 'main' ? '主代理' : state.input.title,
         agentType: state.input.agentType,
-        calls: state.calls.length,
+        calls: state.input.events.filter((event) => event.kind === 'assistant').length,
         segments,
         runs: state.input.runs
       }
@@ -387,13 +387,15 @@ export function createUsageTimeline(
   ])
   const observedEnds = inputs.flatMap((source) => [
     ...source.events.map((event) => event.timestamp),
-    ...source.tools.flatMap((tool) => (tool.endAt === null ? [] : [tool.endAt])),
+    ...source.tools.map((tool) => tool.endAt ?? tool.timestamp),
+    ...source.markers.map((marker) => marker.timestamp),
     ...source.runs.flatMap((run) => (run.endAt === null ? [] : [run.endAt])),
     source.updatedAt
   ])
   const fallback = Date.now()
   const startAt = requestedStartAt ?? Math.min(...observedStarts, fallback)
-  const defaultEndAt = observedEnds.length > 0 ? Math.max(...observedEnds) : fallback
+  // 查询区间右开，全会话必须包含最后一条调用或事件。
+  const defaultEndAt = observedEnds.length > 0 ? Math.max(...observedEnds) + 1 : fallback
   const endAt = Math.max(startAt + 1, requestedEndAt ?? defaultEndAt)
   const bucketMs = chooseBucketMs(endAt - startAt)
   const states = contextStates(inputs)

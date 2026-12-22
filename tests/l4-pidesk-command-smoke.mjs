@@ -73,7 +73,7 @@ function respond(response, call) {
   response.end('data: [DONE]\n\n')
 }
 
-export async function createPiDeskCommandFixture(root, agentDir) {
+export async function createPiDeskCommandFixture(root, agentDir, { registerPort } = {}) {
   let archive
   let metadata
   let activeCall
@@ -134,6 +134,7 @@ export async function createPiDeskCommandFixture(root, agentDir) {
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
   const fixturePort = server.address().port
+  registerPort?.(fixturePort)
   const registry = `http://127.0.0.1:${fixturePort}`
   try {
     const directory = join(root, 'packages', 'package')
@@ -350,7 +351,8 @@ export async function createPiDeskCommandFixture(root, agentDir) {
           entry: (await request('plugins/browser-entries/list', {})).entries.find(
             (item) => item.pluginName === packageName
           ),
-          version: pluginVersion
+          version: pluginVersion,
+          registerPort
         })
         await invoke(['plugins', 'remove', packageName, '--scope', 'global'])
         await assert.rejects(access(installed), { code: 'ENOENT' })
@@ -387,7 +389,7 @@ export async function createPiDeskCommandFixture(root, agentDir) {
   }
 }
 
-export async function verifyBrowserModules({ root, baseUrl, entry, version }) {
+export async function verifyBrowserModules({ root, baseUrl, entry, version, registerPort }) {
   assert.ok(entry, '安装后的插件必须提供 Browser Entry')
   const candidates =
     process.platform === 'win32'
@@ -403,17 +405,34 @@ export async function verifyBrowserModules({ root, baseUrl, entry, version }) {
   for (let attempt = 1; attempt <= 2; attempt++) {
     const executable = executables[Math.min(attempt - 1, executables.length - 1)]
     try {
-      await verifyBrowserAttempt({ root, baseUrl, entry, version, executable, attempt })
+      await verifyBrowserAttempt({
+        root,
+        baseUrl,
+        entry,
+        version,
+        executable,
+        attempt,
+        registerPort
+      })
       return
     } catch (error) {
       if (attempt === 2 || error.code !== 'ETIMEDOUT') throw error
-      console.warn('[smoke:browser] 浏览器暂时无响应；已释放旧实例，重启浏览器继续当前验收')
+      console.warn('[smoke:browser] 浏览器暂时无响应，使用独立端口和 profile 重试')
     }
   }
 }
 
-async function verifyBrowserAttempt({ root, baseUrl, entry, version, executable, attempt }) {
+async function verifyBrowserAttempt({
+  root,
+  baseUrl,
+  entry,
+  version,
+  executable,
+  attempt,
+  registerPort
+}) {
   const cdpPort = await reservePort()
+  registerPort?.(cdpPort)
   const browser = spawnEdge(
     executable,
     cdpPort,
@@ -477,9 +496,26 @@ async function verifyBrowserAttempt({ root, baseUrl, entry, version, executable,
     console.info('[smoke:pidesk] Browser Entry、Lazy Module、base/markdown 和挂载验收通过')
   } finally {
     clearTimeout(timer)
-    client?.close()
-    await stopBrowserTree(browser, cdpPort).catch((error) => {
-      console.warn(`验收浏览器收尾未完成：pid=${browser.pid}，port=${cdpPort}；${error.message}`)
-    })
+    if (registerPort) {
+      try {
+        if (client) {
+          await Promise.race([
+            client.send('Browser.close'),
+            delay(1_000, undefined, { ref: false })
+          ])
+        }
+      } catch (error) {
+        console.warn(`[smoke:browser] 浏览器未确认正常关闭，交由验收 Job 回收：${error.message}`)
+      } finally {
+        client?.close()
+        browser.stderr.destroy()
+        browser.unref()
+      }
+    } else {
+      client?.close()
+      await stopBrowserTree(browser, cdpPort).catch((error) => {
+        console.warn(`验收浏览器收尾未完成：pid=${browser.pid}，port=${cdpPort}；${error.message}`)
+      })
+    }
   }
 }

@@ -1,6 +1,8 @@
 'use client'
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import { SearchIcon } from 'lucide-react'
+import { L2ModelProviderMark } from './l2-model-provider-mark'
 import { useTranslation } from 'react-i18next'
 import type { L2ModelAccount } from '@common/l2_biz/model-settings/l2-model-settings-contract'
 import { Button } from '@client/l4_foundation/ui/shadcn/button'
@@ -13,21 +15,24 @@ import {
   L4AppDialogBody,
   L4AppDialogFooter
 } from '@client/l4_foundation/ui/l4-app-dialog'
-import { tokensToK } from './l2-model-settings-form'
+import { formatModelCapacity } from './l2-model-settings-form'
 
 export function L2AccountModelPicker({
   account,
+  initialQuery,
   existingIds,
   onAdd,
   onClose
 }: {
   account: L2ModelAccount
+  initialQuery: string
   existingIds: string[]
   onAdd: (modelIds: string[]) => void
   onClose: () => void
 }): React.JSX.Element {
   const { t } = useTranslation('settings')
-  const [query, setQuery] = useState('')
+  const [query, setQuery] = useState(initialQuery)
+  const search = useRef<HTMLInputElement>(null)
   const [selected, setSelected] = useState<string[]>([])
   const candidates = account.models.filter((model) =>
     `${model.name} ${model.modelId}`.toLocaleLowerCase().includes(query.toLocaleLowerCase())
@@ -39,12 +44,16 @@ export function L2AccountModelPicker({
         if (!open) onClose()
       }}
     >
-      <L4AppDialogContent className="max-w-xl">
+      <L4AppDialogContent initialFocus={search} finalFocus className="h-[31rem] max-w-lg">
         <L4AppDialogHeader className="border-b p-4 pr-12">
           <L4AppDialogTitle>{t('modelAddToService', { name: account.name })}</L4AppDialogTitle>
         </L4AppDialogHeader>
-        <div className="p-4 pb-2">
+        <div className="relative p-4 pb-2">
+          <SearchIcon className="pointer-events-none absolute top-[1.625rem] left-6 size-4 text-muted-foreground" />
           <Input
+            ref={search}
+            type="search"
+            className="min-h-9 pl-8"
             value={query}
             aria-label={t('accountModelSearch')}
             placeholder={t('accountModelSearch')}
@@ -73,10 +82,11 @@ export function L2AccountModelPicker({
                       )
                     }
                   />
+                  <L2ModelProviderMark provider={account.provider} />
                   <span className="min-w-0 flex-1">
                     <span className="block break-words text-sm font-medium">{model.name}</span>
                     <span className="block break-all text-xs text-muted-foreground">
-                      {model.modelId} · {tokensToK(model.contextWindow)} K
+                      {model.modelId} · {formatModelCapacity(model.contextWindow)}
                     </span>
                   </span>
                   {added ? (

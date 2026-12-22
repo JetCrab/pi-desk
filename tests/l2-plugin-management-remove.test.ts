@@ -149,6 +149,39 @@ async function fixture(
   }
 }
 
+test('清单区分已启用的原生来源和需要宿主加载的插件', async () => {
+  await fixture(async ({ root, agentDir, source, management }) => {
+    const native = join(root, 'native-package')
+    const mixed = join(root, 'mixed-package')
+    const extension = join(agentDir, 'extensions/native.ts')
+    await writeFile(extension, 'export default function native() {}')
+    for (const directory of [native, mixed]) {
+      await mkdir(directory)
+      await writeFile(join(directory, 'index.js'), 'export default function native() {}')
+      await writeFile(
+        join(directory, 'package.json'),
+        JSON.stringify({
+          name: directory === native ? 'native-package' : 'mixed-package',
+          pi: { extensions: ['./index.js'] },
+          piDesk: directory === native ? { i18n: {} } : { entry: './entry.mjs' }
+        })
+      )
+    }
+    await writeFile(
+      join(mixed, 'entry.mjs'),
+      'export default { name: "mixed-package", setup() {} }'
+    )
+    await writeFile(join(agentDir, 'settings.json'), JSON.stringify({ packages: [native, mixed] }))
+
+    const { plugins } = await management.list()
+    const statuses = new Map(plugins.map((item) => [item.source, item.status]))
+    assert.equal(statuses.get(native), 'enabled')
+    assert.equal(statuses.get(extension), 'enabled')
+    assert.equal(statuses.get(mixed), 'available')
+    assert.equal(statuses.get(source), 'ready')
+  })
+})
+
 test('本地扩展卸载等待清理再删文件，其他实例和业务配置保持', { timeout: 30_000 }, async () => {
   await fixture(async ({ agentDir, source, runtime, management, cleanup }) => {
     let started!: () => void

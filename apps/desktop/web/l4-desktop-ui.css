@@ -161,14 +161,8 @@ textarea:disabled {
 }
 .brand-mark {
   width: 30px;
-  height: 24px;
+  height: 30px;
   flex: none;
-}
-.brand-eyes {
-  transform-origin: 256px 239px;
-}
-.brand:hover .brand-eyes {
-  animation: blink 360ms ease-in-out;
 }
 .header-actions,
 .actions,
@@ -1306,17 +1300,6 @@ input[type='checkbox']:focus-visible {
     animation: none;
     opacity: 1;
     transform: none;
-  }
-}
-@keyframes blink {
-  0%,
-  30%,
-  100% {
-    transform: scaleY(1);
-  }
-  50%,
-  70% {
-    transform: scaleY(0.12);
   }
 }
 @keyframes arrive {

@@ -23,6 +23,8 @@
 
 `info` 可取得当前 `agentDir`；下文 `<AgentDir>` 表示这个实际目录，不假定默认位置。管理入口只支持全局范围，不支持项目级管理。
 
+`plugins list/show` 的 `status` 中，`ready` 表示宿主入口已加载，`enabled` 表示仅提供 Pi 原生扩展或资源，已启用并按会话加载。两者都不代表已有会话已采用最新版本。`available` 表示尚未加载，`disabled` 表示已停用，`failed` 表示异常。
+
 ## 区分接纳与完成
 
 - `mode: sync`：本次执行已经结束，直接使用返回结果。

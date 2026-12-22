@@ -78,15 +78,17 @@ export function L2PluginStatus({
   status: L2PluginManagementItem['status']
 }): React.JSX.Element {
   const { t } = useTranslation('pluginManagement')
-  const signal = {
-    ready: 'size-1.5 bg-status-success',
-    available: 'size-1.5 border border-current',
-    failed: 'size-1.5 bg-destructive',
-    disabled: 'h-0.5 w-1.5 bg-current'
-  }[status]
+  const active = status === 'ready' || status === 'enabled'
+  const signal = active
+    ? 'size-1.5 bg-status-success'
+    : {
+        available: 'size-1.5 border border-current',
+        failed: 'size-1.5 bg-destructive',
+        disabled: 'h-0.5 w-1.5 bg-current'
+      }[status]
   return (
     <span
-      className={`inline-flex items-center gap-1.5 whitespace-nowrap ${status === 'failed' ? 'text-destructive' : status === 'ready' ? 'text-foreground/85' : 'text-muted-foreground'}`}
+      className={`inline-flex items-center gap-1.5 whitespace-nowrap ${status === 'failed' ? 'text-destructive' : active ? 'text-foreground/85' : 'text-muted-foreground'}`}
     >
       <span aria-hidden="true" className={`shrink-0 rounded-full ${signal}`} />
       {t(`statusFilter_${status}`)}

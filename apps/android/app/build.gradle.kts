@@ -50,8 +50,8 @@ android {
         applicationId = "com.jetcrab.android"
         minSdk = 26
         targetSdk = 35
-        versionCode = 12
-        versionName = "1.1.3"
+        versionCode = 14
+        versionName = "1.1.5"
     }
 
     signingConfigs {

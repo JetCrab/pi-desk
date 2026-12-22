@@ -11,9 +11,19 @@
   const pending = new Map()
   const disposeEvent = `pi-desk-reminder-dispose-${token}`
   const connectTimeout = setTimeout(dispose, 10000)
+  const root = document.documentElement
+  const themeObserver = new MutationObserver(syncStatusBar)
+
+  function syncStatusBar() {
+    const theme = root.style.colorScheme
+    if (theme === 'dark' || theme === 'light') {
+      port.postMessage(JSON.stringify({ statusBarTheme: theme }))
+    }
+  }
 
   function dispose() {
     clearTimeout(connectTimeout)
+    themeObserver.disconnect()
     window.removeEventListener('message', connect)
     window.removeEventListener('pagehide', dispose)
     window.removeEventListener(disposeEvent, dispose)
@@ -79,6 +89,8 @@
       }
     }
     port.start()
+    themeObserver.observe(root, { attributeFilter: ['style'] })
+    syncStatusBar()
     bridge = Object.freeze({ platform: 'android', invoke })
     window.__PI_DESK_REMINDER__ = bridge
     window.dispatchEvent(new Event('pi-desk-reminder-ready'))

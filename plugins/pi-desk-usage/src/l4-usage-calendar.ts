@@ -55,6 +55,11 @@ export function dateKeyAt(value: number, timeZone = 'UTC'): string {
   return dateKeyFromParts(parts.year!, parts.month!, parts.day!)
 }
 
+export function timeText(value: number, timeZone: string): string {
+  const { hour, minute } = zonedParts(value, timeZone)
+  return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`
+}
+
 export function dateStart(date: string, timeZone = 'UTC'): number {
   const [year, month, day] = date.split('-').map(Number)
   const utc = Date.UTC(year!, month! - 1, day!)

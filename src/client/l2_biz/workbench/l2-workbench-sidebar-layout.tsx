@@ -50,7 +50,7 @@ export function L2WorkbenchSidebarLayout({
           onClick={onClose}
           className={cn(
             motion.backdrop,
-            'fixed inset-0 z-40 bg-black/35',
+            'fixed inset-0 z-40 touch-manipulation bg-black/35',
             open ? 'opacity-100' : 'pointer-events-none opacity-0'
           )}
         />

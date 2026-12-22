@@ -183,9 +183,13 @@ export function validateL2McpImport(
 }
 
 export function l2McpConnectionLabel(config: L2McpServerConfig): string {
-  return typeof config.url === 'string'
-    ? config.url
-    : typeof config.command === 'string'
-      ? config.command
-      : '继承全局连接'
+  if (typeof config.url === 'string') return config.url.split(/[?#]/, 1)[0]
+  if (typeof config.command !== 'string') return '继承全局连接'
+  const { command, args } = config
+  if (!/^npx(?:\.cmd)?$/i.test(command) || !Array.isArray(args)) return command
+  // 只展示紧跟 npx / npx -y 的包名，不把服务参数或凭据放入摘要。
+  const pkg = args[args[0] === '-y' || args[0] === '--yes' ? 1 : 0]
+  return typeof pkg === 'string' && /^(?:@[\w.-]+\/)?\w[\w.-]*(?:@[\w.-]+)?$/.test(pkg)
+    ? `${command} · ${pkg}`
+    : command
 }

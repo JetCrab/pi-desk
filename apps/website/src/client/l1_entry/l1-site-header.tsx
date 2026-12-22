@@ -14,13 +14,8 @@ export function SiteHeader({ sourceUrl }: { sourceUrl: string | null }): ReactEl
   return (
     <header className="snap-start bg-background">
       <div className="mx-auto grid min-h-[72px] max-w-6xl grid-cols-[1fr_auto_auto] items-center gap-6 px-6 py-4 max-sm:grid-cols-[1fr_auto] max-sm:gap-x-4 max-sm:gap-y-2 max-sm:px-5">
-        <Link
-          href="/"
-          className="flex w-fit items-center gap-2 text-base font-semibold tracking-tight"
-          aria-label="Pi Desk 首页"
-        >
-          <L4BrandIcon size={32} className="shrink-0" />
-          Pi Desk
+        <Link href="/" className="w-fit" aria-label="Pi Desk 首页">
+          <L4BrandIcon size={32} />
         </Link>
         <nav
           className="flex items-center gap-6 max-sm:order-3 max-sm:col-span-2 max-sm:justify-center"

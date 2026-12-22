@@ -239,7 +239,6 @@ export function L2PluginSessionHeader({
                 </PopoverTrigger>
                 <PopoverContent
                   align="end"
-                  finalFocus
                   className="pi-desk-chat-scrollbar max-h-[min(28rem,var(--available-height))] gap-1 overflow-auto p-1"
                   data-testid="session-header-overflow"
                   aria-label={t('moreActions')}

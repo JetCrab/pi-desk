@@ -1,266 +1,235 @@
-import { useRef, useState } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import {
   PluginButton,
-  PluginContextMenu,
-  PluginContextMenuContent,
-  PluginContextMenuItem,
-  PluginContextMenuTrigger,
   PluginEmptyState,
   PluginInput,
-  PluginSpinner
+  PluginPopover,
+  PluginScroll
 } from '@jetcrab/pi-desk-sdk/react/base'
-import type {
-  WorkspaceDefinitionSummary,
-  WorkspaceSnapshotItem,
-  WorkspaceService
-} from '../contract.js'
+import { ArrowUpRight, ChevronDown, ChevronRight, Link2, Search, SearchX } from 'lucide-react'
+import type { WorkspaceSnapshotItem } from '../contract.js'
 import {
-  commandName,
   workspaceDisplayName,
   workspaceGroups,
   workspaceTime
 } from '../l2-workspace-browser-model.js'
+import {
+  WorkspaceMenu,
+  WorkspaceServiceControl,
+  serviceLabels,
+  type WorkspaceActions
+} from './l2-workspace-actions.js'
+import { WorkspaceEmpty } from './l2-workspace-empty.js'
 
 type Props = {
   workspaces: WorkspaceSnapshotItem[]
-  definitions: WorkspaceDefinitionSummary[]
-  services: Record<string, WorkspaceService>
   timeFormatter: Intl.DateTimeFormat
-  disabled: boolean
-  submissions: readonly { workspaceId: string; error: string | null }[]
+  actionsFor: (item: WorkspaceSnapshotItem) => WorkspaceActions
+  selectedId?: string
+  wide: boolean
+  inspector: ReactNode
   onSelect: (id: string) => void
-  onCommand: (w: WorkspaceSnapshotItem, id: string) => void
-  onUse: (w: WorkspaceSnapshotItem) => void
+  onClose: () => void
 }
-function WorkspaceRow({
-  w,
-  definition,
-  service,
-  formatter,
-  busy,
-  blocked,
+
+export function WorkspaceList({
+  workspaces,
+  timeFormatter,
+  actionsFor,
+  selectedId,
+  wide,
+  inspector,
   onSelect,
-  onCommand,
-  onUse
-}: {
-  w: WorkspaceSnapshotItem
-  definition?: WorkspaceDefinitionSummary
-  service?: WorkspaceService
-  formatter: Intl.DateTimeFormat
-  busy: boolean
-  blocked: boolean
-} & Pick<Props, 'onSelect' | 'onCommand' | 'onUse'>): React.JSX.Element {
-  const trigger = useRef<HTMLDivElement>(null)
-  const [serviceOnly, setServiceOnly] = useState(false)
-  const name = workspaceDisplayName(w),
-    commands = definition?.commands ?? []
-  const managed =
-    w.status === 'occupied' && ['start', 'stop'].every((id) => commands.some((c) => c.id === id))
-  const run = service?.state === 'running' ? 'stop' : service?.state === 'stopped' ? 'start' : null
-  const unavailable = (id: string): boolean =>
-    blocked ||
-    busy ||
-    !commands.find((c) => c.id === id)?.from.includes(w.status) ||
-    (id === 'start' && service?.state === 'running') ||
-    (id === 'stop' && service?.state === 'stopped')
-  function menu(origin?: HTMLElement): void {
-    const node = origin ?? trigger.current
-    if (!node) return
-    const rect = node.getBoundingClientRect()
-    node.dispatchEvent(
-      new MouseEvent('contextmenu', {
-        bubbles: true,
-        cancelable: true,
-        clientX: rect.right - 32,
-        clientY: rect.bottom - 5,
-        button: 2
-      })
-    )
-  }
-  const url = service?.url
-  return (
-    <PluginContextMenu>
-      <PluginContextMenuTrigger
-        ref={trigger}
-        className="workspace-row"
-        data-workspace-id={w.id}
-        data-current={w.active}
-        onContextMenu={(e) =>
-          setServiceOnly(
-            e.target instanceof Element &&
-              Boolean(e.target.closest('[data-workspace-service-menu]'))
-          )
-        }
-        onKeyDown={(e) => {
-          if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) {
-            e.preventDefault()
-            menu()
-          }
-        }}
-      >
-        <button
-          className="workspace-row-main"
-          onClick={() => onSelect(w.id)}
-          aria-current={w.active || undefined}
-          title={w.occupation?.requirement ?? w.id}
-          aria-label={`${name}，查看详情`}
-        >
-          <span className="workspace-list-name">{name}</span>
-          <span className="workspace-list-subtitle">
-            {w.occupation ? `${workspaceTime(w.occupation.occupiedAt, formatter)} 占用` : w.id}
-          </span>
-        </button>
-        {busy ? (
-          <PluginSpinner />
-        ) : (
-          <>
-            {url ? (
-              <a
-                className="workspace-icon"
-                href={url}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label={`打开 ${name} 的服务地址`}
-                title={url}
-              >
-                ↗
-              </a>
-            ) : null}
-            {managed ? (
-              run ? (
-                <button
-                  className="workspace-icon"
-                  data-service-state={service?.state}
-                  title={`${run === 'stop' ? '运行中' : '已停止'} · ${commandName(run)}`}
-                  aria-label={`${commandName(run)}：${name}`}
-                  disabled={unavailable(run)}
-                  onClick={() => onCommand(w, run)}
-                >
-                  {run === 'start' ? '▷' : '□'}
-                </button>
-              ) : (
-                <button
-                  className="workspace-icon"
-                  title="状态未知，选择启动或停止"
-                  data-workspace-service-menu=""
-                  aria-label={`${name} 启停服务`}
-                  disabled={blocked}
-                  onClick={(e) => menu(e.currentTarget)}
-                >
-                  启停
-                </button>
-              )
-            ) : null}
-          </>
-        )}
-        <button
-          className="workspace-icon workspace-row-menu"
-          aria-label={`${name} 的命令菜单`}
-          title="工作区命令"
-          onClick={() => menu()}
-        >
-          ⋯
-        </button>
-      </PluginContextMenuTrigger>
-      <PluginContextMenuContent
-        className="workspace-context-menu"
-        aria-label={`${name} 的命令菜单`}
-      >
-        {!serviceOnly && url ? (
-          <PluginContextMenuItem onClick={() => window.open(url, '_blank', 'noopener,noreferrer')}>
-            打开服务地址 ↗
-          </PluginContextMenuItem>
-        ) : null}
-        {!serviceOnly && w.workspaceRef ? (
-          <PluginContextMenuItem disabled={busy || blocked} onClick={() => onUse(w)}>
-            {w.active ? '取消当前使用' : '在当前会话使用'}
-          </PluginContextMenuItem>
-        ) : null}
-        {(['occupied', 'management'] as const).map((group) => (
-          <div key={group} className="workspace-menu-group">
-            {commands
-              .filter(
-                (c) =>
-                  (!serviceOnly || c.id === 'start' || c.id === 'stop') &&
-                  (c.onSuccess === 'occupied') === (group === 'occupied')
-              )
-              .map((c) => (
-                <PluginContextMenuItem
-                  key={c.id}
-                  disabled={unavailable(c.id)}
-                  title={c.description}
-                  onClick={() => onCommand(w, c.id)}
-                >
-                  <span>{commandName(c.id)}</span>
-                  {commandName(c.id) !== c.id ? <small>{c.id}</small> : null}
-                </PluginContextMenuItem>
-              ))}
-          </div>
-        ))}
-      </PluginContextMenuContent>
-    </PluginContextMenu>
-  )
-}
-export function WorkspaceList(props: Props): React.JSX.Element {
+  onClose
+}: Props): React.JSX.Element {
   const [showAvailable, setShowAvailable] = useState(false)
+  const [showOccupied, setShowOccupied] = useState(true)
   const [query, setQuery] = useState('')
+  const search = useRef<HTMLLabelElement>(null)
   const needle = query.trim().toLowerCase()
-  const { occupied, available } = workspaceGroups(
-    props.workspaces.filter((w) =>
-      `${w.occupation?.requirement ?? ''} ${w.definition} ${w.id}`.toLowerCase().includes(needle)
-    )
+  const filtered = workspaces.filter((w) =>
+    `${w.occupation?.requirement ?? ''} ${w.definition} ${w.id}`.toLowerCase().includes(needle)
   )
-  function rows(items: WorkspaceSnapshotItem[]): React.JSX.Element[] {
-    return items.map((w) => (
-      <WorkspaceRow
-        key={w.workspaceRef ?? w.id}
-        w={w}
-        definition={props.definitions.find((d) => d.id === w.definition)}
-        service={props.services[w.workspaceRef ?? '']}
-        formatter={props.timeFormatter}
-        busy={Boolean(
-          w.occupation?.operations.some((op) => op.result === null) ||
-          props.submissions.some((s) => s.workspaceId === w.id && !s.error)
-        )}
-        blocked={props.disabled || !!w.issue}
-        onCommand={props.onCommand}
-        onUse={props.onUse}
-        onSelect={props.onSelect}
+  const { current, occupied, available } = workspaceGroups(filtered)
+
+  function row(w: WorkspaceSnapshotItem): React.JSX.Element {
+    const actions = actionsFor(w)
+    const { service, busy } = actions
+    const name = workspaceDisplayName(w)
+    const viewing = selectedId === w.id
+    const trigger = (
+      <PluginButton
+        variant="ghost"
+        className="workspace-row-main"
+        aria-current={w.active || undefined}
+        title={w.occupation?.requirement ?? w.id}
+        aria-label={`${name}，查看详情`}
+        onClick={wide ? undefined : () => onSelect(w.id)}
       />
-    ))
-  }
-  if (!props.workspaces.length)
-    return <PluginEmptyState density="compact">暂无工作区</PluginEmptyState>
-  return (
-    <div className="workspace-list-groups">
-      <PluginInput
-        type="search"
-        controlSize="sm"
-        aria-label="搜索工作区"
-        placeholder="搜索工作区"
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-      />
-      <div className="workspace-group-label">占用中 {occupied.length}</div>
-      {needle && !occupied.length && !available.length ? (
-        <PluginEmptyState density="compact">没有匹配的工作区</PluginEmptyState>
-      ) : null}
-      {rows(occupied)}
-      {available.length > 0 ? (
-        <>
-          <PluginButton
-            size="sm"
-            variant="ghost"
-            className="workspace-available-toggle"
-            disabled={!!needle}
-            aria-expanded={showAvailable || !!needle}
-            onClick={() => setShowAvailable((v) => !v)}
+    )
+    const status = service ? (
+      <>
+        <span className="workspace-dot" />
+        {serviceLabels[service.state]}
+      </>
+    ) : null
+    return (
+      <WorkspaceMenu key={w.workspaceRef ?? w.id} actions={actions} mode="row" viewing={viewing}>
+        {wide ? (
+          <PluginPopover
+            trigger={trigger}
+            side="right"
+            align="center"
+            className="workspace-inspector"
+            open={viewing && Boolean(inspector)}
+            onOpenChange={(open) => {
+              if (open) onSelect(w.id)
+              else if (viewing) onClose()
+            }}
           >
-            可用 {available.length} 个 <span>{showAvailable || needle ? '⌄' : '›'}</span>
-          </PluginButton>
-          {showAvailable || needle ? rows(available) : null}
-        </>
-      ) : null}
+            {viewing ? inspector : null}
+          </PluginPopover>
+        ) : (
+          trigger
+        )}
+        <div className="workspace-row-info">
+          <span className="workspace-list-name">{name}</span>
+          <div className="workspace-list-subtitle">
+            {w.occupation ? (
+              <>
+                {busy ? (
+                  <span>执行中</span>
+                ) : service?.url ? (
+                  <a
+                    href={service.url}
+                    aria-label={`打开 ${name} 的服务地址`}
+                    title={service.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    data-state={service.state}
+                  >
+                    {status}
+                    <ArrowUpRight size={12} />
+                  </a>
+                ) : service ? (
+                  <span data-state={service.state}>{status}</span>
+                ) : (
+                  <span>{w.definition}</span>
+                )}
+                <time title="开始占用时间">
+                  {workspaceTime(w.occupation.occupiedAt, timeFormatter)}
+                </time>
+              </>
+            ) : (
+              <code>{w.id}</code>
+            )}
+          </div>
+        </div>
+        <WorkspaceServiceControl actions={actions} compact />
+      </WorkspaceMenu>
+    )
+  }
+
+  function group(
+    title: string,
+    items: WorkspaceSnapshotItem[],
+    show: boolean,
+    toggle: () => void
+  ): React.JSX.Element | null {
+    if (!items.length) return null
+    const expanded = Boolean(needle) || show
+    return (
+      <section>
+        <PluginButton
+          variant="ghost"
+          className="workspace-group-label"
+          aria-expanded={expanded}
+          aria-disabled={Boolean(needle)}
+          onClick={() => {
+            if (!needle) toggle()
+          }}
+        >
+          {title}
+          <span>{items.length}</span>
+          {expanded ? <ChevronDown /> : <ChevronRight />}
+        </PluginButton>
+        {expanded ? items.map(row) : null}
+      </section>
+    )
+  }
+  if (!workspaces.length) return <WorkspaceEmpty />
+  return (
+    <div
+      className="workspace-list"
+      onKeyDown={(event) => {
+        if (
+          event.key === '/' &&
+          !event.nativeEvent.isComposing &&
+          !event.ctrlKey &&
+          !event.metaKey &&
+          !(event.target instanceof HTMLInputElement) &&
+          event.currentTarget.contains(event.target as Node)
+        ) {
+          event.preventDefault()
+          search.current?.control?.focus()
+        }
+      }}
+    >
+      <label ref={search} className="workspace-search">
+        <Search size={16} />
+        <PluginInput
+          type="search"
+          aria-label="搜索工作区"
+          placeholder="搜索工作区"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+        />
+        {!query ? <kbd>/</kbd> : null}
+      </label>
+      <PluginScroll
+        className="workspace-body"
+        viewportClassName="workspace-body-viewport"
+        data-workspace-scroll=""
+        aria-label="工作区列表"
+      >
+        <div className="workspace-list-groups">
+          {current ? (
+            <section>
+              <div className="workspace-group-label">
+                <Link2 size={14} />
+                当前会话
+              </div>
+              {row(current)}
+            </section>
+          ) : null}
+          {group(
+            workspaces.some((w) => w.active) ? '其他占用' : '占用中',
+            occupied,
+            showOccupied,
+            () => setShowOccupied(!showOccupied)
+          )}
+          {group('可用', available, showAvailable, () => setShowAvailable(!showAvailable))}
+          {!filtered.length ? (
+            <PluginEmptyState className="workspace-no-results">
+              <SearchX size={24} />
+              没有匹配的工作区
+              <PluginButton
+                size="sm"
+                onClick={() => {
+                  setQuery('')
+                  search.current?.control?.focus()
+                }}
+              >
+                清空搜索
+              </PluginButton>
+            </PluginEmptyState>
+          ) : null}
+        </div>
+      </PluginScroll>
+      <div className="workspace-count">
+        {needle ? `${filtered.length} / ` : '共 '}
+        {workspaces.length} 个工作区
+      </div>
     </div>
   )
 }

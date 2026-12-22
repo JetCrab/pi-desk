@@ -424,7 +424,7 @@ async function run() {
     source: `
     window.__searchRequests=[];window.__searchErrors=[];
     const originalFetch=window.fetch.bind(window);
-    window.fetch=async (...args)=>{const url=String(args[0]);const tracked=url.endsWith('/api/project-files/search')||url.endsWith('/api/project-files/get');const item=tracked?{input:JSON.parse(args[1].body)}:null;if(item)window.__searchRequests.push(item);try{if(url.endsWith('/api/project-files/search')&&window.__delaySearch){const gate=window.__delaySearch;window.__delaySearch=null;await gate}const response=await originalFetch(...args);if(item){item.status=response.status;item.result=await response.clone().json()}return response}catch(error){if(item)item.error=error.name;throw error}};
+    window.fetch=async (...args)=>{const url=String(args[0]);const tracked=url.endsWith('/api/project-files/search')||url.endsWith('/api/project-files/preview');const item=tracked?{input:JSON.parse(args[1].body)}:null;if(item)window.__searchRequests.push(item);try{if(url.endsWith('/api/project-files/search')&&window.__delaySearch){const gate=window.__delaySearch;window.__delaySearch=null;await gate}const response=await originalFetch(...args);if(item){item.status=response.status;item.result=await response.clone().json()}return response}catch(error){if(item)item.error=error.name;throw error}};
     window.addEventListener('error',event=>window.__searchErrors.push(event.message));
     window.addEventListener('unhandledrejection',event=>window.__searchErrors.push(String(event.reason)));
   `

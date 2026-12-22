@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import type {
   BrowserPluginHost,
@@ -6,108 +6,125 @@ import type {
   BrowserSettingsPageTarget
 } from '@jetcrab/pi-desk-sdk/browser'
 import {
-  PluginActionRow,
   PluginAlert,
   PluginButton,
   PluginCheckbox,
   PluginConfirmDialog,
+  PluginEmptyState,
   PluginErrorBoundary,
+  PluginHostProvider,
+  PluginInput,
   PluginLoadingState,
-  PluginPanelHeader,
   PluginSelect,
   PluginSpinner,
   PluginSurface
 } from '@jetcrab/pi-desk-sdk/react/base'
+import {
+  matchesAgent,
+  thinkingLabel,
+  thinkingOptions,
+  updateChanges,
+  type AgentSetting,
+  type Change,
+  type Edit,
+  type ModelCatalog,
+  type SettingsData
+} from './browser-settings-data.js'
+import { BatchDialog, ReviewDialog } from './browser-settings-dialogs.js'
+import { ModelPicker, ModelValue } from './browser-settings-model.js'
+import { styles } from './browser-settings-styles.js'
 
-type AgentSetting = { name: string; model: string; thinking: string | null; disabled: boolean }
-type ModelOption = { provider: string; modelId: string; name: string }
-type SettingsData = { agents: AgentSetting[]; models: ModelOption[] }
+const filters = { all: '全部', enabled: '已启用', disabled: '已停用' }
+type Filter = keyof typeof filters
 
-const thinkingOptions = [
-  { value: '', label: '角色默认' },
-  { value: 'off', label: '关闭' },
-  { value: 'minimal', label: '极低' },
-  { value: 'low', label: '低' },
-  { value: 'medium', label: '中' },
-  { value: 'high', label: '高' },
-  { value: 'xhigh', label: '极高' },
-  { value: 'max', label: '最大' }
-]
-
-const styles = `
-.subagent-settings {
-  min-height: 100%;
-  container-name: subagent-settings;
-  background: var(--pi-desk-plugin-background, var(--background));
-}
-.subagent-settings .subagent-settings-header {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  padding: 1rem;
-  background: var(--pi-desk-plugin-background, var(--background));
-}
-.subagent-settings-content {
-  display: grid;
-  gap: 1rem;
-  min-width: 0;
-  padding: 1rem;
-}
-.subagent-settings-columns { display: none; }
-.subagent-settings-agent {
-  display: grid;
-  gap: .75rem;
-  min-width: 0;
-  padding: .75rem 0;
-  border-bottom: 1px solid var(--pi-desk-plugin-border, var(--border));
-}
-.subagent-settings-agent:last-child { border-bottom: 0; }
-.subagent-settings-toggle {
-  display: flex;
-  align-items: center;
-  gap: .5rem;
-  min-width: 0;
-  min-height: 2rem;
-  font-weight: 500;
-  cursor: pointer;
-}
-.subagent-settings-toggle span { overflow-wrap: anywhere; }
-.subagent-settings-fields { display: grid; min-width: 0; gap: .75rem; }
-@container subagent-settings (min-width: 34rem) {
-  .subagent-settings-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-@container subagent-settings (min-width: 40rem) {
-  .subagent-settings .subagent-settings-header { padding: .75rem 1.5rem; }
-  .subagent-settings-header > .pi-desk-ui-panel-header-main > .pi-desk-ui-panel-header-copy { display: none; }
-  .subagent-settings-header > .pi-desk-ui-panel-header-main { justify-content: flex-end; }
-  .subagent-settings-content { padding: 1rem 1.5rem 1.5rem; }
-  .subagent-settings-columns, .subagent-settings-agent {
-    display: grid;
-    grid-template-columns: 8rem minmax(0, 1fr) 9rem;
-    align-items: center;
-    gap: .75rem;
-  }
-  .subagent-settings-columns {
-    min-height: 2rem;
-    border-bottom: 1px solid var(--pi-desk-plugin-border, var(--border));
-    color: var(--pi-desk-plugin-muted-foreground, var(--muted-foreground));
-    font-size: .75rem;
-    font-weight: 500;
-  }
-  .subagent-settings-fields { display: contents; }
-  .subagent-settings-field > label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    margin: -1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-    border: 0;
-  }
-}
-`
+const AgentRow = memo(function AgentRow({
+  agent,
+  models,
+  changed,
+  selected,
+  saving,
+  onEdit,
+  onSelect
+}: {
+  agent: AgentSetting
+  models: ModelCatalog
+  changed: boolean
+  selected: boolean | undefined
+  saving: boolean
+  onEdit(agents: AgentSetting[], edit: Edit): void
+  onSelect(agents: AgentSetting[], checked: boolean): void
+}): React.JSX.Element {
+  const { name, model, disabled, thinking } = agent
+  const selecting = selected !== undefined
+  const editable = !selecting && !disabled
+  return (
+    <div
+      className="sa-row"
+      role="group"
+      aria-label={name}
+      data-disabled={disabled}
+      data-selected={selected}
+    >
+      <div className="sa-name" data-changed={changed}>
+        {selecting && (
+          <label>
+            <PluginCheckbox
+              aria-label={`选择 ${name}`}
+              checked={selected}
+              onChange={(event) => onSelect([agent], event.target.checked)}
+            />
+          </label>
+        )}
+        {name}
+      </div>
+      {editable ? (
+        <ModelPicker
+          label={`${name} 模型`}
+          models={models}
+          value={model}
+          disabled={saving}
+          onChange={(value) => onEdit([agent], { model: value })}
+        />
+      ) : (
+        <div className="sa-model">
+          <ModelValue models={models} value={model} />
+        </div>
+      )}
+      <div className="sa-thinking">
+        <span aria-hidden="true">思考</span>
+        {editable && model ? (
+          <PluginSelect
+            className="sa-level-field"
+            triggerClassName="sa-level-trigger"
+            label={`${name} 思考等级`}
+            options={thinkingOptions}
+            value={thinking ?? ''}
+            disabled={saving}
+            onValueChange={(value) => onEdit([agent], { thinking: value || null })}
+          />
+        ) : (
+          <span
+            className="sa-level-text"
+            title={!model ? '使用角色默认模型时，思考等级由角色决定' : undefined}
+          >
+            {thinkingLabel(thinking)}
+          </span>
+        )}
+      </div>
+      <button
+        className="sa-switch"
+        type="button"
+        role="switch"
+        aria-label={`启用 ${name}`}
+        aria-checked={!disabled}
+        disabled={saving || selecting}
+        onClick={() => onEdit([agent], { disabled: !disabled })}
+      >
+        <span />
+      </button>
+    </div>
+  )
+})
 
 function Settings({
   host,
@@ -119,13 +136,17 @@ function Settings({
   signal: AbortSignal
 }): React.JSX.Element {
   const [snapshot, setSnapshot] = useState<SettingsData | null>(null)
-  const [draft, setDraft] = useState<AgentSetting[]>([])
-  const [loading, setLoading] = useState(true)
+  const [changes, setChanges] = useState(new Map<string, Change>())
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [confirmLeave, setConfirmLeave] = useState(false)
   const leaveResolver = useRef<((allowed: boolean) => void) | null>(null)
-  const dirty = snapshot !== null && JSON.stringify(draft) !== JSON.stringify(snapshot.agents)
+  const [query, setQuery] = useState('')
+  const [filter, setFilter] = useState<Filter>('all')
+  const [selected, setSelected] = useState<Set<string> | null>(null)
+  const [dialog, setDialog] = useState<'batch' | 'review' | null>(null)
+  const list = useRef<HTMLDivElement>(null)
+  const dirty = changes.size > 0
 
   useEffect(() => {
     target.setBeforeLeave(() => {
@@ -144,60 +165,54 @@ function Settings({
     }
   }, [target, dirty, saving])
 
-  async function requestSettings(): Promise<SettingsData> {
-    return (await host.piDesk.invokeGlobal('settings-get', {})) as SettingsData
+  function resolveLeave(allow: boolean): void {
+    leaveResolver.current?.(allow)
+    leaveResolver.current = null
+    setConfirmLeave(false)
   }
 
-  function applySettings(data: SettingsData): void {
-    if (signal.aborted) return
-    setSnapshot(data)
-    setDraft(data.agents)
-  }
+  const load = useCallback((): void => {
+    void host.piDesk
+      .invokeGlobal('settings-get', {})
+      .then((data) => {
+        if (!signal.aborted) setSnapshot(data as SettingsData)
+      })
+      .catch((cause: unknown) => {
+        if (!signal.aborted) setError(cause instanceof Error ? cause.message : String(cause))
+      })
+  }, [host, signal])
 
-  function showLoadError(cause: unknown): void {
-    if (!signal.aborted) setError(cause instanceof Error ? cause.message : String(cause))
-  }
+  useEffect(load, [load])
 
-  function finishLoad(): void {
-    if (!signal.aborted) setLoading(false)
-  }
-
-  async function load(): Promise<void> {
-    await requestSettings().then(applySettings).catch(showLoadError).finally(finishLoad)
-  }
-
-  async function retry(): Promise<void> {
-    setLoading(true)
+  const edit = useCallback((agents: AgentSetting[], patch: Edit): void => {
+    setChanges((current) => updateChanges(current, agents, patch))
     setError(null)
-    await load()
-  }
-
-  useEffect(() => {
-    void requestSettings().then(applySettings).catch(showLoadError).finally(finishLoad)
-    // 此页只在 mount 时读取；后续刷新由用户操作触发。
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  function update(name: string, change: Partial<AgentSetting>): void {
-    setDraft((current) =>
-      current.map((agent) => (agent.name === name ? { ...agent, ...change } : agent))
-    )
-  }
+  const select = useCallback((agents: AgentSetting[], checked: boolean): void => {
+    setSelected((current) => {
+      const next = new Set(current)
+      for (const { name } of agents) {
+        if (checked) next.add(name)
+        else next.delete(name)
+      }
+      return next
+    })
+  }, [])
 
   async function save(): Promise<void> {
     if (!snapshot || !dirty || saving) return
     setSaving(true)
+    setDialog(null)
     setError(null)
     try {
-      const changes = draft.filter(
-        (agent, index) => JSON.stringify(agent) !== JSON.stringify(snapshot.agents[index])
-      )
-      const data = (await host.piDesk.invokeGlobal('settings-save', { agents: changes })) as {
+      const agents = Array.from(changes.values(), ({ after }) => after)
+      const data = (await host.piDesk.invokeGlobal('settings-save', { agents })) as {
         agents: AgentSetting[]
       }
       if (signal.aborted) return
       setSnapshot({ ...snapshot, agents: data.agents })
-      setDraft(data.agents)
+      setChanges(new Map())
       host.notify({ level: 'success', title: '子代理设置已保存' })
     } catch (cause) {
       if (!signal.aborted) setError(cause instanceof Error ? cause.message : String(cause))
@@ -206,141 +221,203 @@ function Settings({
     }
   }
 
-  const modelOptions = [
-    { value: '', label: '角色默认模型' },
-    ...(snapshot?.models ?? []).map((model) => ({
-      value: `${model.provider}/${model.modelId}`,
-      label: `${model.provider} / ${model.name || model.modelId}`,
-      textValue: `${model.provider} ${model.modelId}`
-    }))
-  ]
+  const models = useMemo(
+    () => new Map(snapshot?.models.map((model) => [`${model.provider}/${model.modelId}`, model])),
+    [snapshot?.models]
+  )
+  const agents = snapshot?.agents.map((agent) => changes.get(agent.name)?.after ?? agent) ?? []
+  const term = query.trim().toLowerCase()
+  const matches = term ? agents.filter((agent) => matchesAgent(agent, models, term)) : agents
+  const enabled = matches.filter((agent) => !agent.disabled).length
+  const counts = { all: matches.length, enabled, disabled: matches.length - enabled }
+  const visible = matches.filter(
+    (agent) => filter === 'all' || agent.disabled === (filter === 'disabled')
+  )
+  const checked = selected ? visible.filter((agent) => selected.has(agent.name)).length : 0
+  const batch = dialog === 'batch' ? agents.filter((agent) => selected?.has(agent.name)) : null
+
+  function search(text: string, status: Filter): void {
+    setQuery(text)
+    setFilter(status)
+    list.current?.scrollTo(0, 0)
+  }
+
   return (
     <PluginSurface className="subagent-settings">
       <style>{styles}</style>
-      <PluginPanelHeader
-        className="subagent-settings-header"
-        title="子代理"
-        actions={
-          <PluginActionRow>
-            <a
-              href="https://pidesk.dev/docs/subagents/"
-              title="全局默认配置，项目设置优先。保存后下次启动或恢复子代理时生效，运行中的任务不受影响。"
-              target="_blank"
-              rel="noopener noreferrer"
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                minHeight: '2rem',
-                color: 'var(--muted-foreground)',
-                fontSize: '.875rem',
-                whiteSpace: 'nowrap',
-                textDecoration: 'underline',
-                textUnderlineOffset: '.2em'
-              }}
-            >
-              使用说明 ↗
-            </a>
-            <PluginButton
-              disabled={!dirty || saving}
-              aria-label="保存设置"
-              aria-busy={saving}
-              style={{ minWidth: '5rem' }}
-              onClick={() => void save()}
-            >
-              {saving ? <PluginSpinner /> : '保存设置'}
-            </PluginButton>
-          </PluginActionRow>
-        }
-      />
-      <div className="subagent-settings-content">
-        <PluginLoadingState
-          className={loading ? 'pi-desk-wait' : undefined}
-          loading={loading && !snapshot}
-          error={!snapshot ? error : null}
-          onRetry={() => void retry()}
-        >
-          {snapshot ? (
+      <PluginLoadingState
+        className={error ? 'sa-load-error' : 'pi-desk-wait'}
+        loading={!snapshot && !error}
+        error={!snapshot ? error : null}
+        onRetry={() => {
+          setError(null)
+          load()
+        }}
+      >
+        <div className="sa-tools">
+          <div className="sa-filters" role="group" aria-label="筛选状态">
+            {(Object.keys(filters) as Filter[]).map((key) => (
+              <PluginButton
+                key={key}
+                variant="ghost"
+                size="sm"
+                aria-pressed={filter === key}
+                onClick={() => search(query, key)}
+              >
+                {filters[key]}
+                <span>{counts[key]}</span>
+              </PluginButton>
+            ))}
+          </div>
+          <div className="sa-search">
+            <svg aria-hidden="true" viewBox="0 0 24 24">
+              <circle cx="10.5" cy="10.5" r="7" />
+              <path d="m16 16 5 5" />
+            </svg>
+            <PluginInput
+              type="search"
+              placeholder="角色、模型或提供商"
+              aria-label="搜索角色、模型或提供商"
+              value={query}
+              onChange={(event) => search(event.target.value, filter)}
+            />
+          </div>
+          <PluginButton
+            disabled={saving}
+            variant={selected ? 'primary' : 'secondary'}
+            aria-label={selected ? '退出批量' : '批量设置'}
+            onClick={() => setSelected(selected ? null : new Set())}
+          >
+            <svg aria-hidden="true" viewBox="0 0 24 24">
+              <path d="m3 6 2 2 4-4m-6 13 2 2 4-4M13 6h8m-8 11h8" />
+            </svg>
+            <span>{selected ? '退出批量' : '批量设置'}</span>
+          </PluginButton>
+        </div>
+        <div className="sa-list" ref={list}>
+          <div className="sa-head" aria-hidden="true">
+            <span>角色{term && `（${visible.length}）`}</span>
+            <span>模型</span>
+            <span>思考等级</span>
+            <span>启用</span>
+          </div>
+          {visible.map((agent) => (
+            <AgentRow
+              key={agent.name}
+              agent={agent}
+              models={models}
+              saving={saving}
+              selected={selected?.has(agent.name)}
+              changed={changes.has(agent.name)}
+              onEdit={edit}
+              onSelect={select}
+            />
+          ))}
+          {!visible.length && (
+            <PluginEmptyState className="sa-empty">
+              {agents.length ? '没有符合条件的角色' : '暂无子代理'}
+              {!!agents.length && (
+                <PluginButton variant="secondary" onClick={() => search('', 'all')}>
+                  清除筛选
+                </PluginButton>
+              )}
+            </PluginEmptyState>
+          )}
+        </div>
+        {error && (
+          <PluginAlert className="sa-save-error" tone="error" density="compact" role="alert">
+            {error}
+          </PluginAlert>
+        )}
+        <div className="sa-footer">
+          {selected ? (
             <>
-              <div className="subagent-settings-list">
-                <div className="subagent-settings-columns" aria-hidden="true">
-                  <span>子代理</span>
-                  <span>模型</span>
-                  <span>思考等级</span>
-                </div>
-                {draft.map((agent) => {
-                  const options = [...modelOptions]
-                  if (agent.model && !options.some((option) => option.value === agent.model)) {
-                    options.push({ value: agent.model, label: `${agent.model}（当前不可用）` })
-                  }
-                  return (
-                    <div
-                      className="subagent-settings-agent"
-                      key={agent.name}
-                      role="group"
-                      aria-label={agent.name}
-                    >
-                      <label className="subagent-settings-toggle">
-                        <PluginCheckbox
-                          aria-label={`启用 ${agent.name}`}
-                          checked={!agent.disabled}
-                          disabled={saving}
-                          onChange={(event) =>
-                            update(agent.name, { disabled: !event.target.checked })
-                          }
-                        />
-                        <span>{agent.name}</span>
-                      </label>
-                      <div className="subagent-settings-fields">
-                        <PluginSelect
-                          className="subagent-settings-field"
-                          label="模型"
-                          value={agent.model}
-                          options={options}
-                          disabled={saving || agent.disabled}
-                          onValueChange={(value) =>
-                            update(agent.name, {
-                              model: value ?? '',
-                              thinking: value ? agent.thinking : null
-                            })
-                          }
-                        />
-                        <PluginSelect
-                          className="subagent-settings-field"
-                          label="思考等级"
-                          value={agent.thinking ?? ''}
-                          options={thinkingOptions}
-                          disabled={saving || agent.disabled || !agent.model}
-                          onValueChange={(value) => update(agent.name, { thinking: value || null })}
-                        />
-                      </div>
-                    </div>
-                  )
-                })}
-              </div>
-              {error ? (
-                <PluginAlert tone="error" density="compact">
-                  {error}
-                </PluginAlert>
-              ) : null}
+              <label>
+                <PluginCheckbox
+                  aria-label="全选筛选结果"
+                  aria-checked={checked > 0 && checked < visible.length ? 'mixed' : undefined}
+                  checked={checked > 0 && checked === visible.length}
+                  disabled={!visible.length}
+                  onChange={(event) => select(visible, event.target.checked)}
+                />
+                全选 <small>当前 {visible.length} 个</small>
+              </label>
+              <PluginButton
+                variant="primary"
+                disabled={!selected.size}
+                onClick={() => setDialog('batch')}
+              >
+                设置所选 ({selected.size})
+              </PluginButton>
             </>
-          ) : null}
-        </PluginLoadingState>
-      </div>
+          ) : (
+            <>
+              {dirty ? (
+                <PluginButton variant="ghost" disabled={saving} onClick={() => setDialog('review')}>
+                  查看更改 ({changes.size}) →
+                </PluginButton>
+              ) : (
+                <div className="sa-help">
+                  <span>全局默认，项目设置优先。下次启动或恢复时生效。</span>
+                  <a
+                    href="https://pidesk.dev/docs/subagents/"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    使用说明 ↗
+                  </a>
+                </div>
+              )}
+              <PluginButton
+                variant={dirty ? 'primary' : 'secondary'}
+                disabled={!dirty || saving}
+                aria-busy={saving}
+                onClick={() => void save()}
+              >
+                {saving && <PluginSpinner />}
+                {dirty ? '保存全部' : '保存设置'}
+              </PluginButton>
+            </>
+          )}
+        </div>
+      </PluginLoadingState>
+      {batch && (
+        <BatchDialog
+          agents={batch}
+          models={models}
+          onClose={() => setDialog(null)}
+          onApply={(patch) => {
+            edit(batch, patch)
+            setSelected(null)
+            setDialog(null)
+          }}
+        />
+      )}
+      {dialog === 'review' && (
+        <ReviewDialog
+          changes={[...changes.values()]}
+          models={models}
+          onSave={save}
+          onClose={() => setDialog(null)}
+          onUndo={(name) => {
+            const next = name ? new Map(changes) : new Map<string, Change>()
+            if (name) next.delete(name)
+            setChanges(next)
+            if (!next.size) setDialog(null)
+            setError(null)
+          }}
+        />
+      )}
       <PluginConfirmDialog
         open={confirmLeave}
         title="放弃未保存的设置？"
+        description={`${changes.size} 个角色的更改将不会保存。`}
         confirmLabel="放弃修改"
-        onConfirm={() => {
-          leaveResolver.current?.(true)
-          leaveResolver.current = null
-          setConfirmLeave(false)
-        }}
+        cancelLabel="继续编辑"
+        tone="danger"
+        onConfirm={() => resolveLeave(true)}
         onOpenChange={(open) => {
-          if (!open) {
-            leaveResolver.current?.(false)
-            leaveResolver.current = null
-            setConfirmLeave(false)
-          }
+          if (!open) resolveLeave(false)
         }}
       />
     </PluginSurface>
@@ -352,13 +429,15 @@ const implementation: BrowserSettingsPageImplementation = {
   mount({ container, host, target, signal }) {
     const root = createRoot(container, { identifierPrefix: `subagent-settings-${++mountId}-` })
     root.render(
-      <PluginErrorBoundary
-        onError={(error) =>
-          host.notify({ level: 'error', title: '子代理设置显示失败', description: error.message })
-        }
-      >
-        <Settings host={host} target={target} signal={signal} />
-      </PluginErrorBoundary>
+      <PluginHostProvider host={host}>
+        <PluginErrorBoundary
+          onError={(error) =>
+            host.notify({ level: 'error', title: '子代理设置显示失败', description: error.message })
+          }
+        >
+          <Settings host={host} target={target} signal={signal} />
+        </PluginErrorBoundary>
+      </PluginHostProvider>
     )
     return () => root.unmount()
   }

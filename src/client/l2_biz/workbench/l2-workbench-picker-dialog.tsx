@@ -17,7 +17,7 @@ import {
   SearchIcon,
   UserIcon
 } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { L4LoadingSpinner } from '@client/l4_foundation/ui/loading/l4-loading-spinner'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
@@ -53,7 +53,9 @@ export interface L2WorkbenchReplacementTarget {
 }
 
 interface L2WorkbenchPickerDialogProps {
+  mobile: boolean
   open: boolean
+  onClosed: () => void
   pickerMode: L2WorkbenchPickerMode
   pickerView: L2WorkbenchPickerView
   pickerCwd: string | null
@@ -178,8 +180,17 @@ function isAbsoluteBrowserDirectoryPath(path: string): boolean {
   return /^(?:[A-Za-z]:[\\/]|[\\/]{2}|\/)/.test(path)
 }
 
-export function L2WorkbenchPickerDialog({
+export function L2WorkbenchPickerDialog(
+  props: L2WorkbenchPickerDialogProps
+): React.JSX.Element | null {
+  // 退场结束后再卸载，避免历史列表和查询在弹窗消失前被清空。
+  return props.pickerMode === null ? null : <PickerDialog {...props} />
+}
+
+function PickerDialog({
+  mobile,
   open,
+  onClosed,
   pickerMode,
   pickerView,
   pickerCwd,
@@ -207,6 +218,7 @@ export function L2WorkbenchPickerDialog({
   onSelectSession
 }: L2WorkbenchPickerDialogProps): React.JSX.Element {
   const { t } = useTranslation('workbenchPicker')
+  const dialogRef = useRef<HTMLDivElement>(null)
   const { locale, timeZone } = useL4Region()
   const timeFormatter = useMemo(
     () =>
@@ -223,7 +235,7 @@ export function L2WorkbenchPickerDialog({
   const pickerTime = (timestamp: number): string => timeFormatter.format(timestamp)
   const [search, setSearch] = useState('')
   const [browserPathInput, setBrowserPathInput] = useState('')
-  const searchContext = JSON.stringify([open, pickerMode, pickerCwd, pickerView])
+  const searchContext = JSON.stringify([pickerMode, pickerCwd, pickerView])
   const [previousSearchContext, setPreviousSearchContext] = useState(searchContext)
   if (previousSearchContext !== searchContext) {
     setPreviousSearchContext(searchContext)
@@ -232,7 +244,7 @@ export function L2WorkbenchPickerDialog({
   }
   const working = creatingCwd !== null || replacingSessionId !== null || updatingIgnoreCwd !== null
   const history = useL2WorkbenchSessionHistory({
-    active: open && pickerView === 'history' && !working,
+    active: pickerView === 'history',
     cwd: pickerCwd,
     query: search,
     listSessionHistory: onListSessionHistory,
@@ -337,9 +349,18 @@ export function L2WorkbenchPickerDialog({
   }
 
   return (
-    <L4AppDialogRoot open={open} onOpenChange={handleOpenChange}>
+    <L4AppDialogRoot
+      open={open}
+      onOpenChange={handleOpenChange}
+      onOpenChangeComplete={(visible) => {
+        if (!visible) onClosed()
+      }}
+    >
       <L4AppDialogContent
-        className="h-[min(44rem,calc(100dvh-2rem))] max-w-[45rem]"
+        ref={dialogRef}
+        initialFocus={mobile ? dialogRef : undefined}
+        className="h-[min(44rem,calc(100dvh-2rem))] max-w-[45rem] touch-manipulation max-lg:data-open:zoom-in-100 max-lg:data-closed:zoom-out-100 motion-reduce:animate-none!"
+        backdropClassName="motion-reduce:animate-none!"
         showCloseButton={!working}
         finalFocus={false}
       >
@@ -482,7 +503,7 @@ export function L2WorkbenchPickerDialog({
                       const showSearchPreviews = expanded === null && previewMatches.length > 0
                       const userMessagePanelId = `workbench-picker-user-message-panel-${session.sessionId}`
                       const buttonLabel = replacing
-                        ? t('replacing')
+                        ? t('replace')
                         : current
                           ? t('current')
                           : unavailable
@@ -549,11 +570,21 @@ export function L2WorkbenchPickerDialog({
                               data-testid={`workbench-picker-replace-${session.sessionId}`}
                               type="button"
                               disabled={disabled}
+                              aria-busy={replacing}
+                              aria-label={replacing ? t('replacing') : undefined}
                               onClick={() => onSelectSession(session.sessionId)}
                               title={buttonTitle}
-                              className={buttonVariants({ variant: 'outline' })}
+                              className={buttonVariants({
+                                variant: 'outline',
+                                className: 'relative'
+                              })}
                             >
-                              {replacing ? <L4LoadingSpinner className="size-3.5" /> : buttonLabel}
+                              <span className={replacing ? 'opacity-0' : undefined}>
+                                {buttonLabel}
+                              </span>
+                              {replacing ? (
+                                <L4LoadingSpinner className="absolute size-3.5" />
+                              ) : null}
                             </button>
                           </div>
 

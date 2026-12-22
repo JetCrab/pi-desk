@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type {
   L2PluginManagementBatchRequest,
-  L2PluginManagementListRequest,
   L2PluginManagementDetail,
   L2PluginManagementItem,
   L2PluginManagementInstallRequest,
@@ -91,7 +90,7 @@ interface PluginManagementState {
   detailLoading: boolean
   detailError: string | null
   pluginHost: ReturnType<typeof useL4PluginHost>
-  refresh: (sources?: string[], tag?: string) => Promise<void>
+  refresh: (sources?: string[]) => Promise<void>
   executeBatch: (input: L2PluginManagementBatchRequest) => Promise<void>
   execute: (action: PluginManagementAction) => Promise<void>
   requestInstall: (input: L2PluginManagementInstallRequest, item?: L2PluginCatalogItem) => void
@@ -158,51 +157,30 @@ export function useL2PluginManagement({
       )
     )
   }
-  const readSnapshot = async (
-    input: boolean | L2PluginManagementListRequest = false
-  ): Promise<void> => {
+  const readSnapshot = async (): Promise<void> => {
     const request = ++listRequest.current
-    const next = await biz.list(input)
+    const next = await biz.list()
     if (mounted.current && request === listRequest.current) onSnapshot(next)
   }
-  const refresh = async (sources?: string[], tag?: string): Promise<void> => {
-    if (inFlight.current.has('check')) return
-    const targets =
-      sources ??
-      snapshot?.plugins
-        .filter((plugin) => plugin.kind === 'package' && (!tag || plugin.updateTag === tag))
-        .map((plugin) => plugin.source) ??
-      []
-    const busy = targets.filter(busySource)
-    const available = targets.filter((source) => !busySource(source))
-    busy.forEach((source) => setError(pluginRequestKey(source), t('sourceBusy')))
-    if (!available.length) return
-    const keys = available.map(pluginRequestKey)
-    setRequest('check', true)
-    keys.forEach((key) => setRequest(key, true))
-    setLoading(true)
-    setError('list', null)
-    try {
-      if (sources || busy.length) {
-        for (let offset = 0; offset < available.length; offset += 32) {
-          await readSnapshot({
-            checkUpdates: true,
-            sources: available.slice(offset, offset + 32),
-            ...(tag ? { tag } : {})
-          })
-          if (!mounted.current) break
-        }
-      } else {
-        await readSnapshot({ checkUpdates: true, ...(tag ? { tag } : {}) })
+  // 版本查询不占用插件的维护锁；提交更新后，旧查询不得覆盖任务快照。
+  const refresh = useCallback(
+    async (sources?: string[]): Promise<void> => {
+      if (basicMode) return
+      const request = ++listRequest.current
+      setLoading(true)
+      setError('list', null)
+      try {
+        const checked = await biz.list({ checkUpdates: true, sources })
+        if (mounted.current && request === listRequest.current) onSnapshot(checked)
+      } catch (cause) {
+        if (request === listRequest.current)
+          setError('list', cause instanceof Error ? cause.message : t('updateCheckFailed'))
+      } finally {
+        if (mounted.current) setLoading(false)
       }
-    } catch (cause) {
-      setError('list', cause instanceof Error ? cause.message : t('updateCheckFailed'))
-    } finally {
-      setRequest('check', false)
-      keys.forEach((key) => setRequest(key, false))
-      if (mounted.current) setLoading(false)
-    }
-  }
+    },
+    [basicMode, biz, onSnapshot, t]
+  )
   useEffect(() => {
     mounted.current = true
     let active = true
@@ -215,18 +193,13 @@ export function useL2PluginManagement({
         .then(async (next) => {
           if (!active || request !== listRequest.current) return
           onSnapshot(next)
-          const unchecked = next.plugins.some(
+          const checkable = next.plugins.some(
             (plugin) =>
               plugin.kind === 'package' &&
               /^(npm:|git:|https?:|git@)/.test(plugin.source) &&
-              plugin.updateAvailable === null &&
-              !plugin.updateError &&
               !plugin.operation
           )
-          if (!basicMode && unchecked) {
-            const checked = await biz.list(true)
-            if (active && request === listRequest.current) onSnapshot(checked)
-          }
+          if (checkable) await refresh()
         })
         .catch((cause: unknown) => {
           if (active)
@@ -242,7 +215,7 @@ export function useL2PluginManagement({
       detailRequest.current += 1
       listRequest.current += 1
     }
-  }, [biz, onSnapshot, t, basicMode])
+  }, [biz, onSnapshot, t, refresh])
 
   const invalidateReloadDetail = (sources: string[]): void => {
     const source = detailSourceRef.current
@@ -265,11 +238,43 @@ export function useL2PluginManagement({
       setRequest(key, true)
       setError(key, null)
     })
+    let remaining = [...available]
+    const updating = input.action === 'update'
+    if (updating) {
+      listRequest.current += 1
+      biz.updateRun.start(snapshot?.plugins ?? [], available)
+    }
+    const failRemaining = (message: string): void => {
+      remaining.forEach((source) => setError(pluginRequestKey(source), message))
+      if (updating) biz.updateRun.submitted(remaining.map((source) => ({ source, error: message })))
+    }
     if (input.action === 'apply') invalidateReloadDetail(available)
     setConfirmation(null)
-    let remaining = [...available]
     try {
       let current = await biz.list()
+      if (updating) {
+        // 缓存仅能提前展示入口。按当前清单核对来源、版本和渠道后才可提交。
+        const candidates = new Map(snapshot?.plugins.map((item) => [item.source, item]))
+        remaining = current.plugins
+          .filter((item) => {
+            const previous = candidates.get(item.source)
+            return (
+              previous &&
+              available.includes(item.source) &&
+              item.kind === 'package' &&
+              item.version === previous.version &&
+              item.updateTag === previous.updateTag &&
+              (!item.operation || item.operation.phase === 'failed') &&
+              item.updateAvailable !== false
+            )
+          })
+          .map((item) => item.source)
+        const skipped = available.filter((source) => !remaining.includes(source))
+        if (skipped.length) {
+          biz.updateRun.clear(skipped)
+          if (mounted.current) onSnapshot(current)
+        }
+      }
       const deadline = Date.now() + 15 * 60_000
       while (remaining.length) {
         const pending = current.plugins.filter(
@@ -281,7 +286,7 @@ export function useL2PluginManagement({
             pending.some((plugin) => plugin.operation?.phase === 'waiting') ||
             Date.now() >= deadline
           ) {
-            remaining.forEach((source) => setError(pluginRequestKey(source), t('batchWaiting')))
+            failRemaining(t('batchWaiting'))
             break
           }
           await new Promise<void>((resolve) => setTimeout(resolve, 750))
@@ -303,15 +308,19 @@ export function useL2PluginManagement({
           listRequest.current += 1
           onSnapshot(current)
         }
+        if (updating) biz.updateRun.submitted(response.results)
         response.results.forEach((result) =>
           setError(pluginRequestKey(result.source), result.error)
         )
         chunk.forEach((source) => setRequest(pluginRequestKey(source), false))
         remaining = remaining.slice(chunk.length)
       }
+      if (input.action === 'tag' && mounted.current) {
+        biz.updateRun.clear(available)
+        await refresh(available)
+      }
     } catch (cause) {
-      const message = cause instanceof Error ? cause.message : t('batchFailed')
-      remaining.forEach((source) => setError(pluginRequestKey(source), message))
+      failRemaining(cause instanceof Error ? cause.message : t('batchFailed'))
     } finally {
       keys.forEach((key) => setRequest(key, false))
     }
@@ -332,6 +341,10 @@ export function useL2PluginManagement({
         : pluginRequestKey(action.kind === 'add' ? action.input.source : action.source)
     if (inFlight.current.has(key)) return
     setRequest(key, true)
+    if (action.kind === 'update') {
+      listRequest.current += 1
+      biz.updateRun.start(snapshot?.plugins ?? [], [action.source])
+    }
     setConfirmation(null)
     setError(key, null)
     try {
@@ -345,18 +358,21 @@ export function useL2PluginManagement({
               : action.kind === 'enable' || action.kind === 'disable'
                 ? await biz.setEnabled(action.source, action.kind === 'enable')
                 : await biz.reload(action.mode)
+      if (action.kind === 'update')
+        biz.updateRun.submitted([{ source: action.source, error: null }])
       if (!mounted.current) return
       listRequest.current += 1
       onSnapshot(next)
       if (action.kind === 'reload') onRestartScheduled()
-      else await readSnapshot()
+      else if (action.kind !== 'update') await readSnapshot()
     } catch (cause) {
-      setError(
-        key,
+      const message =
         cause instanceof Error
           ? cause.message
           : t('actionFailed', { action: t(pluginManagementActionLabel(action)) })
-      )
+      if (action.kind === 'update')
+        biz.updateRun.submitted([{ source: action.source, error: message }])
+      setError(key, message)
     } finally {
       setRequest(key, false)
     }

@@ -1,6 +1,5 @@
 import type {
   L4ProjectFileEntry,
-  L4ProjectFileImageMimeType,
   L4ProjectFileImagePreviewMode,
   L4ProjectFileSearch,
   L4ProjectSearchInput
@@ -8,7 +7,12 @@ import type {
 import type { L4GitHistoricalDiff } from '@common/l4_foundation/git/l4-git-history-contract'
 import { L3_PROJECT_FILES_LOCALE_MESSAGES } from '@common/l3_modules/project-files/l3-project-files-locale-messages'
 import { l4LocalizedErrorMessage } from '@client/l4_foundation/locale/l4-localized-error'
-import { createL4Base64ImageBlob } from '@client/l4_foundation/media/l4-base64-image'
+import {
+  l3ImageBlob,
+  type L3PreviewResource,
+  type L3Transfer,
+  type L3PreviewFormat
+} from './l3-preview-resource'
 import type {
   L4CodePreviewState,
   L4CodeLineNavigation
@@ -38,9 +42,11 @@ export type L3FileComparison =
     }
   | { status: 'unavailable' }
   | { status: 'error'; error: string }
-export type L3FileDocument =
+export type L3FileDocument = { file?: L3PreviewResource } & (
   | { status: 'unloaded' }
-  | { status: 'loading' }
+  | { status: 'loading'; progress?: L3Transfer }
+  | { status: 'cancelled' }
+  | { status: 'resource'; file: L3PreviewResource; format: L3PreviewFormat }
   | {
       status: 'text'
       content: string
@@ -52,12 +58,13 @@ export type L3FileDocument =
     }
   | {
       status: 'image'
-      mimeType: L4ProjectFileImageMimeType
+      mimeType: string
       size: number
       objectUrl: string
       blob: Blob
     }
   | { status: 'error'; error: string }
+)
 export interface L3FileSearch extends L4ProjectSearchInput, L4ProjectFileSearch {
   status: 'idle' | 'loading' | 'ready' | 'error'
   error: string | null
@@ -552,32 +559,70 @@ export class L3ProjectFileRuntime {
     else if (state.activePath && previousActive !== state.activePath)
       void this.ensureDocument(state.activePath)
   }
+  cancelFileLoad(path: string): void {
+    if (this.state.documents.get(path)?.status !== 'loading') return
+    this.invalidateDocument(path)
+    this.state.documents.set(path, { status: 'cancelled' })
+    this.publish()
+  }
   reloadFile(path: string): Promise<void> {
-    // 主动重载图片需要替换 Blob URL；后台校验仍能复用同一张图。
-    if (this.state.documents.get(path)?.status === 'image') this.invalidateDocument(path)
+    const current = this.state.documents.get(path)
+    // 即使 HTML 本身未变，其引用的脚本和图片也可能已更新。
+    if (
+      current?.status === 'image' ||
+      current?.status === 'resource' ||
+      current?.status === 'cancelled' ||
+      current?.file?.sitePath
+    )
+      this.invalidateDocument(path)
     return this.ensureDocument(path, true)
   }
   async ensureDocument(path: string, refresh = false): Promise<void> {
     if (this.disposed || !this.state.tabs.includes(path) || this.documentRequests.has(path)) return
     const current = this.state.documents.get(path)
-    if (!refresh && current && ['loading', 'text', 'image'].includes(current.status)) return
+    if (current?.status === 'cancelled' && !this.navigation) return
+    if (!refresh && current && ['loading', 'text', 'image', 'resource'].includes(current.status))
+      return
     const request = new AbortController()
     this.documentRequests.set(path, request)
     // 自动重读保留已挂载的视图，文本或图片未变时不重建阅读实例。
-    if (current?.status !== 'text' && current?.status !== 'image') {
+    if (
+      current?.status !== 'text' &&
+      current?.status !== 'image' &&
+      current?.status !== 'resource'
+    ) {
       this.state.documents.set(path, { status: 'loading' })
       this.publish()
     }
     try {
-      const result = await this.reader.get(path, this.options.imagePreviewMode(), request.signal)
-      if (this.documentRequests.get(path) !== request) return
-      const blob = result.kind === 'image' ? createL4Base64ImageBlob(result) : null
+      const result = await this.reader.get(
+        path,
+        this.options.imagePreviewMode(),
+        request.signal,
+        (progress) => {
+          const doc = this.state.documents.get(path)
+          if (doc?.status === 'loading' && this.documentRequests.get(path) === request) {
+            doc.progress = progress
+            this.publish()
+          }
+        }
+      )
+      if (this.documentRequests.get(path) !== request) {
+        result.file?.release()
+        return
+      }
+      const blob = result.kind === 'image' ? l3ImageBlob(result) : null
       const unchanged =
+        (current?.status === 'resource' &&
+          result.kind === 'resource' &&
+          result.file.modified === current.file.modified &&
+          result.file.size === current.file.size) ||
         (current?.status === 'text' &&
           result.kind === 'text' &&
           current.content === result.content &&
           current.size === result.size) ||
         (current?.status === 'image' && blob !== null && (await sameImage(current.blob, blob)))
+      if (unchanged || this.documentRequests.get(path) !== request) result.file?.release()
       if (this.documentRequests.get(path) !== request) return
       this.documentRequests.delete(path)
       this.closeMissing.delete(path)
@@ -585,37 +630,41 @@ export class L3ProjectFileRuntime {
       if (!unchanged)
         this.state.documents.set(
           path,
-          result.kind === 'text'
-            ? {
-                status: 'text',
-                content: result.content,
-                size: result.size,
-                editorState:
-                  current?.status === 'text'
-                    ? current.editorState
-                    : (this.restoredEditorStates.get(path) ?? null),
-                viewMode:
-                  this.state.activePath === path && this.navigation
-                    ? 'source'
-                    : current?.status === 'text'
-                      ? current.viewMode
-                      : (this.restoredFileViewModes.get(path) ??
-                        (getL3ProjectTextPreviewKind(path) === 'markdown' ||
-                        (this.options.htmlPreview && getL3ProjectTextPreviewKind(path) === 'html')
-                          ? 'preview'
-                          : 'source')),
-                previewScrollTop:
-                  current?.status === 'text'
-                    ? current.previewScrollTop
-                    : (this.restoredPreviewScrollTops.get(path) ?? 0)
-              }
-            : {
-                status: 'image',
-                mimeType: result.mimeType,
-                size: result.size,
-                objectUrl: URL.createObjectURL(blob!),
-                blob: blob!
-              }
+          result.kind === 'resource'
+            ? { status: 'resource', file: result.file, format: result.format }
+            : result.kind === 'text'
+              ? {
+                  status: 'text',
+                  file: result.file,
+                  content: result.content,
+                  size: result.size,
+                  editorState:
+                    current?.status === 'text'
+                      ? current.editorState
+                      : (this.restoredEditorStates.get(path) ?? null),
+                  viewMode:
+                    this.state.activePath === path && this.navigation
+                      ? 'source'
+                      : current?.status === 'text'
+                        ? current.viewMode
+                        : (this.restoredFileViewModes.get(path) ??
+                          (getL3ProjectTextPreviewKind(path) === 'markdown' ||
+                          (this.options.htmlPreview && getL3ProjectTextPreviewKind(path) === 'html')
+                            ? 'preview'
+                            : 'source')),
+                  previewScrollTop:
+                    current?.status === 'text'
+                      ? current.previewScrollTop
+                      : (this.restoredPreviewScrollTops.get(path) ?? 0)
+                }
+              : {
+                  status: 'image',
+                  file: result.file,
+                  mimeType: result.mimeType,
+                  size: result.size,
+                  objectUrl: URL.createObjectURL(blob!),
+                  blob: blob!
+                }
         )
       if (this.state.activePath === path && result.kind !== 'text') this.navigation = null
       if (!unchanged) this.releaseDocument(current)
@@ -901,6 +950,7 @@ export class L3ProjectFileRuntime {
     this.state.documents.set(path, { status: 'unloaded' })
   }
   private releaseDocument(document: L3FileDocument | undefined): void {
+    document?.file?.release()
     if (document?.status === 'image') URL.revokeObjectURL(document.objectUrl)
   }
   private publish(): void {

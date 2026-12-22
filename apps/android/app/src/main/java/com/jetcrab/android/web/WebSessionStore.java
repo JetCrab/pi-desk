@@ -85,12 +85,11 @@ public final class WebSessionStore {
         }
     }
 
-    public synchronized void setReminderPermissionHost(
-            String rawUrl, WebReminderBridge.PermissionHost host) {
+    public synchronized void setWebTaskHost(String rawUrl, WebReminderBridge.Host host) {
         String url = WebEndpoint.normalize(rawUrl);
         WebSession session = host == null ? sessions.get(url) : session(url);
         if (session != null) {
-            session.reminder.setPermissionHost(host);
+            session.reminder.setHost(host);
         }
     }
 

@@ -1,7 +1,10 @@
 import { z } from 'zod'
 import { L3PluginJsonObjectSchema } from '@common/l3_modules/plugin-host/l3-plugin-json-contract'
 import { L4LocalizedTextSchema } from '@common/l4_foundation/locale/l4-localized-text'
-import { L4PluginUpdateTagSchema } from '@common/l4_foundation/plugin/l4-plugin-package'
+import {
+  L4PluginManagementStatusSchema,
+  L4PluginUpdateTagSchema
+} from '@common/l4_foundation/plugin/l4-plugin-package'
 import { defineL4AppSocketPush } from '@common/l4_foundation/realtime/l4-app-websocket-contract'
 import { L2PluginDownloadSourceSchema, L2PluginRegistrySchema } from './l2-plugin-catalog-contract'
 
@@ -190,7 +193,7 @@ export const L2PluginManagementItemSchema = z
     updateTag: L2PluginManagementTagSchema.nullable().optional(),
     availableVersion: z.string().min(1).nullable().optional(),
     updateError: z.string().max(4000).nullable().optional(),
-    status: z.enum(['ready', 'available', 'disabled', 'failed']),
+    status: L4PluginManagementStatusSchema,
     error: L2PluginManagementErrorSchema.nullable(),
     capabilities: L2PluginManagementCapabilitiesSchema
   })

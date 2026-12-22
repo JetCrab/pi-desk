@@ -1,6 +1,43 @@
 import type { PluginPushMessage, PluginSource } from '@jetcrab/pi-desk-sdk/browser'
 import type { DeliverableBatch, DeliverableItem } from './contract.js'
 
+export function deliverableFileKind(
+  item: DeliverableItem
+): 'directory' | 'image' | 'html' | 'text' {
+  if (item.kind === 'directory') return 'directory'
+  if (/\.(?:png|jpe?g|gif|webp)$/i.test(item.path)) return 'image'
+  return /\.html?$/i.test(item.path) ? 'html' : 'text'
+}
+
+export function deliverableNames(batches: readonly DeliverableBatch[]): Map<string, string> {
+  const names = new Map<string, string>()
+  const byName = new Map<string, Set<string>>()
+  for (const { items } of batches) {
+    for (const { path } of items) {
+      const name = path.split('/').at(-1)!
+      const paths = byName.get(name) ?? new Set<string>()
+      paths.add(path)
+      byName.set(name, paths)
+    }
+  }
+  for (const [name, paths] of byName) {
+    const candidates = [...paths]
+    for (const path of paths) {
+      const parts = path.split('/')
+      let label = name
+      for (let i = parts.length - 2; i >= 0; i--) {
+        const ambiguous = candidates.some(
+          (other) => other !== path && (other === label || other.endsWith(`/${label}`))
+        )
+        if (!ambiguous) break
+        label = `${parts[i]}/${label}`
+      }
+      names.set(path, label)
+    }
+  }
+  return names
+}
+
 export interface DeliverablePushEvent {
   source: PluginSource
   delivery: DeliverableBatch

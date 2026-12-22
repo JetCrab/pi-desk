@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict'
 import { execFile, spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
+import { once } from 'node:events'
 import { appendFileSync, closeSync, openSync, writeSync } from 'node:fs'
 import { mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
-import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
@@ -14,8 +15,9 @@ import {
   spawnE2eServer,
   stopE2eServerTree
 } from '../../tests/l4-e2e-server-runtime.mjs'
-import { reservePort } from '../../tests/l4-browser-cdp-runtime.mjs'
+import { reservePort, waitForPortReleased } from '../../tests/l4-browser-cdp-runtime.mjs'
 import { createPiDeskCommandFixture } from '../../tests/l4-pidesk-command-smoke.mjs'
+import { attachWindowsInstallJob } from './npm-install-windows-job.mjs'
 import { run, readNpmArchiveManifest } from './release-npm.mjs'
 
 const execute = promisify(execFile)
@@ -26,6 +28,7 @@ const phases = {
   'health-safe': ['基础模式启动', 2 * 60_000],
   'prepare-commands': ['准备命令夹具', 60_000],
   'health-normal': ['正常模式启动', 2 * 60_000],
+  'preview-assets': ['验证安装态文档预览脚本', 30_000],
   'project-search': ['验证安装态项目搜索', 60_000],
   commands: ['验证安装态命令与浏览器模块', 5 * 60_000],
   cleanup: ['释放验收资源', 90_000],
@@ -66,7 +69,7 @@ async function stopVerificationTree(child) {
     `[smoke:cleanup] 终止验收进程树：ownerPid=${process.pid}，rootPid=${child.pid}，exitCode=${child.exitCode}，signal=${child.signalCode}`
   )
   try {
-    if (process.platform !== 'win32' && child.exitCode === null && child.signalCode === null) {
+    if (child.exitCode === null && child.signalCode === null) {
       // 服务和浏览器各自创建进程组，必须在父进程退出、后代被重新托管前取得所属关系。
       const { stdout } = await execute('ps', ['-eo', 'pid=,ppid=,pgid='], { timeout: 5_000 })
       const processes = stdout
@@ -109,7 +112,8 @@ async function verifyAttempt({
     tail = `${tail}${chunk}`.slice(-64 * 1024)
     output(chunk, stream)
   }
-  // 同步安装卡住时，父进程仍可终止本次尝试及其浏览器、服务等后代。
+  const token = process.platform === 'win32' ? randomUUID() : undefined
+  // worker 加入 Job 前只等待 IPC 启动指令，不能先创建任何后代。
   const child = spawn(
     process.execPath,
     [
@@ -121,7 +125,8 @@ async function verifyAttempt({
       version ?? '',
       attemptDirectory,
       JSON.stringify([...completed]),
-      piVersion ?? ''
+      piVersion ?? '',
+      ...(token ? [`--job=${token}`] : [])
     ],
     {
       cwd: root,
@@ -142,6 +147,37 @@ async function verifyAttempt({
     child.once('error', rejectClose)
     child.once('close', (code, signal) => resolveClose({ code, signal }))
   })
+  const job = token && child.pid ? attachWindowsInstallJob(child.pid, token) : undefined
+  // Windows 的后代可能仍持有 stdout/stderr；要在 worker 退出后先回收 Job，再等待 close。
+  const exited = job ? once(child, 'exit') : undefined
+  const ports = new Set()
+  let started = false
+  let releasing
+  const release = () =>
+    (releasing ??= (async () => {
+      if (job) {
+        try {
+          const active = await job.stop()
+          output(`[smoke:cleanup] Windows 验收 Job 已释放：强制回收前进程数=${active}\n`)
+        } finally {
+          if (!started && child.exitCode === null && child.signalCode === null) child.kill()
+        }
+      } else {
+        await stopVerificationTree(child)
+      }
+      const controller = new AbortController()
+      try {
+        await Promise.race([
+          closed.catch(() => undefined),
+          delay(5_000, undefined, { signal: controller.signal }).then(() => {
+            throw new Error('验收进程树未在 5 秒内关闭输出通道')
+          })
+        ])
+      } finally {
+        controller.abort()
+      }
+      await Promise.all([...ports].map((port) => waitForPortReleased(port)))
+    })())
   let current = mode === '--remove' ? 'remove' : 'prepare'
   let prepared
   let verified = false
@@ -167,7 +203,9 @@ async function verifyAttempt({
   }
   arm(current)
   child.on('message', (message) => {
-    if (message.prepared) {
+    if (message.port) {
+      ports.add(message.port)
+    } else if (message.prepared) {
       prepared = message.prepared
     } else if (message.status === 'complete') {
       if (message.phase === 'commands') verified = true
@@ -182,12 +220,31 @@ async function verifyAttempt({
   signal.addEventListener('abort', interrupt, { once: true })
   try {
     signal.throwIfAborted()
-    const result = await Promise.race([closed, deadline])
+    if (job) {
+      const ready = await Promise.race([
+        job.ready.then(() => true),
+        exited.then(() => false),
+        deadline
+      ])
+      assert.ok(ready, '验收子进程在加入 Windows Job 前退出')
+      await Promise.race([
+        new Promise((done, reject) =>
+          child.send('start', (error) => (error ? reject(error) : done()))
+        ),
+        deadline
+      ])
+      started = true
+    }
+    const result = await Promise.race([
+      exited ? exited.then(([code, signal]) => ({ code, signal })) : closed,
+      deadline
+    ])
     assert.equal(
       result.code,
       0,
       `验收子进程失败：退出码=${result.code}，信号=${result.signal ?? '无'}`
     )
+    if (job) await release()
     return prepared
   } catch (caught) {
     const error = failure?.error ? new Error(failure.error, { cause: caught }) : caught
@@ -214,30 +271,24 @@ async function verifyAttempt({
       output(`[smoke:${current}] 终止原因：${caught.stack ?? caught}\n`, process.stderr)
       record('failure.log', caught)
     }
-    let cleanupTimer
     let cleaned = false
     try {
-      await stopVerificationTree(child)
-      await Promise.race([
-        closed.catch(() => undefined),
-        new Promise((_, reject) => {
-          cleanupTimer = setTimeout(
-            () => reject(new Error('验收进程树未在 5 秒内关闭输出通道')),
-            5_000
-          )
-        })
-      ])
+      await release()
       cleaned = true
       output('[smoke:cleanup] 本次验收进程树已终止\n')
     } catch (cleanupError) {
       error.recoverable = false
-      error.cleanupError = cleanupError
+      error.cleanupFailed = true
       record('cleanup.log', cleanupError)
       output(`验收进程树清理失败：${cleanupError.stack ?? cleanupError}\n`, process.stderr)
-    } finally {
-      clearTimeout(cleanupTimer)
     }
-    if (verified && !failure && current === 'cleanup' && cleaned && !signal.aborted) {
+    if (
+      verified &&
+      (!failure || (job && failure.phase === 'cleanup')) &&
+      current === 'cleanup' &&
+      cleaned &&
+      !signal.aborted
+    ) {
       output('[smoke:cleanup] 功能验收已通过，收尾异常经强制清理恢复\n')
       return
     }
@@ -247,6 +298,12 @@ async function verifyAttempt({
     signal.removeEventListener('abort', interrupt)
     child.stdout.removeAllListeners('data')
     child.stderr.removeAllListeners('data')
+    if (job) {
+      child.stdout.destroy()
+      child.stderr.destroy()
+      if (child.connected) child.disconnect()
+      child.unref()
+    }
   }
 }
 
@@ -352,7 +409,7 @@ export async function verifyNpmInstall({ root, sdkArchive, hostArchive, version 
           output,
           mode: '--remove'
         }).catch((error) => {
-          if (error.cleanupError) throw error
+          if (error.cleanupFailed) throw error
           console.warn(
             `验收已通过，临时目录清理未完成：${directory}、${agentRoot}；${error.message}`
           )
@@ -390,6 +447,40 @@ async function waitForHealth(runtime, version) {
   throw Object.assign(new Error('最终 npm 安装包未在截止时间内就绪'), { code: 'ETIMEDOUT' })
 }
 
+async function verifyPreviewAssets(installed, port) {
+  const installedRequire = createRequire(join(installed, 'package.json'))
+  for (const asset of [
+    'xlsx/sheet.worker.js',
+    'docx/docx.worker.js',
+    'docx/jszip.min.js',
+    'pdf/pdf.worker.mjs',
+    'pptx/pptx.worker.js',
+    'ppt/dist/pptjs.mjs',
+    'ppt/dist/pptjs.worker.js'
+  ]) {
+    const pkg = asset.startsWith('ppt/') ? 'assets-ppt' : 'assets-standard'
+    const manifest = installedRequire.resolve(`@file-viewer/${pkg}/package.json`)
+    const expected = await readFile(join(dirname(manifest), 'viewer/vendor', asset))
+    const response = await fetch(
+      `http://127.0.0.1:${port}/api/project-files/preview/vendor/${asset}`,
+      {
+        signal: AbortSignal.timeout(5000),
+        redirect: 'error'
+      }
+    )
+    assert.equal(response.status, 200, `预览脚本 ${asset} 返回 HTTP ${response.status}`)
+    assert.match(
+      response.headers.get('content-type') ?? '',
+      /^(?:text|application)\/javascript\b/i,
+      asset
+    )
+    assert.ok(
+      expected.length && expected.equals(Buffer.from(await response.arrayBuffer())),
+      `预览脚本与安装包不一致：${asset}`
+    )
+  }
+}
+
 async function verifyInstalledPackage({
   directory,
   sdkArchive,
@@ -404,6 +495,7 @@ async function verifyInstalledPackage({
   let runtime
   let fixture
   let failure
+  const registerPort = process.platform === 'win32' ? (port) => process.send({ port }) : undefined
   try {
     await phase('prepare', () => mkdir(attemptDirectory, { recursive: true }))
     const installed = join(directory, 'node_modules/@jetcrab/pi-desk')
@@ -463,6 +555,7 @@ async function verifyInstalledPackage({
     })
     await prepareIsolatedPiDirectory(agentDir)
     const port = await reservePort()
+    registerPort?.(port)
     const start = (safeMode) =>
       spawnE2eServer({
         projectRoot: installed,
@@ -486,12 +579,13 @@ async function verifyInstalledPackage({
     await phase('cleanup', () => stopE2eServerTree(runtime))
     runtime = undefined
     fixture = await phase('prepare-commands', () =>
-      createPiDeskCommandFixture(join(attemptDirectory, 'commands'), agentDir)
+      createPiDeskCommandFixture(join(attemptDirectory, 'commands'), agentDir, { registerPort })
     )
     await phase('health-normal', async () => {
       runtime = start(false)
       await waitForHealth(runtime, version)
     })
+    await phase('preview-assets', () => verifyPreviewAssets(installed, port))
     await phase('project-search', async () => {
       const installedRequire = createRequire(join(installed, 'package.json'))
       const ripgrepModule = installedRequire.resolve('@vscode/ripgrep')
@@ -559,7 +653,7 @@ async function verifyInstalledPackage({
     })
     await phase('commands', () => fixture.verify({ port, version }))
     console.info(
-      `独立 npm 安装、基础模式、项目搜索、关键命令及浏览器模块检查通过：${manifest.name}@${version}`
+      `独立 npm 安装、基础模式、预览脚本、项目搜索、关键命令及浏览器模块检查通过：${manifest.name}@${version}`
     )
   } catch (error) {
     failure = error
@@ -595,8 +689,9 @@ async function verifyInstalledPackage({
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   const mode = process.argv[2]
-  const [directory, sdk, host, version, attemptDirectory, reused, piVersion] = process.argv.slice(3)
-  const action =
+  const [directory, sdk, host, version, attemptDirectory, reused, piVersion, job] =
+    process.argv.slice(3)
+  const runVerification = () =>
     mode === '--prepare'
       ? phase('prepare', async () => {
           await mkdir(attemptDirectory, { recursive: true })
@@ -641,9 +736,15 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
                 hostArchive: resolve(hostArchive)
               })
             })()
-  action.catch((error) => {
-    process.send?.({ status: 'failed', recoverable: false, error: error.stack ?? String(error) })
-    console.error(error)
-    process.exitCode = 1
-  })
+  const start = job ? once(process, 'message') : Promise.resolve()
+  start
+    .then(runVerification)
+    .catch((error) => {
+      process.send?.({ status: 'failed', recoverable: false, error: error.stack ?? String(error) })
+      console.error(error)
+      process.exitCode = 1
+    })
+    .finally(() => {
+      if (job && process.connected) process.disconnect()
+    })
 }

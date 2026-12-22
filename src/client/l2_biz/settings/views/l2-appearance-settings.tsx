@@ -82,7 +82,7 @@ export function L2AppearanceSettings(): React.JSX.Element {
             <EyeIcon aria-hidden="true" />
             {t('displayPreview')}
           </L4AppDialogTrigger>
-          <L4AppDialogContent className="max-w-[31rem] bg-background text-foreground" finalFocus>
+          <L4AppDialogContent className="max-w-[31rem] bg-background text-foreground">
             <L4AppDialogHeader className="px-5 pt-4 pr-12">
               <L4AppDialogTitle>{t('displayPreview')}</L4AppDialogTitle>
             </L4AppDialogHeader>

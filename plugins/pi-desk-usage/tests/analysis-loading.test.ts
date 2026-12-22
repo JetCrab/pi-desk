@@ -3,7 +3,11 @@ import { appendFile, mkdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
-import type { UsageSessionAnalysisSnapshot } from '../src/protocol.js'
+import type {
+  UsageSessionAnalysisSnapshot,
+  UsageSessionTimelineSnapshot,
+  UsageSessionActivityPage
+} from '../src/protocol.js'
 import { UsageRuntime } from '../src/usage-runtime.js'
 import { scanUsageFiles } from '../src/usage-scan.js'
 
@@ -119,7 +123,29 @@ test('多子代理分析批量读取，共享缓存并刷新变化或缺失的�
   )
 
   await runtime.sessionAnalysis(input, signal)
-  await runtime.sessionTimeline(input, signal)
+  const timeline = (await runtime.sessionTimeline(
+    input,
+    signal
+  )) as unknown as UsageSessionTimelineSnapshot
+  assert.equal(
+    timeline.buckets.reduce((n, p) => n + p.calls, 0),
+    9,
+    '末次调用必须进入全会话趋势'
+  )
+  const last = (await runtime.sessionActivities(
+    { ...input, startAt: timeline.startAt, endAt: timeline.endAt, offset: 0, limit: 100 },
+    signal
+  )) as unknown as UsageSessionActivityPage
+  assert.equal(last.items.filter((item) => item.kind === 'model').length, 9)
+  const before = (await runtime.sessionTimeline(
+    { ...input, startAt: startedAt, endAt: startedAt + 1000 },
+    signal
+  )) as unknown as UsageSessionTimelineSnapshot
+  assert.equal(
+    before.buckets.reduce((n, p) => n + p.calls, 0),
+    0,
+    '显式选段不含结束时刻'
+  )
   await runtime.sessionActivities(
     { ...input, startAt: startedAt, endAt: startedAt + 10_000, offset: 0, limit: 100 },
     signal

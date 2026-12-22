@@ -165,7 +165,10 @@ export async function listL4IgnoredPiDirectories(
   return directories.filter((directory) => ignored.has(getL4PiDirectoryKey(directory.cwd)))
 }
 
-export function invalidateL4PiDirectoryCache(cwd?: string): void {
+export function invalidateL4PiDirectoryCache(
+  cwd?: string,
+  change: 'created' | 'deleted' = 'created'
+): void {
   const state = sessionCatalogState()
   if (!cwd) state.directorySummaryNeedsRefresh = true
   if (cwd && state.directorySummaryValue) {
@@ -174,9 +177,13 @@ export function invalidateL4PiDirectoryCache(cwd?: string): void {
       (directory) => getL4PiDirectoryKey(directory.cwd) === getL4PiDirectoryKey(normalizedCwd)
     )
     if (current) {
-      current.sessionCount += 1
-      current.updatedAt = Math.max(current.updatedAt, Date.now())
-    } else {
+      current.sessionCount += change === 'created' ? 1 : -1
+      if (current.sessionCount <= 0) {
+        state.directorySummaryValue = state.directorySummaryValue.filter((item) => item !== current)
+      } else if (change === 'created') {
+        current.updatedAt = Math.max(current.updatedAt, Date.now())
+      }
+    } else if (change === 'created') {
       state.directorySummaryValue = [
         ...state.directorySummaryValue,
         { cwd: normalizedCwd, sessionCount: 1, updatedAt: Date.now() }

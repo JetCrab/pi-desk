@@ -13,7 +13,7 @@ import {
   type L4ProjectFileList,
   type L4ProjectFileContent,
   type L4ProjectFileImageMimeType,
-  type L4ProjectFileImagePreviewMode
+  type L4ProjectFileImageReadMode
 } from '@common/l4_foundation/file/l4-project-file-contract'
 import { isL4PathInsideRoot as isInsideRoot } from './l4-file-path'
 import {
@@ -310,7 +310,7 @@ export async function revealL4WorkSessionProjectFile(
   }
 }
 
-function detectSupportedImageMime(bytes: Buffer): L4ProjectFileImageMimeType | null {
+export function detectL4SupportedImageMime(bytes: Buffer): L4ProjectFileImageMimeType | null {
   if (
     bytes.length >= 8 &&
     bytes[0] === 0x89 &&
@@ -355,12 +355,12 @@ async function readHeader(path: string): Promise<Buffer> {
 async function imageResponse(
   bytes: Buffer,
   mimeType: L4ProjectFileImageMimeType,
-  previewMode: L4ProjectFileImagePreviewMode
+  previewMode: L4ProjectFileImageReadMode
 ): Promise<L4WorkSessionProjectFileGet> {
   let metadata
   try {
     metadata = await sharp(bytes, {
-      animated: mimeType === 'image/gif',
+      animated: mimeType === 'image/gif' && previewMode !== 'thumbnail',
       limitInputPixels: L4_PROJECT_IMAGE_MAX_PIXELS
     }).metadata()
   } catch {
@@ -375,7 +375,18 @@ async function imageResponse(
 
   let output = bytes
   let outputMimeType = mimeType
-  if (
+  if (previewMode === 'thumbnail') {
+    try {
+      output = await sharp(bytes, { limitInputPixels: L4_PROJECT_IMAGE_MAX_PIXELS, pages: 1 })
+        .rotate()
+        .resize(128, 128, { fit: 'inside', withoutEnlargement: true })
+        .webp({ quality: 80 })
+        .toBuffer()
+      outputMimeType = 'image/webp'
+    } catch {
+      throw new L4WorkSessionProjectFileError('unsupported', 'Image thumbnail generation failed')
+    }
+  } else if (
     previewMode === 'compressed' &&
     mimeType !== 'image/gif' &&
     bytes.length > IMAGE_COMPRESSION_MIN_BYTES
@@ -411,28 +422,16 @@ async function imageResponse(
 export async function getL4WorkSessionProjectFile(
   cwd: string,
   protocolPath: string,
-  previewMode: L4ProjectFileImagePreviewMode
+  previewMode: L4ProjectFileImageReadMode
 ): Promise<L4WorkSessionProjectFileGet> {
-  const root = await resolveProjectRoot(cwd)
-  const target = await resolveExistingPreviewPath(root, protocolPath)
-  let targetStat
-  try {
-    targetStat = await stat(target)
-  } catch {
-    throw new L4WorkSessionProjectFileError('not-found', `File was not found: ${protocolPath}`)
-  }
-  if (!targetStat.isFile()) {
-    throw new L4WorkSessionProjectFileError('not-file', `Target is not a file: ${protocolPath}`)
-  }
-
+  const { target, targetStat } = await resolveL4PreviewFile(cwd, protocolPath)
   if (targetStat.size > L4_PROJECT_IMAGE_FILE_MAX_BYTES) {
     const header = await readHeader(target)
     throw new L4WorkSessionProjectFileError(
-      detectSupportedImageMime(header) ? 'image-too-large' : 'text-too-large',
+      detectL4SupportedImageMime(header) ? 'image-too-large' : 'text-too-large',
       `File exceeds preview limit: ${protocolPath}`
     )
   }
-
   let bytes
   try {
     bytes = await readFile(target)
@@ -441,14 +440,14 @@ export async function getL4WorkSessionProjectFile(
   }
   if (bytes.length > L4_PROJECT_IMAGE_FILE_MAX_BYTES) {
     throw new L4WorkSessionProjectFileError(
-      detectSupportedImageMime(bytes) ? 'image-too-large' : 'text-too-large',
+      detectL4SupportedImageMime(bytes) ? 'image-too-large' : 'text-too-large',
       `File grew beyond limit: ${protocolPath}`
     )
   }
 
-  const imageMime = detectSupportedImageMime(bytes)
+  const imageMime = detectL4SupportedImageMime(bytes)
   if (imageMime) return imageResponse(bytes, imageMime, previewMode)
-  if (bytes.includes(0)) {
+  if (previewMode === 'thumbnail' || bytes.includes(0)) {
     throw new L4WorkSessionProjectFileError(
       'unsupported',
       `Binary file is unsupported: ${protocolPath}`
@@ -476,4 +475,23 @@ export async function getL4WorkSessionProjectFile(
     content,
     size: bytes.length
   }
+}
+
+export async function resolveL4PreviewFile(
+  cwd: string,
+  protocolPath: string
+): Promise<{ root: string; target: string; targetStat: import('node:fs').Stats }> {
+  const root = await resolveProjectRoot(cwd)
+  const target = await resolveExistingPreviewPath(root, protocolPath)
+  let targetStat
+  try {
+    targetStat = await stat(target)
+  } catch {
+    throw new L4WorkSessionProjectFileError('not-found', `File was not found: ${protocolPath}`)
+  }
+  if (!targetStat.isFile()) {
+    throw new L4WorkSessionProjectFileError('not-file', `Target is not a file: ${protocolPath}`)
+  }
+
+  return { root, target, targetStat }
 }
