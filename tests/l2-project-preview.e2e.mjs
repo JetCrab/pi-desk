@@ -83,8 +83,23 @@ async function prepare() {
     `import {value} from './number.js';
     const lazy=await import('./number.js?lazy');
     const data=await (await fetch('./assets/data.json')).json();
-    parent.postMessage([window.previewMarker,value,lazy.value,data.value,getComputedStyle(document.querySelector('h1')).color,origin].join('|'),'*');
-    window.addEventListener('message',event=>{if(event.data==='open-details')document.querySelector('a').click()});`
+    if (location.search === '?content=1') {
+      let isolated = false;
+      try { void top.document } catch { isolated = true }
+      history.replaceState(null, '', location.pathname + location.search + '#/orders');
+      parent.postMessage(['child',location.search,location.hash,origin,isolated,value].join('|'),'*');
+    } else {
+      const frame = document.createElement('iframe');
+      const url = new URL(location.href);
+      url.searchParams.set('content', '1');
+      window.addEventListener('message',event=>{
+        if(event.source===frame.contentWindow)parent.postMessage(event.data,'*');
+        if(event.source===parent && event.data==='open-details')document.querySelector('a').click();
+      });
+      frame.src=url.href;
+      document.body.append(frame);
+      parent.postMessage([window.previewMarker,value,lazy.value,data.value,getComputedStyle(document.querySelector('h1')).color,origin].join('|'),'*');
+    }`
   )
   await writeFile(
     join(project, 'assets', 'details.html'),
@@ -440,11 +455,18 @@ async function run() {
   await writeFile(join(project, 'hello.ts'), 'export const greeting = "preview-refreshed"\n')
   await evaluate(
     page,
-    `window.previewMessages=[];window.addEventListener('message',event=>{if(event.source===document.querySelector('iframe[srcdoc]')?.contentWindow && typeof event.data==='string')window.previewMessages.push(event.data)})`
+    `window.previewMessages=[];window.addEventListener('message',event=>{if(event.source===document.querySelector('iframe[src*="/preview/site/"]')?.contentWindow && typeof event.data==='string')window.previewMessages.push(event.data)})`
   )
   await click('[data-testid="project-file-demo.html"]')
   await textButton('预览')
-  await wait(`Boolean(document.querySelector('iframe[srcdoc]'))`, 'HTML预览')
+  await wait(
+    `Boolean(document.querySelector('iframe[src*="/preview/site/"][src$="/demo.html"]'))`,
+    'HTML 真实站点入口'
+  )
+  await wait(
+    `window.previewMessages.includes('child|?content=1|#/orders|null|true|42')`,
+    '同一文档带参数自嵌套，Hash 可路由且子页不可访问宿主'
+  )
   await wait(
     `window.previewMessages.includes('classic|42|42|demo|rgb(11, 22, 33)|null')`,
     '沙箱经典脚本、模块导入、JSON 与 CSS'
@@ -469,7 +491,7 @@ async function run() {
   assert.deepEqual(range, [206, '9', '<!doctype'], '保留正文分段长度')
   await evaluate(
     page,
-    `document.querySelector('iframe[srcdoc]').contentWindow.postMessage('open-details','*')`
+    `document.querySelector('iframe[src*="/preview/site/"]').contentWindow.postMessage('open-details','*')`
   )
   await wait(`window.previewMessages.includes('details:42')`, '子页访问预览根内相对路径')
   await click('[aria-label="后退"]')
@@ -477,6 +499,8 @@ async function run() {
     `window.previewMessages.filter(item=>item.startsWith('classic|')).length===2`,
     '返回入口页面'
   )
+  await click('[aria-label="前进"]')
+  await wait(`window.previewMessages.filter(item=>item==='details:42').length===2`, '前进到明细页')
   await click('[data-testid="project-file-pixel.png"]')
   await wait(`Boolean(document.querySelector('img[src^="blob:"]'))`, '图片预览')
   await click('[aria-label="搜索项目"]')

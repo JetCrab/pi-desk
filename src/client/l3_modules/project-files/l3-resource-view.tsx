@@ -1,5 +1,5 @@
 'use client'
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { Activity, lazy, Suspense, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeftIcon, ArrowRightIcon, FolderIcon, FileIcon } from 'lucide-react'
 import { Button } from '@client/l4_foundation/ui/shadcn/button'
@@ -14,13 +14,26 @@ import {
 
 const Office = lazy(() => import('./l3-office-document'))
 const Structure = lazy(() => import('./l3-structured-document'))
+const JsonDocument = lazy(() => import('./l3-json-document'))
 const PAGE_BYTES = 256 * 1024
 
-export function L3StructuredView(props: { path: string; content: string }): React.JSX.Element {
+export function L3StructuredView({
+  path,
+  content,
+  hidden
+}: {
+  path: string
+  content: string
+  hidden: boolean
+}): React.JSX.Element | null {
+  const json = /\.json$/i.test(path)
+  if (hidden && !json) return null
   return (
-    <Suspense fallback={<L3FileLoading path={props.path} />}>
-      <Structure {...props} />
-    </Suspense>
+    <Activity key={path} mode={hidden ? 'hidden' : 'visible'}>
+      <Suspense fallback={<L3FileLoading path={path} />}>
+        {json ? <JsonDocument content={content} /> : <Structure path={path} content={content} />}
+      </Suspense>
+    </Activity>
   )
 }
 

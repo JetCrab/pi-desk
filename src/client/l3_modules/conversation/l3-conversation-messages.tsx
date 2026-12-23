@@ -233,7 +233,7 @@ function AssistantFooter({
       className={cn(
         styles.messageFooter,
         styles.usageToolbar,
-        'mt-1 flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground'
+        'mt-0 flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground'
       )}
     >
       {message.usageCalls?.length ? (
@@ -529,7 +529,11 @@ function UserMessage({
       data-message-id={message.identity}
       data-chat-scroll-anchor={`${message.identity}:user`}
       data-chat-user-message=""
-      className={cn(styles.copyableMessage, 'max-w-[92%] sm:max-w-[84%]')}
+      className={cn(
+        styles.copyableMessage,
+        'max-w-[92%] gap-0 sm:max-w-[84%]',
+        message.timestampMs !== null && 'not-last:mb-1'
+      )}
     >
       <MessageContent
         className={cn(styles.userText, 'group-[.is-user]:px-3 group-[.is-user]:py-2')}
@@ -589,7 +593,7 @@ function AssistantText({
       from="assistant"
       data-message-id={message.identity}
       data-chat-scroll-anchor={`${message.identity}:text`}
-      className={cn(styles.copyableMessage, 'max-w-full gap-1')}
+      className={cn(styles.copyableMessage, 'max-w-full gap-0')}
     >
       <MessageContent className="w-full" data-chat-find-body={message.identity}>
         <L3ConversationMarkdown isAnimating={streaming} mode={streaming ? 'streaming' : 'static'}>
@@ -1777,34 +1781,20 @@ function ProcessItemWindow({
   }, [hasEarlier, loadEarlier, scrollRef])
 
   return (
-    <div ref={containerRef}>
+    <div ref={containerRef} className="space-y-2">
       {hasEarlier ? (
         <div ref={sentinelRef} className="h-px" data-chat-process-history aria-hidden="true" />
       ) : null}
-      {items.slice(startIndex).map((item, relativeIndex) => {
-        const index = startIndex + relativeIndex
-        const previous = items[index - 1]
-        const followsAssistantText =
-          previous?.message.summary.type === 'assistant' &&
-          !previous.hideAssistantText &&
-          Boolean(previous.message.summary.text.trim())
-        const marginClass = followsAssistantText ? 'mt-5' : 'mt-2'
-
-        return (
-          <div
-            key={item.message.identity}
-            data-chat-process-item={item.message.identity}
-            className={index > 0 ? marginClass : undefined}
-          >
-            <ProcessItem
-              item={item}
-              onLoadDetail={onLoadDetail}
-              onAcquireImage={onAcquireImage}
-              onPreviewFile={onPreviewFile}
-            />
-          </div>
-        )
-      })}
+      {items.slice(startIndex).map((item) => (
+        <div key={item.message.identity} data-chat-process-item={item.message.identity}>
+          <ProcessItem
+            item={item}
+            onLoadDetail={onLoadDetail}
+            onAcquireImage={onAcquireImage}
+            onPreviewFile={onPreviewFile}
+          />
+        </div>
+      ))}
     </div>
   )
 }
@@ -2045,7 +2035,11 @@ function L3ConversationTurnViewComponent({
 
   return (
     <section
-      className={cn('space-y-3', !turn.running && 'pi-desk-chat-turn-contained')}
+      className={cn(
+        'space-y-3',
+        turn.finalAssistant && 'not-last:mb-3',
+        !turn.running && 'pi-desk-chat-turn-contained'
+      )}
       data-chat-turn={turn.identity}
       data-chat-logical-tail={logicalTail ? '' : undefined}
     >

@@ -112,7 +112,7 @@ async function previewFixture(context) {
   const read = async (resource, range) =>
     getL1ProjectPreview(
       new Request(`${base}/${resource}`, { headers: range ? { Range: range } : {} }),
-      resource.split('/')
+      resource.split('?')[0].split('/').map(decodeURIComponent)
     )
   const release = async (id) =>
     postL1ProjectPreview(new Request(`${base}?release=${id}`, { method: 'POST', headers }))
@@ -135,6 +135,36 @@ test('预览超过 10 MiB 的文件，支持首尾片段、范围错误和主动
   assert.equal((await read(id, 'bytes=0-2,3-6')).status, 416)
   await release(id)
   assert.equal((await read(id)).status, 404)
+})
+
+test('HTML 站点允许页面自嵌套，预览脚本不会写入源码和下载内容', async (context) => {
+  const { cwd, open, read, release } = await previewFixture(context)
+  const path = '示例 #1.HTM'
+  const doctype = '\uFEFF<!-- 兼容声明 -->\n<!DOCTYPE html>'
+  const content = `<html><body>${'表格'.repeat(55000)}<script>window.ready=true</script></body></html>`
+  const source = Buffer.from(doctype + content)
+  await writeFile(join(cwd, path), source)
+  const { id, sitePath } = (await open(path)).body.data
+  assert.equal(sitePath, path)
+  const url = `site/${id}/${encodeURIComponent(sitePath)}?content=1`
+  const page = await read(url, 'bytes=0-8')
+  assert.equal(page.status, 200)
+  assert.equal(page.headers.get('content-type'), 'text/html; charset=utf-8')
+  assert.equal(page.headers.get('content-security-policy'), 'sandbox allow-scripts')
+  assert.equal(page.headers.get('referrer-policy'), 'no-referrer')
+  const bytes = Buffer.from(await page.arrayBuffer())
+  assert.equal(bytes.length, Number(page.headers.get('content-length')))
+  assert.ok(bytes.toString().startsWith(doctype))
+  assert.ok(bytes.toString().endsWith(content))
+  assert.equal(bytes.toString().split('<script>').length, 3)
+  for (const address of [id, `${id}?download=1`]) {
+    const original = await read(address)
+    assert.match(original.headers.get('content-type'), /^text\/plain/)
+    assert.match(original.headers.get('content-security-policy'), /frame-ancestors 'none'/)
+    assert.deepEqual(Buffer.from(await original.arrayBuffer()), source)
+  }
+  await release(id)
+  assert.equal((await read(url)).status, 404)
 })
 
 test('HTML 子资源受页面目录和来源约束，普通文件不获得目录权限', async (context) => {

@@ -315,21 +315,29 @@ export function L2PluginStandaloneFilePreview({
               <L3HtmlDocument
                 key={document.file?.id}
                 file={document.file}
-                content={document.content}
                 title={t('standaloneHtml', { name: path })}
                 onEscape={onClose}
               />
-            ) : previewKind === 'structure' && view.mode === 'preview' ? (
-              <L3StructuredView path={path} content={document.content} />
             ) : (
-              <L4CodePreview
-                path={target.path}
-                content={document.content}
-                size={document.size}
-                savedState={editorState}
-                onSaveState={(_path, state) => setEditorState(state)}
-                onEscape={onClose}
-              />
+              <>
+                {previewKind === 'structure' && (
+                  <L3StructuredView
+                    path={path}
+                    content={document.content}
+                    hidden={view.mode === 'source'}
+                  />
+                )}
+                {(!previewKind || view.mode === 'source') && (
+                  <L4CodePreview
+                    path={target.path}
+                    content={document.content}
+                    size={document.size}
+                    savedState={editorState}
+                    onSaveState={(_path, state) => setEditorState(state)}
+                    onEscape={onClose}
+                  />
+                )}
+              </>
             )}
           </div>
         </section>

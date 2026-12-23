@@ -202,7 +202,7 @@ export const L2WorkSessionRow = memo(function L2WorkSessionRow({
       </span>
       <span className="sr-only">{statusLabel}</span>
       <div className={styles.project}>
-        {editing && <div className={styles.rowActions}>{grip}</div>}
+        {grip && <div className={styles.rowActions}>{grip}</div>}
         {!compact && (
           <span className="truncate" title={projectName}>
             {projectName}
@@ -217,7 +217,6 @@ export const L2WorkSessionRow = memo(function L2WorkSessionRow({
         )}
         {(!mobile || editing) && (
           <div className={styles.rowActions}>
-            {!mobile && grip}
             {!mobile && (
               <button
                 type="button"

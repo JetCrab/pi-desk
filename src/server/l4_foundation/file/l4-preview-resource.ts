@@ -6,6 +6,7 @@ import { lookup } from 'mime-types'
 import sharp from 'sharp'
 import { L4_PROJECT_IMAGE_MAX_PIXELS } from '@common/l4_foundation/file/l4-project-file-contract'
 import { isL4PathInsideRoot } from './l4-file-path'
+import { injectL4PreviewBridge, L4_PREVIEW_BRIDGE_BYTES } from './l4-preview-html'
 import { detectL4SupportedImageMime, resolveL4PreviewFile } from './l4-work-session-project-file'
 
 interface PreviewEntry {
@@ -170,7 +171,8 @@ function previewBody(
   handle: FileHandle,
   start: number,
   end: number,
-  signal: AbortSignal
+  signal: AbortSignal,
+  html: boolean
 ): ReadableStream<Uint8Array> {
   let offset = start
   let closed = false
@@ -193,8 +195,9 @@ function previewBody(
         const { bytesRead } = await handle.read(bytes, 0, bytes.length, offset)
         if (closed) return
         if (!bytesRead) throw new Error('文件在预览期间被截断')
+        const chunk = bytes.subarray(0, bytesRead)
+        controller.enqueue(html && offset === 0 ? injectL4PreviewBridge(chunk) : chunk)
         offset += bytesRead
-        controller.enqueue(bytes.subarray(0, bytesRead))
         if (offset > end) {
           controller.close()
           close()
@@ -234,6 +237,7 @@ export async function readL4PreviewResource(
   if (!(await stat(file)).isFile()) return null
   const params = new URL(request.url).searchParams
   const download = !site && !vendor && params.has('download')
+  const html = site && /\.html?$/i.test(file)
   const headers = new Headers({
     'Content-Type': vendor || site ? lookup(file) || 'application/octet-stream' : item!.type,
     'X-Content-Type-Options': 'nosniff',
@@ -241,9 +245,14 @@ export async function readL4PreviewResource(
     'Referrer-Policy': 'no-referrer'
   })
   if (!vendor) {
-    headers.set('Content-Security-Policy', "sandbox; default-src 'none'; frame-ancestors 'none'")
+    // 子页也可能嵌在不透明来源的预览页里，不能要求祖先同源。响应本身仍强制沙箱。
+    headers.set(
+      'Content-Security-Policy',
+      html ? 'sandbox allow-scripts' : "sandbox; default-src 'none'; frame-ancestors 'none'"
+    )
     if (site) headers.set('Access-Control-Allow-Origin', 'null')
-    if (/\.html?$/i.test(file)) headers.set('Content-Type', 'text/plain; charset=utf-8')
+    if (/\.html?$/i.test(file))
+      headers.set('Content-Type', html ? 'text/html; charset=utf-8' : 'text/plain; charset=utf-8')
     if (download)
       headers.set(
         'Content-Disposition',
@@ -276,19 +285,23 @@ export async function readL4PreviewResource(
         return new Response(new Uint8Array(converted), { headers })
       }
     }
-    const range = request.headers.get('range')
+    // 桥接脚本只存在于预览表示中，字节范围仍只对未改写的文件生效。
+    const range = html ? null : request.headers.get('range')
     const slice = byteRange(range, info.size)
-    headers.set('Accept-Ranges', 'bytes')
+    headers.set('Accept-Ranges', html ? 'none' : 'bytes')
     if (!slice) {
       headers.set('Content-Range', `bytes */${info.size}`)
       return new Response(null, { status: 416, headers })
     }
     const { start, end } = slice
-    headers.set('Content-Length', String(end - start + 1))
+    headers.set(
+      'Content-Length',
+      String(end - start + 1 + (html && info.size ? L4_PREVIEW_BRIDGE_BYTES : 0))
+    )
     if (range) headers.set('Content-Range', `bytes ${start}-${end}/${info.size}`)
     const status = range ? 206 : 200
     if (!info.size || request.method === 'HEAD') return new Response(null, { headers, status })
-    const body = previewBody(handle, start, end, request.signal)
+    const body = previewBody(handle, start, end, request.signal, html)
     handle = undefined
     return new Response(body, { headers, status })
   } finally {

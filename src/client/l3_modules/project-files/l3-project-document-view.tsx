@@ -439,38 +439,42 @@ export function L3ProjectDocumentView({
           <L3HtmlDocument
             key={document.file?.id ?? activePath}
             file={document.file}
-            content={document.content}
             title={t('htmlPreview', { name: activePath })}
             onEscape={onEscape}
             onSwitchPane={onSwitchPane}
           />
-        ) : previewKind === 'structure' && document.viewMode === 'preview' ? (
-          <L3StructuredView path={activePath} content={document.content} />
         ) : (
-          <L4CodePreview
-            key={activePath}
-            ref={previewRef}
-            path={activePath}
-            content={document.content}
-            size={document.size}
-            originalContent={
-              comparison?.status === 'ready' ? comparison.original.content : undefined
-            }
-            onChanges={(count) => {
-              if (comparison?.status === 'ready')
-                setComputed({
-                  original: comparison.original.content,
-                  modified: document.content,
-                  count
-                })
-            }}
-            onOpenDiff={openDiff}
-            savedState={document.editorState}
-            navigation={runtime.pendingNavigation}
-            onNavigation={(target, exists) => runtime.consumeNavigation(target, exists)}
-            onSaveState={(path, state) => runtime.saveEditorState(path, state)}
-            onEscape={escape}
-          />
+          <>
+            {previewKind === 'structure' && (
+              <L3StructuredView path={activePath} content={document.content} hidden={showSource} />
+            )}
+            {showSource && (
+              <L4CodePreview
+                key={activePath}
+                ref={previewRef}
+                path={activePath}
+                content={document.content}
+                size={document.size}
+                originalContent={
+                  comparison?.status === 'ready' ? comparison.original.content : undefined
+                }
+                onChanges={(count) => {
+                  if (comparison?.status === 'ready')
+                    setComputed({
+                      original: comparison.original.content,
+                      modified: document.content,
+                      count
+                    })
+                }}
+                onOpenDiff={openDiff}
+                savedState={document.editorState}
+                navigation={runtime.pendingNavigation}
+                onNavigation={(target, exists) => runtime.consumeNavigation(target, exists)}
+                onSaveState={(path, state) => runtime.saveEditorState(path, state)}
+                onEscape={escape}
+              />
+            )}
+          </>
         )}
       </div>
     </div>

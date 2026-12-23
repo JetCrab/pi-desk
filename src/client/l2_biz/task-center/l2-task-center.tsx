@@ -220,7 +220,7 @@ function TaskConversation({
             <L3ConversationTailSpacerObserver />
             <ConversationContent
               scrollClassName="pi-desk-chat-scrollbar"
-              className="mx-auto min-h-full w-full max-w-3xl gap-6 px-4 pt-3 pb-6 sm:px-6"
+              className="mx-auto min-h-full w-full max-w-3xl gap-0 space-y-6 px-4 pt-3 pb-6 sm:px-6"
             >
               {turns.length > 0 ? (
                 turnWindow.visibleTurns.map((turn, index) => {
