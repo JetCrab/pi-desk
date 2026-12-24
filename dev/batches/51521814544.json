@@ -1,0 +1,33 @@
+{
+  "runId": "51521814544",
+  "source": "f0a6fd8212fbaf5be0df2ae0e88ebc4d8d493039",
+  "versions": {
+    "pi-desk": "1.1.64",
+    "pi-desk-bg-run": "1.1.18",
+    "pi-desk-ctx": "1.1.25",
+    "pi-desk-deliverables": "1.1.25",
+    "pi-desk-quota-viewer": "1.1.26",
+    "pi-desk-remote-debug": "1.1.28",
+    "pi-desk-sdk": "1.1.24",
+    "pi-desk-subagent": "1.1.26",
+    "pi-desk-tibo-monitor": "1.1.24",
+    "pi-desk-todo": "1.0.21",
+    "pi-desk-tool-reason": "1.1.5",
+    "pi-desk-usage": "1.1.23",
+    "pi-desk-workspace": "1.1.25",
+    "windows": "1.1.41",
+    "macos": "1.1.41",
+    "linux": "1.1.41",
+    "android": "1.1.5",
+    "ios": "1.1.2",
+    "tunnel": "1.2.7"
+  },
+  "selected": [
+    "pi-desk",
+    "pi-desk-deliverables"
+  ],
+  "npmVersions": {
+    "pi-desk": "1.1.64-dev",
+    "pi-desk-deliverables": "1.1.25-dev"
+  }
+}
