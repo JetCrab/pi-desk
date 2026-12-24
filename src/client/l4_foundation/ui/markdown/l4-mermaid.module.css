@@ -47,12 +47,25 @@
   max-width: 100%;
 }
 
+.graph[data-collapsed] {
+  overflow: clip;
+  mask-image: linear-gradient(to bottom, black max(0px, 100% - 3.5rem), transparent);
+}
+
+.more {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 2rem;
+  color: var(--muted-foreground);
+}
+
 .pending {
   display: grid;
-  min-height: 8rem;
+  min-height: 4rem;
   place-items: center;
   color: var(--muted-foreground);
-  font-size: 0.875rem;
 }
 
 .stage {

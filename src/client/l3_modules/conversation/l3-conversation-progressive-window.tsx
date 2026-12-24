@@ -2,6 +2,7 @@
 
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useStickToBottomContext } from 'use-stick-to-bottom'
+import { L4MermaidViewport } from '@client/l4_foundation/ui/markdown/l4-mermaid-preview'
 import type { L3ConversationDisplayMessage, L3ConversationTurn } from './l3-conversation-display'
 import { logL3ConversationScroll } from './l3-conversation-viewport'
 
@@ -391,5 +392,5 @@ export function L3ConversationProgressiveWindow({
     [effectiveRange, jumpToTurn, resetToTail, revealTurn, turns.length, visibleTurns]
   )
 
-  return <>{children(state)}</>
+  return <L4MermaidViewport value={scrollRef}>{children(state)}</L4MermaidViewport>
 }

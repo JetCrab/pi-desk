@@ -29,6 +29,8 @@ mod service_port;
 mod test_support;
 mod tunnel;
 mod tunnels;
+#[path = "l4-webview-download.rs"]
+mod webview_download;
 mod window_chrome;
 mod windows;
 

@@ -9,21 +9,37 @@ import {
   OctagonAlertIcon,
   TriangleAlertIcon
 } from 'lucide-react'
-import { lazy, type ComponentProps } from 'react'
+import { lazy, Suspense, type ComponentProps } from 'react'
 import { cjk } from '@streamdown/cjk'
 import { code } from '@streamdown/code'
 import { useTranslation } from 'react-i18next'
-import { defaultRemarkPlugins, type Components, type StreamdownProps } from 'streamdown'
+import {
+  defaultRemarkPlugins,
+  type Components,
+  type CustomRendererProps,
+  type StreamdownProps
+} from 'streamdown'
 import { cn } from '@client/l4_foundation/lib/l4-utils'
 import { remarkL4Markdown } from './l4-markdown-remark'
 import styles from './l4-markdown.module.css'
 
 export { L4_MARKDOWN_ALLOWED_TAGS } from './l4-markdown-remark'
 
+const MermaidBlock = lazy(() => import('./l4-mermaid-block'))
+
+function MarkdownMermaid({ code, isIncomplete }: CustomRendererProps): React.JSX.Element | null {
+  if (isIncomplete) return null
+  return (
+    <Suspense fallback={null}>
+      <MermaidBlock key={code} code={code} />
+    </Suspense>
+  )
+}
+
 export const L4_MARKDOWN_PLUGINS = {
   cjk,
   code,
-  renderers: [{ language: 'mermaid', component: lazy(() => import('./l4-mermaid-block')) }]
+  renderers: [{ language: 'mermaid', component: MarkdownMermaid }]
 } satisfies NonNullable<StreamdownProps['plugins']>
 
 export const L4_MARKDOWN_REMARK_PLUGINS: NonNullable<StreamdownProps['remarkPlugins']> = [

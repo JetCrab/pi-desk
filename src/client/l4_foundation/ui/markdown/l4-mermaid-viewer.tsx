@@ -11,11 +11,20 @@ import {
 } from '@client/l4_foundation/ui/l4-app-dialog'
 import { Button } from '@client/l4_foundation/ui/shadcn/button'
 import type { L4MermaidDiagram } from './l4-mermaid'
+import { L4_MERMAID_MIN_SCALE } from './l4-mermaid-preview'
 import styles from './l4-mermaid.module.css'
 
 const TEXT_SELECTOR = 'text, tspan, textPath, foreignObject'
 
-export function L4MermaidSvg({ diagram }: { diagram: L4MermaidDiagram }): React.JSX.Element {
+export function L4MermaidSvg({
+  diagram,
+  scale = 1,
+  maxHeight
+}: {
+  diagram: L4MermaidDiagram
+  scale?: number
+  maxHeight?: number
+}): React.JSX.Element {
   const host = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     // 每份 SVG 独立作用域。全屏复用同一份布局，箭头 ID 和样式不与正文互相覆盖。
@@ -67,7 +76,12 @@ export function L4MermaidSvg({ diagram }: { diagram: L4MermaidDiagram }): React.
     <div
       className={styles.graph}
       ref={host}
-      style={{ width: `${width}rem`, minWidth: `${width * 0.85}rem` }}
+      data-collapsed={maxHeight !== undefined || undefined}
+      style={{
+        width: `${width * scale}rem`,
+        minWidth: `${width * L4_MERMAID_MIN_SCALE}rem`,
+        maxHeight: maxHeight === undefined ? undefined : `${maxHeight}rem`
+      }}
     />
   )
 }

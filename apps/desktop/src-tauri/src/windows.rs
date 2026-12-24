@@ -88,6 +88,8 @@ pub fn open_control(app: &AppHandle) -> Result<(), String> {
                 &format!("event={:?} url={}", payload.event(), payload.url()),
             );
         });
+    #[cfg(not(windows))]
+    let builder = builder.on_download(crate::webview_download::handler());
     #[cfg(windows)]
     let builder = builder.initialization_script(include_str!("window-chrome.js"));
     let window = builder
@@ -297,6 +299,8 @@ fn open_page(app: &AppHandle, value: &str, url: Url, preview: bool) -> Result<()
     };
     #[cfg(windows)]
     let builder = builder.initialization_script(include_str!("window-chrome.js"));
+    #[cfg(not(windows))]
+    let builder = builder.on_download(crate::webview_download::handler());
     #[cfg(not(target_os = "macos"))]
     let builder = builder.data_directory(registry.data_directory.clone());
     let window = builder
@@ -409,10 +413,15 @@ fn watch_process(window: &WebviewWindow, invalid: Option<Arc<AtomicBool>>) -> Re
 
     let app = window.app_handle().clone();
     let label = window.label().to_string();
+    let parent = window.as_ref().window();
     window
         .with_webview(move |platform| {
             let result = unsafe {
                 platform.controller().CoreWebView2().and_then(|webview| {
+                    if let Err(error) = crate::webview_download::install(&webview, parent) {
+                        let state = app.state::<ShellState>();
+                        logging::write(&state.log_path, "download-handler-failed", &error.to_string());
+                    }
                     let event_app = app.clone();
                     let event_label = label.clone();
                     let handler = ProcessFailedEventHandler::create(Box::new(move |_, args| {

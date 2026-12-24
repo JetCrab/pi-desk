@@ -39,6 +39,8 @@ interface L4ViewerRuntime extends Viewer {
   fulled: boolean
   viewed: boolean
   image?: HTMLImageElement
+  imageData: { ratio: number }
+  initialImageData: { ratio: number }
   options: Viewer.Options
 }
 
@@ -77,11 +79,11 @@ function viewerRoot(instanceClass: string): HTMLElement | null {
   return document.querySelector<HTMLElement>(`.${instanceClass}`)
 }
 
-function updateCounter(instanceClass: string, index: number, total: number): void {
-  const counter = viewerRoot(instanceClass)?.querySelector<HTMLElement>(
-    '[data-pi-desk-viewer-counter]'
-  )
+function updateNavigation(root: HTMLElement, index: number, total: number): void {
+  const counter = root.querySelector<HTMLElement>('[data-pi-desk-viewer-counter]')
   if (counter) counter.textContent = `${index + 1} / ${total}`
+  root.querySelector('.viewer-prev')?.setAttribute('aria-disabled', String(index === 0))
+  root.querySelector('.viewer-next')?.setAttribute('aria-disabled', String(index === total - 1))
 }
 
 function decorateViewer(
@@ -106,7 +108,7 @@ function decorateViewer(
     control.setAttribute('title', label)
   }
 
-  labelViewerImages(root, locale)
+  if (inline) labelViewerImages(root, locale)
 
   const cornerButton = root.querySelector<HTMLElement>('.viewer-button')
   if (cornerButton) {
@@ -136,8 +138,8 @@ function decorateViewer(
     counter.className = 'pi-desk-image-viewer-counter'
     counter.dataset.piDeskViewerCounter = ''
     counter.setAttribute('aria-live', 'polite')
-    counter.textContent = `${initialIndex + 1} / ${total}`
     root.appendChild(counter)
+    updateNavigation(root, initialIndex, total)
   }
 }
 
@@ -268,13 +270,16 @@ export function L4ImageViewer(props: L4ImageViewerProps): React.JSX.Element | nu
         className: viewerClassName,
         ready: () =>
           decorateViewer(instanceClass, inline, ariaLabel, slides.length, initialIndex, locale),
+        // 模态预览在 ready 之后才创建缩略图列表。
+        shown: () => labelViewerImages(viewerRoot(instanceClass), locale),
         view: (event) => {
           const nextIndex = readViewerIndex(event)
           if (nextIndex === null) return
           // 切图时不使用 Viewer.js 从零尺寸展开的动画；缩放等操作仍保留过渡。
           if (multiple && viewerRef.current) viewerRef.current.options.transition = false
           currentIndexRef.current = nextIndex
-          updateCounter(instanceClass, nextIndex, slides.length)
+          const root = viewerRoot(instanceClass)
+          if (multiple && root) updateNavigation(root, nextIndex, slides.length)
           onIndexChangeRef.current?.(nextIndex)
         },
         viewed: () => {
@@ -304,6 +309,17 @@ export function L4ImageViewer(props: L4ImageViewerProps): React.JSX.Element | nu
         resizeObserver.observe(hostRef.current)
       } else {
         viewer.show()
+        if (multiple && touchCapable) {
+          // Viewer.js 默认只在图片溢出视口后才停止翻页，轻微放大时也应能拖动。
+          viewerRoot(instanceClass)?.addEventListener(
+            'pointerdown',
+            (event) => {
+              if (event.pointerType !== 'touch' || !viewer?.viewed) return
+              viewer.options.slideOnTouch = viewer.imageData.ratio <= viewer.initialImageData.ratio
+            },
+            true
+          )
+        }
       }
     }
 

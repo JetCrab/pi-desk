@@ -107,6 +107,37 @@ test('聊天图片按消息所属会话取图，不跟随文件侧栏目录或�
   runtime.dispose()
 })
 
+test('切换会话后复用聊天正文图片，来源替换后重新读取', async () => {
+  const requests: string[] = []
+  const runtime = new L2FileWorkspaceRuntime(
+    fileBiz({
+      async get({ cwd, path }) {
+        requests.push(`${cwd}:${path}`)
+        const blob = new Blob([`${cwd}:${path}:${requests.length}`], { type: 'image/png' })
+        return { kind: 'image', blob, mimeType: blob.type, size: blob.size }
+      }
+    }),
+    gitBiz()
+  )
+  const firstSession = workSession('a')
+  const secondSession = workSession('b')
+  runtime.reconcileWorkSessions([firstSession, secondSession])
+  const signal = new AbortController().signal
+
+  const first = await runtime.readChatImage(firstSession, 'shot.png', signal)
+  await runtime.readChatImage(secondSession, 'other.png', signal)
+  const reused = await runtime.readChatImage(firstSession, 'shot.png', signal)
+  assert.strictEqual(reused, first)
+  assert.deepEqual(requests, ['C:/project:shot.png', 'C:/project:other.png'])
+
+  runtime.reconcileWorkSessions([secondSession, { ...firstSession, branchId: 'v2:other' }])
+  runtime.reconcileWorkSessions([firstSession, secondSession])
+  const reread = await runtime.readChatImage(firstSession, 'shot.png', signal)
+  assert.notStrictEqual(reread, first)
+  assert.deepEqual(requests, ['C:/project:shot.png', 'C:/project:other.png', 'C:/project:shot.png'])
+  runtime.dispose()
+})
+
 test('聊天行内代码合并同目录查询，预览按行列定位到真实文件', async () => {
   const calls: string[] = []
   const runtime = new L2FileWorkspaceRuntime(

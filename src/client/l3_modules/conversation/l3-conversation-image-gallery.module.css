@@ -1,0 +1,61 @@
+.gallery :global(.pi-desk-image-viewer-counter) {
+  top: max(0.5rem, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.gallery :global(.viewer-toolbar) > ul {
+  max-width: calc(100% - 1rem);
+}
+
+.gallery :global(.viewer-toolbar) > ul > li[aria-disabled='true'] {
+  cursor: default;
+  opacity: 0.35;
+}
+
+/* Viewer.js 从左边缘定位当前缩略图，并按相邻项的 margin-left 计算步长。 */
+.gallery :global(.viewer-list) {
+  display: flex;
+  gap: 0;
+  height: auto;
+  margin-inline: 0;
+}
+
+.gallery :global(.viewer-list) > li + li {
+  margin-left: 0.25rem;
+}
+
+@media (min-width: 768px) {
+  /* 去掉工具栏形成的定位包含块，让翻页按钮相对整个预览定位。 */
+  .gallery :global(.viewer-toolbar) > ul {
+    backdrop-filter: none;
+  }
+
+  .gallery :global(.viewer-toolbar) > ul > li:is(:global(.viewer-prev), :global(.viewer-next)) {
+    position: fixed;
+    top: 50%;
+    width: 3rem;
+    height: 3rem;
+    transform: translateY(-50%);
+    border: 1px solid rgb(255 255 255 / 16%);
+    border-radius: 50%;
+    background-color: rgb(0 0 0 / 48%);
+    backdrop-filter: blur(12px);
+  }
+
+  .gallery :global(.viewer-toolbar) > ul > li[aria-disabled]::before {
+    transform: scale(1.5);
+  }
+
+  .gallery :global(.viewer-toolbar) :global(.viewer-prev) {
+    left: max(1rem, env(safe-area-inset-left));
+  }
+
+  .gallery :global(.viewer-toolbar) :global(.viewer-next) {
+    right: max(1rem, env(safe-area-inset-right));
+  }
+
+  .gallery :global(.viewer-toolbar) > ul > li[aria-disabled='false']:hover {
+    background-color: rgb(0 0 0 / 72%);
+  }
+}

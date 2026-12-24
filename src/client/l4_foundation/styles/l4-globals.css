@@ -472,6 +472,9 @@ body:has(.pi-desk-workbench) {
   * {
     @apply border-border outline-ring/50;
   }
+  :where(html[data-pi-desk-pointer] :focus:not(:read-write)) {
+    outline-style: none;
+  }
   body {
     @apply min-h-screen bg-background text-foreground antialiased;
   }

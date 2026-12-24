@@ -1,6 +1,9 @@
+import { resolve } from 'node:path'
+
 const config = {
   plugins: {
-    '@tailwindcss/postcss': {}
+    '@tailwindcss/postcss': {},
+    [resolve('postcss-focus-visible.cjs')]: {}
   }
 }
 

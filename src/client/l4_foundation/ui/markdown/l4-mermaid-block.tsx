@@ -2,15 +2,25 @@
 
 import {
   CheckIcon,
+  ChevronDownIcon,
+  ChevronUpIcon,
   CodeXmlIcon,
   CopyIcon,
   DownloadIcon,
   ExpandIcon,
   WorkflowIcon
 } from 'lucide-react'
-import { useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import {
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type MouseEvent
+} from 'react'
 import { useTranslation } from 'react-i18next'
-import { CodeBlock, StreamdownContext, type CustomRendererProps } from 'streamdown'
+import { CodeBlock, StreamdownContext } from 'streamdown'
 import { copyL4BrowserText } from '@client/l4_foundation/lib/l4-browser-clipboard'
 import { useL4AppToast } from '@client/l4_foundation/ui/l4-app-toast'
 import { Button } from '@client/l4_foundation/ui/shadcn/button'
@@ -20,7 +30,9 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger
 } from '@client/l4_foundation/ui/shadcn/dropdown-menu'
-import { downloadL4Mermaid, renderL4Mermaid, type L4MermaidDiagram } from './l4-mermaid'
+import { L4LoadingSpinner } from '@client/l4_foundation/ui/loading/l4-loading-spinner'
+import { downloadL4Mermaid, renderL4Mermaid } from './l4-mermaid'
+import { L4MermaidStream, useL4MermaidPreview, type L4MermaidResult } from './l4-mermaid-preview'
 import { L4MermaidSvg, L4MermaidViewer } from './l4-mermaid-viewer'
 import styles from './l4-mermaid.module.css'
 
@@ -37,19 +49,31 @@ function isDark(): boolean {
   return document.documentElement.classList.contains('dark')
 }
 
-function MermaidBlock({ code }: { code: string }): React.JSX.Element {
+export default function L4MermaidBlock({ code }: { code: string }): React.JSX.Element {
   const { t } = useTranslation('common')
   const toast = useL4AppToast()
   const block = useRef<HTMLDivElement>(null)
+  const actions = useRef<HTMLDivElement>(null)
   const expand = useRef<HTMLButtonElement>(null)
+  const chartId = useId()
   const dark = useSyncExternalStore(observeTheme, isDark, () => false)
-  const [diagram, setDiagram] = useState<L4MermaidDiagram | null>()
+  const stream = useContext(L4MermaidStream)
+  const { isAnimating } = useContext(StreamdownContext)
+  const [rendered, setRendered] = useState<L4MermaidResult | undefined>(() => stream?.get(code))
+  const diagram = rendered?.diagram
   const [source, setSource] = useState(false)
   const [fullscreen, setFullscreen] = useState(false)
   const [copied, setCopied] = useState(false)
   const showSource = source || diagram === null
+  const { scale, collapsedHeight } = useL4MermaidPreview(diagram, actions)
+  const [expanded, setExpanded] = useState(false)
+  const openViewer = (event: MouseEvent<HTMLButtonElement>): void => {
+    expand.current = event.currentTarget
+    setFullscreen(true)
+  }
 
   useEffect(() => {
+    if (rendered?.dark === dark) return
     let cancelled = false
     const observer = new IntersectionObserver(
       ([entry]) => {
@@ -58,12 +82,14 @@ function MermaidBlock({ code }: { code: string }): React.JSX.Element {
         renderQueue = renderQueue.then(async () => {
           if (cancelled) return
           try {
-            const result = await renderL4Mermaid(code, dark)
-            if (!cancelled) setDiagram(result)
+            const result = { dark, diagram: await renderL4Mermaid(code, dark) }
+            if (cancelled) return
+            if (isAnimating) stream?.set(code, result)
+            setRendered(result)
           } catch (error) {
             if (cancelled) return
             console.warn('[Pi Desk][Markdown] Mermaid 渲染失败', error)
-            setDiagram(null)
+            setRendered({ dark, diagram: null })
           }
         })
       },
@@ -74,13 +100,21 @@ function MermaidBlock({ code }: { code: string }): React.JSX.Element {
       cancelled = true
       observer.disconnect()
     }
-  }, [code, dark])
+  }, [code, dark, stream, isAnimating, rendered?.dark])
 
   useEffect(() => {
     if (!copied) return
     const timer = window.setTimeout(() => setCopied(false), 1500)
     return () => window.clearTimeout(timer)
   }, [copied])
+
+  if (diagram === undefined) {
+    return (
+      <div ref={block} className={`${styles.pending} pi-desk-wait`} data-streamdown="mermaid-block">
+        <L4LoadingSpinner className="size-4" aria-label={t('loading')} />
+      </div>
+    )
+  }
 
   const copy = async (): Promise<void> => {
     if (await copyL4BrowserText(code)) setCopied(true)
@@ -96,7 +130,7 @@ function MermaidBlock({ code }: { code: string }): React.JSX.Element {
   const viewLabel = t(showSource ? 'diagram' : 'diagramSource')
   return (
     <div ref={block} className={styles.block} data-streamdown="mermaid-block">
-      <div className={styles.actions}>
+      <div ref={actions} className={styles.actions}>
         {showSource && <span className="mr-auto px-2 text-sm font-medium">Mermaid</span>}
         {diagram && (
           <Button
@@ -139,12 +173,11 @@ function MermaidBlock({ code }: { code: string }): React.JSX.Element {
         </DropdownMenu>
         {diagram && (
           <Button
-            ref={expand}
             size="icon-sm"
             variant="ghost"
             title={t('diagramExpand')}
             aria-label={t('diagramExpand')}
-            onClick={() => setFullscreen(true)}
+            onClick={openViewer}
           >
             <ExpandIcon />
           </Button>
@@ -157,33 +190,43 @@ function MermaidBlock({ code }: { code: string }): React.JSX.Element {
       )}
       {showSource ? (
         <CodeBlock language="mermaid" code={code} lineNumbers={false} />
-      ) : diagram ? (
-        <div className={styles.inline} data-streamdown="mermaid">
-          <L4MermaidSvg diagram={diagram} />
-        </div>
       ) : (
-        <div className={styles.pending} role="status">
-          {t('loading')}
-        </div>
+        <>
+          <div id={chartId} className={styles.inline} data-streamdown="mermaid">
+            <L4MermaidSvg
+              diagram={diagram}
+              scale={scale}
+              maxHeight={expanded ? undefined : collapsedHeight}
+            />
+          </div>
+          {collapsedHeight !== undefined && (
+            <div className={styles.more}>
+              <Button
+                size="sm"
+                variant="ghost"
+                aria-expanded={expanded}
+                aria-controls={chartId}
+                onClick={() => setExpanded(!expanded)}
+              >
+                {expanded ? <ChevronUpIcon /> : <ChevronDownIcon />}
+                {t(expanded ? 'diagramCollapse' : 'diagramShowAll')}
+              </Button>
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                title={t('diagramExpand')}
+                aria-label={t('diagramExpand')}
+                onClick={openViewer}
+              >
+                <ExpandIcon />
+              </Button>
+            </div>
+          )}
+        </>
       )}
       {fullscreen && diagram && (
         <L4MermaidViewer diagram={diagram} trigger={expand} onClose={() => setFullscreen(false)} />
       )}
     </div>
   )
-}
-
-export default function L4MermaidBlock({
-  code,
-  isIncomplete
-}: CustomRendererProps): React.JSX.Element {
-  const { isAnimating } = useContext(StreamdownContext)
-  const { t } = useTranslation('common')
-  if (isAnimating || isIncomplete)
-    return (
-      <div data-streamdown="mermaid-block" className={styles.pending} role="status">
-        {t('diagramStreaming')}
-      </div>
-    )
-  return <MermaidBlock key={code} code={code} />
 }

@@ -429,29 +429,6 @@
   object-fit: contain;
 }
 
-.imageAction {
-  position: absolute;
-  right: 0.5rem;
-  bottom: 0.5rem;
-  display: grid;
-  width: 2rem;
-  height: 2rem;
-  place-items: center;
-  border: 1px solid rgb(255 255 255 / 14%);
-  border-radius: 0.5rem;
-  background: rgb(0 0 0 / 55%);
-  color: white;
-  opacity: 0;
-  box-shadow: 0 1px 3px rgb(0 0 0 / 25%);
-  backdrop-filter: blur(8px);
-  transition: opacity 120ms ease;
-}
-
-.imageTrigger:hover .imageAction,
-.imageTrigger:focus-visible .imageAction {
-  opacity: 1;
-}
-
 .imageFallback {
   display: inline-flex;
   margin-block: 0.5rem;
@@ -465,8 +442,7 @@
 
 @media (hover: none), (max-width: 640px) {
   .markdown :global([data-streamdown='code-block-actions']),
-  .tableCopy,
-  .imageAction {
+  .tableCopy {
     opacity: 1;
   }
 }

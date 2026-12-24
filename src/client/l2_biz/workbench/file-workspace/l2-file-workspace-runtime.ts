@@ -8,7 +8,10 @@ import type {
   L4CodePreviewState,
   L4CodeLineNavigation
 } from '@client/l4_foundation/ui/code/l4-code-preview'
-import type { L4ProjectFileList } from '@common/l4_foundation/file/l4-project-file-contract'
+import type {
+  L4ProjectFileImagePreviewMode,
+  L4ProjectFileList
+} from '@common/l4_foundation/file/l4-project-file-contract'
 import { readL3ImagePreviewMode } from '@client/l3_modules/preferences/l3-work-session-file-preferences'
 import {
   L3ProjectFileRuntime,
@@ -36,6 +39,28 @@ export interface L2SessionFileWorkspace extends L3ProjectFileState {
   readonly activePane: 'chat' | 'files'
 }
 type SourceRef = Pick<L2WorkSessionListItem, 'workId' | 'cwd' | 'sessionId' | 'branchId'>
+
+const MAX_CHAT_IMAGE_CACHE_BYTES = 64 * 1024 * 1024
+const MAX_CHAT_IMAGE_CACHE_COUNT = 64
+
+interface CachedChatImage {
+  sourceKey: string
+  blob: Blob
+  size: number
+}
+
+function chatImageSourceKey(source: SourceRef): string {
+  return JSON.stringify([source.workId, source.cwd, source.sessionId, source.branchId])
+}
+
+function chatImageKey(
+  source: SourceRef,
+  path: string,
+  mode: L4ProjectFileImagePreviewMode
+): string {
+  return `${chatImageSourceKey(source)}\u0000${mode}\u0000${path}`
+}
+
 interface FileRoot {
   files: L3ProjectFileRuntime
   unsubscribe: () => void
@@ -55,6 +80,7 @@ interface SessionLayout {
 
 export class L2FileWorkspaceRuntime {
   readonly standaloneImages = new L2StandaloneImageCache()
+  private readonly chatImages = new Map<string, CachedChatImage>()
   private readonly listeners = new Set<() => void>()
   private readonly chatDirectories = new Map<string, Promise<L4ProjectFileList>>()
   private readonly workspaces = new Map<string, SessionLayout>()
@@ -161,6 +187,7 @@ export class L2FileWorkspaceRuntime {
         { workId, cwd, sessionId, branchId }
       ])
     )
+    this.reconcileChatImages(next)
     let changed = false
     for (const [id, previous] of this.sources) {
       const current = next.get(id)
@@ -221,16 +248,37 @@ export class L2FileWorkspaceRuntime {
     const current = this.sources.get(source.workId)
     if (!current || current.sessionId !== source.sessionId || current.branchId !== source.branchId)
       throw new Error(l2WorkbenchText('sourceChanged'))
-    return readL2WorkSessionImage(
+    const mode = readL3ImagePreviewMode()
+    const key = chatImageKey(current, path, mode)
+    const cached = this.chatImages.get(key)
+    if (cached) {
+      this.chatImages.delete(key)
+      this.chatImages.set(key, cached)
+      return cached.blob
+    }
+
+    const blob = await readL2WorkSessionImage(
       this.biz,
       {
         workId: current.workId,
         cwd: current.cwd,
         path,
-        imagePreviewMode: readL3ImagePreviewMode()
+        imagePreviewMode: mode
       },
       signal
     )
+    const latest = this.sources.get(source.workId)
+    if (!latest || chatImageSourceKey(latest) !== chatImageSourceKey(current))
+      throw new Error(l2WorkbenchText('sourceChanged'))
+    if (!blob) return null
+
+    this.chatImages.set(key, {
+      sourceKey: chatImageSourceKey(current),
+      blob,
+      size: blob.size
+    })
+    this.trimChatImages()
+    return blob
   }
   async chatPathKind(source: L2ChatSource, input: string): Promise<'file' | 'directory' | null> {
     const current = this.sources.get(source.workId)
@@ -363,6 +411,7 @@ export class L2FileWorkspaceRuntime {
   }
   dispose(): void {
     this.standaloneImages.dispose()
+    this.chatImages.clear()
     for (const layout of this.workspaces.values()) this.disposeLayout(layout)
     this.workspaces.clear()
     this.sources.clear()
@@ -370,6 +419,24 @@ export class L2FileWorkspaceRuntime {
     this.expandedWorkId = null
     this.listeners.clear()
   }
+  private reconcileChatImages(sources: ReadonlyMap<string, SourceRef>): void {
+    const validSources = new Set([...sources.values()].map(chatImageSourceKey))
+    for (const [key, image] of this.chatImages) {
+      if (!validSources.has(image.sourceKey)) this.chatImages.delete(key)
+    }
+    this.trimChatImages()
+  }
+
+  private trimChatImages(): void {
+    let bytes = [...this.chatImages.values()].reduce((total, image) => total + image.size, 0)
+    for (const [key, image] of this.chatImages) {
+      if (this.chatImages.size <= MAX_CHAT_IMAGE_CACHE_COUNT && bytes <= MAX_CHAT_IMAGE_CACHE_BYTES)
+        break
+      this.chatImages.delete(key)
+      bytes -= image.size
+    }
+  }
+
   private workspaceFor(id: string): SessionLayout {
     const source = this.sources.get(id)
     if (!source) throw new Error(l2WorkbenchText('sourceChanged'))

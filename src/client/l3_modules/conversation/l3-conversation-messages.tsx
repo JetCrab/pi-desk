@@ -65,6 +65,7 @@ import {
 import { L3ConversationCallSummary } from './l3-conversation-call-summary'
 import { L3ConversationCodemodeCalls } from './l3-conversation-codemode-calls'
 import { MessageCopyAction } from './l3-conversation-copy-action'
+import { L3ConversationOpenImage } from './l3-conversation-image-gallery'
 import { L3ConversationMarkdown } from './l3-conversation-markdown'
 import { L3ConversationMessageView } from './l3-conversation-plugin-message'
 import { L3ConversationPiDeskView } from './l3-conversation-pidesk-view'
@@ -271,6 +272,7 @@ function MessageImages({
   onAcquireImage: L3ConversationAcquireImage
 }): React.JSX.Element {
   const { t } = useTranslation('conversation')
+  const openGallery = useContext(L3ConversationOpenImage)
   const metadata =
     message.summary.type === 'user' || message.summary.type === 'tool'
       ? (message.summary.images ?? [])
@@ -398,13 +400,17 @@ function MessageImages({
               key={`${imageIndex}:${image.width}:${image.height}`}
               type="button"
               className="group block aspect-square w-full cursor-zoom-in overflow-hidden rounded-md border bg-muted outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              onClick={() => openPreview(imageIndex)}
+              onClick={(event) => {
+                if (openGallery) openGallery(event.currentTarget)
+                else openPreview(imageIndex)
+              }}
               aria-label={t('previewImageNumber', { count: imageIndex + 1 })}
             >
               {/* 图片地址由页面缓存持有，组件卸载只释放展示引用。 */}
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={state.url}
+                data-chat-image={openGallery ? '' : undefined}
                 alt={t('chatImage', { count: imageIndex + 1 })}
                 className="aspect-square size-full object-cover transition-transform duration-200 group-hover:scale-[1.02] motion-reduce:transition-none"
               />
@@ -2058,16 +2064,18 @@ function L3ConversationTurnViewComponent({
           resendDisabled={resendDisabled}
         />
       ) : null}
-      <L3ConversationImageContext.Provider value={onAcquireImage}>
-        <L3ConversationFileCwdContext.Provider value={cwd}>
-          <ProcessGroup
-            turn={turn}
-            onLoadDetail={onLoadDetail}
-            onAcquireImage={onAcquireImage}
-            onPreviewFile={onPreviewFile}
-          />
-        </L3ConversationFileCwdContext.Provider>
-      </L3ConversationImageContext.Provider>
+      <L3ConversationOpenImage value={null}>
+        <L3ConversationImageContext.Provider value={onAcquireImage}>
+          <L3ConversationFileCwdContext.Provider value={cwd}>
+            <ProcessGroup
+              turn={turn}
+              onLoadDetail={onLoadDetail}
+              onAcquireImage={onAcquireImage}
+              onPreviewFile={onPreviewFile}
+            />
+          </L3ConversationFileCwdContext.Provider>
+        </L3ConversationImageContext.Provider>
+      </L3ConversationOpenImage>
       {waitingForAssistant ? <AssistantThinkingStatus /> : null}
       {turn.finalAssistant ? (
         <TurnFinalAssistant message={turn.finalAssistant} onLoadDetail={onLoadDetail} />

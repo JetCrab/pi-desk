@@ -1,7 +1,6 @@
 'use client'
 
 import { math } from '@streamdown/math'
-import { Maximize2Icon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { L3_STREAMDOWN_ZH_TRANSLATIONS } from '@common/l3_modules/conversation/l3-conversation-locale-messages'
 import { useL4Region } from '@client/l4_foundation/locale/l4-region-provider'
@@ -28,8 +27,13 @@ import {
   L4_MARKDOWN_PLUGINS,
   L4_MARKDOWN_REMARK_PLUGINS
 } from '@client/l4_foundation/ui/markdown/l4-markdown'
+import {
+  L4MermaidStream,
+  useL4MermaidStream
+} from '@client/l4_foundation/ui/markdown/l4-mermaid-preview'
 import { useL4AppToast } from '@client/l4_foundation/ui/l4-app-toast'
 import { MessageCopyAction } from './l3-conversation-copy-action'
+import { L3ConversationOpenImage } from './l3-conversation-image-gallery'
 import { L3ConversationFileLink, type L3ConversationFileActions } from './l3-conversation-file-link'
 import {
   getL3ConversationFilePath,
@@ -158,6 +162,7 @@ function MarkdownImageContent({
 }: L3ConversationMarkdownImageProps & { onRetry: () => void }): React.JSX.Element | null {
   const { t } = useTranslation('conversation')
   const readImage = useContext(L3ConversationMarkdownFiles)?.readImage
+  const openGallery = useContext(L3ConversationOpenImage)
   const [open, setOpen] = useState(false)
   const [failed, setFailed] = useState(false)
   const [localUrl, setLocalUrl] = useState<string>()
@@ -233,13 +238,17 @@ function MarkdownImageContent({
         type="button"
         className={styles.imageTrigger}
         aria-label={t('previewImage', { name: imageAlt })}
-        onClick={() => setOpen(true)}
+        onClick={(event) => {
+          if (openGallery) openGallery(event.currentTarget)
+          else setOpen(true)
+        }}
       >
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           {...imageProps}
           src={slides[0]!.src}
           alt={imageAlt}
+          data-chat-image={openGallery ? '' : undefined}
           data-streamdown="image"
           className={cn(styles.image, className)}
           onError={(event) => {
@@ -247,9 +256,6 @@ function MarkdownImageContent({
             onError?.(event)
           }}
         />
-        <span className={styles.imageAction} aria-hidden="true">
-          <Maximize2Icon className="size-4" />
-        </span>
       </button>
       {open ? (
         <L4ImageViewer
@@ -274,6 +280,7 @@ export function L3ConversationMarkdown({
 }: L3ConversationMarkdownProps): React.JSX.Element {
   const files = useContext(L3ConversationMarkdownFiles)
   const enableFiles = fileReferences && files !== null
+  const diagrams = useL4MermaidStream(isAnimating)
   const toast = useL4AppToast()
   const { t } = useTranslation('conversation')
   const { locale } = useL4Region()
@@ -292,7 +299,7 @@ export function L3ConversationMarkdown({
     })
   }
 
-  return (
+  const content = (
     <div className="contents" onClickCapture={handleCodeCopyFallback}>
       <MessageResponse
         className={cn(
@@ -320,4 +327,5 @@ export function L3ConversationMarkdown({
       />
     </div>
   )
+  return diagrams ? <L4MermaidStream value={diagrams}>{content}</L4MermaidStream> : content
 }
