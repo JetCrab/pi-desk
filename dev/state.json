@@ -1,10 +1,10 @@
 {
-  "checks": "f0a6fd8212fbaf5be0df2ae0e88ebc4d8d493039",
+  "checks": "79936dfb4b9231f23f1a3bd3afc3f71bbd365879",
   "units": {
     "windows": {
-      "version": "1.1.41",
-      "source": "6f1c8f91d12142ad5c898be7c6d3e318167d1df5",
-      "runId": "50637049244"
+      "version": "1.1.42",
+      "source": "79936dfb4b9231f23f1a3bd3afc3f71bbd365879",
+      "runId": "51571708027"
     },
     "macos": {
       "version": "1.1.41",
@@ -27,9 +27,9 @@
       "runId": "43779870630"
     },
     "pi-desk": {
-      "version": "1.1.64",
-      "source": "f0a6fd8212fbaf5be0df2ae0e88ebc4d8d493039",
-      "runId": "51521814544"
+      "version": "1.1.65",
+      "source": "79936dfb4b9231f23f1a3bd3afc3f71bbd365879",
+      "runId": "51571708027"
     },
     "pi-desk-bg-run": {
       "version": "1.1.18",
@@ -82,9 +82,9 @@
       "runId": "50619121286"
     },
     "linux": {
-      "version": "1.1.41",
-      "source": "6f1c8f91d12142ad5c898be7c6d3e318167d1df5",
-      "runId": "50637049244"
+      "version": "1.1.42",
+      "source": "79936dfb4b9231f23f1a3bd3afc3f71bbd365879",
+      "runId": "51571708027"
     },
     "pi-desk-workspace": {
       "version": "1.1.25",
