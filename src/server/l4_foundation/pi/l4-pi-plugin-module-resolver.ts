@@ -1,6 +1,7 @@
 import 'server-only'
 
 import enhancedResolve from 'enhanced-resolve'
+import type { Jiti } from 'jiti'
 import * as fs from 'node:fs'
 import { isBuiltin } from 'node:module'
 import { dirname, isAbsolute } from 'node:path'
@@ -8,8 +9,8 @@ import { dirname, isAbsolute } from 'node:path'
 export const L4_PI_PLUGIN_RESOLVER = 'pi-desk:plugin-module-resolver'
 
 export function createL4PiPluginModuleResolver(virtualModules: Record<string, unknown>): {
-  resolve: (request: string, filename: string) => string
-  wrapRequire: (original: NodeJS.Require, filename: string) => NodeJS.Require
+  resolve: (request: string, filename: string, mode?: 'require' | 'import') => string
+  wrapRequire: (original: Jiti, filename: string, load: (request: string) => unknown) => Jiti
 } {
   // 不使用 CachedInputFileSystem：npm 原地替换 package.json 后必须立即读取新 exports。
   const resolvers = ['require', 'import'].map((condition) =>
@@ -24,7 +25,11 @@ export function createL4PiPluginModuleResolver(virtualModules: Record<string, un
     })
   )
 
-  function resolve(request: string, filename: string): string {
+  function resolve(
+    request: string,
+    filename: string,
+    mode: 'require' | 'import' = 'require'
+  ): string {
     if (
       isBuiltin(request) ||
       request in virtualModules ||
@@ -35,7 +40,7 @@ export function createL4PiPluginModuleResolver(virtualModules: Record<string, un
       return request
     }
     let failure: unknown
-    for (const resolver of resolvers) {
+    for (const resolver of mode === 'import' ? resolvers.toReversed() : resolvers) {
       try {
         const path = resolver.resolveSync({}, dirname(filename), request)
         if (path) return path
@@ -47,9 +52,9 @@ export function createL4PiPluginModuleResolver(virtualModules: Record<string, un
     throw failure ?? new Error(`插件依赖入口不存在：${request}`)
   }
 
-  function wrapRequire(original: NodeJS.Require, filename: string): NodeJS.Require {
+  function wrapRequire(original: Jiti, filename: string, load: (request: string) => unknown): Jiti {
     const wrapped = Object.assign(
-      (request: string): unknown => original(resolve(request, filename)),
+      (request: string): unknown => load(resolve(request, filename)),
       original
     )
     wrapped.resolve = Object.assign(

@@ -47,7 +47,9 @@ SDK 不重复定义原生 Pi Tool。只导入 Node 类型可用 `import type`，
 
 ## Node 与会话能力
 
-Node Entry 默认导出普通 `PiDeskPluginDefinition` 对象即可，`definePiDeskPlugin()` 是可选包装。入口由宿主加载；异步初始化放 `async setup()`，不使用模块顶层 `await`。
+Node Entry 默认导出普通 `PiDeskPluginDefinition` 对象即可，`definePiDeskPlugin()` 是可选包装。Pi Desk 支持原生 Pi 扩展和 Node Entry 的 ESM 入口及依赖使用顶层 `await`，例如 `const adapter = await import('./adapter.js')`。CommonJS 的 `require()` 仍是同步调用，不能用它加载需要顶层等待的模块，请改用 `await import()`。
+
+模块导入计入初始化时限。顶层只做模块准备，需要宿主管理的注册和资源放在扩展工厂、会话事件或 `async setup()` 中，以便在重载和关闭时释放。Browser Entry 的同步注册要求不变。
 
 `registerBrowserEntry()` 最多一次，路径位于包内，文件名为 `entry.js`。无需自有资源时 `setup()` 不必返回清理；创建 Timer、Watcher、连接或子进程时返回 disposer，释放旧实例资源。Host 自动撤销注册；旧异步清理不得写入新实例。
 

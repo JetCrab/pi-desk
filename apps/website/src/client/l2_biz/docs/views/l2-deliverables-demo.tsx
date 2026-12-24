@@ -3,7 +3,6 @@
 import {
   ArrowUp,
   Check,
-  ChevronDown,
   Code,
   File,
   FileText,
@@ -17,7 +16,6 @@ import {
   Pause,
   Play,
   Settings,
-  Wrench,
   X
 } from 'lucide-react'
 import type { ReactElement } from 'react'
@@ -33,13 +31,13 @@ const steps = [
     duration: 3000
   },
   {
-    title: '助手登记三项交付物',
-    detail: 'deliverable 明确登记标题和路径，不自动扫描所有文件。',
+    title: '助手在回复中引用三个文件',
+    detail: '会话文件自动收集本地引用，不扫描整个项目。',
     duration: 3200
   },
   {
-    title: '找到左侧栏顶部的交付入口',
-    detail: '交付物是左侧栏模式，点击文件图标切换到交付清单。',
+    title: '打开会话文件',
+    detail: '在左侧栏顶部选择会话文件，查看当前分支的引用。',
     duration: 3200
   },
   {
@@ -54,7 +52,7 @@ const steps = [
   },
   {
     title: '回到清单，再选择图片',
-    detail: '关闭页面预览，选择同一批交付中的项目封面。',
+    detail: '关闭页面预览，选择同一条回复中的项目封面。',
     duration: 2800
   },
   {
@@ -64,7 +62,7 @@ const steps = [
   },
   {
     title: '关闭预览，回到对话',
-    detail: '查看完成后继续提出要求，登记清单保留在当前会话分支。',
+    detail: '关闭预览后可以继续对话，文件清单随当前分支恢复。',
     duration: 2800
   }
 ]
@@ -145,7 +143,7 @@ export function DeliverablesAnimation(): ReactElement {
   const image = step === 6
 
   return (
-    <figure ref={root} className={workbench.demo} aria-label="交付物操作演示">
+    <figure ref={root} className={workbench.demo} aria-label="会话文件操作演示">
       <div className={workbench.demoHeading}>
         <span>
           从完成到预览 <span>· 操作示意</span>
@@ -153,7 +151,7 @@ export function DeliverablesAnimation(): ReactElement {
         <Button
           variant="ghost"
           size="sm"
-          aria-label={playing ? '暂停交付物演示' : '播放交付物演示'}
+          aria-label={playing ? '暂停会话文件演示' : '播放会话文件演示'}
           onClick={togglePlaying}
         >
           {playing ? <Pause /> : <Play />}
@@ -187,8 +185,8 @@ export function DeliverablesAnimation(): ReactElement {
                 </span>
                 <button
                   type="button"
-                  aria-label="打开示例交付物侧栏"
-                  title="交付物"
+                  aria-label="打开示例会话文件侧栏"
+                  title="会话文件"
                   aria-pressed={list}
                   data-highlighted={step === 2}
                   onClick={() => selectStep(3)}
@@ -200,11 +198,11 @@ export function DeliverablesAnimation(): ReactElement {
                 </button>
               </div>
               {list ? (
-                <div className={styles.deliveries} aria-label="示例交付物列表">
+                <div className={styles.deliveries} aria-label="示例会话文件列表">
                   <div className={styles.listHeading}>
-                    <strong>交付物</strong>
+                    <strong>会话文件</strong>
                     <span>当前会话分支</span>
-                    <span>最新交付排在最前</span>
+                    <span>最近引用排在最前</span>
                   </div>
                   <div className={styles.batch}>
                     <div className={styles.fileRow}>
@@ -287,18 +285,16 @@ export function DeliverablesAnimation(): ReactElement {
                 {step === 7 ? (
                   <>
                     <div className={workbench.userMessage}>页面和封面都看过了，继续完善报告。</div>
-                    <div>好的，沿用这份交付清单继续。</div>
+                    <div>好的，我来更新报告。</div>
                     <span className={styles.finished}>
                       <Check size={14} aria-hidden="true" />
-                      交付记录仍保留在这个会话中
+                      可从会话文件重新打开报告
                     </span>
                   </>
                 ) : (
                   <>
-                    <div className={workbench.userMessage}>
-                      完成报告、总览页和封面，并登记交付物。
-                    </div>
-                    <div>三个文件已完成，{step === 0 ? '准备登记。' : '已登记交付物。'}</div>
+                    <div className={workbench.userMessage}>请把报告、总览页和封面发我。</div>
+                    <div>{step === 0 ? '正在整理项目资料。' : '报告、页面和图片都已完成。'}</div>
                     {step === 0 ? (
                       <div className={styles.completedFiles}>
                         <span>
@@ -318,15 +314,9 @@ export function DeliverablesAnimation(): ReactElement {
                       <div
                         className={styles.registration}
                         data-highlighted={step === 1}
-                        aria-label="示例交付登记消息"
+                        aria-label="助手引用的文件"
                       >
-                        <div className={styles.toolHeading}>
-                          <Wrench size={14} aria-hidden="true" />
-                          <code>deliverable</code>
-                          <ChevronDown size={14} aria-hidden="true" />
-                        </div>
                         <div className={styles.registerOutput}>
-                          <span>已登记 3 个交付物：</span>
                           <span>
                             - 项目检查报告：<code>deliverables/report.md</code>
                           </span>
@@ -345,7 +335,10 @@ export function DeliverablesAnimation(): ReactElement {
               <div className={workbench.inputArea}>
                 <div className={workbench.composer}>
                   <span>继续输入消息…</span>
-                  <div className={workbench.composerTools} aria-hidden="true">
+                  <div
+                    className={`${workbench.composerTools} ${styles.composerTools}`}
+                    aria-hidden="true"
+                  >
                     <MoreHorizontal size={16} />
                     <Paperclip size={16} />
                     <GitBranch size={13} />
@@ -357,7 +350,7 @@ export function DeliverablesAnimation(): ReactElement {
               </div>
             </div>
           </div>
-          {step === 2 && <div className={styles.entryGuide}>← 左侧栏顶部 · 交付物文件图标</div>}
+          {step === 2 && <div className={styles.entryGuide}>← 会话文件</div>}
           {preview && (
             <div className={styles.previewBackdrop}>
               <div className={styles.previewPanel} role="group" aria-label="示例独立文件预览">
@@ -368,7 +361,7 @@ export function DeliverablesAnimation(): ReactElement {
                   </div>
                   <button
                     type="button"
-                    aria-label="关闭示例交付物预览"
+                    aria-label="关闭示例文件预览"
                     onClick={() => selectStep(image ? 7 : 5)}
                   >
                     <X size={17} />
@@ -380,7 +373,7 @@ export function DeliverablesAnimation(): ReactElement {
           )}
         </div>
         <div className={workbench.demoCaption} aria-label="当前演示步骤">
-          <span className={workbench.stepNumber}>0{step + 1}</span>
+          <span className={`${workbench.stepNumber} shrink-0 whitespace-nowrap`}>0{step + 1}</span>
           <div aria-live={playing ? 'off' : 'polite'}>
             <strong>{steps[step].title}</strong>
             <span>{steps[step].detail}</span>
@@ -390,7 +383,7 @@ export function DeliverablesAnimation(): ReactElement {
           </span>
         </div>
       </div>
-      <nav className={workbench.stepTrack} aria-label="选择交付物演示步骤">
+      <nav className={workbench.stepTrack} aria-label="选择会话文件演示步骤">
         {steps.map((item, index) => (
           <button
             key={item.title}
@@ -404,7 +397,7 @@ export function DeliverablesAnimation(): ReactElement {
         ))}
       </nav>
       <figcaption className={workbench.demoNote}>
-        可点击交付入口、HTML 与图片条目、预览关闭按钮。项目、文件和画面均为示意。
+        可点击会话文件入口、HTML 与图片条目、预览关闭按钮。项目、文件和画面均为示意。
       </figcaption>
     </figure>
   )

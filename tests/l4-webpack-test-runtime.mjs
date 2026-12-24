@@ -30,7 +30,7 @@ module.exports = function(source) {
     externalsType: 'module',
     externals: [
       ({ request }, callback) => {
-        if (/^(?:@earendil-works\/|typebox(?:\/|$)|jiti$)/.test(request ?? '')) {
+        if (/^(?:@earendil-works\/|@napi-rs\/keyring$|typebox(?:\/|$)|jiti$)/.test(request ?? '')) {
           callback(null, request)
         } else {
           callback()
@@ -39,7 +39,11 @@ module.exports = function(source) {
     ],
     resolve: {
       extensions: ['.ts', '.js'],
-      alias: { 'server-only': false, '@server': resolve('src/server') }
+      alias: {
+        'server-only': false,
+        '@server': resolve('src/server'),
+        '@common': resolve('src/common')
+      }
     },
     module: { rules: [{ test: /\.ts$/, use: loader }] }
   })

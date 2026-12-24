@@ -25,7 +25,7 @@ import {
 import type { L2WorkbenchChatInputRuntime } from './l2-workbench-chat-input-runtime'
 import type { L2GitWorkspaceRuntime } from './git-workspace/l2-git-workspace-runtime'
 import type { L2GitBranchPickerTarget } from './git-workspace/l2-git-workspace-model'
-import { L2WorkbenchChatView } from './l2-workbench-chat-view'
+import { L2WorkbenchChatView, type L2PreviewConversationFile } from './l2-workbench-chat-view'
 import { L2WorkbenchInitializationNotice } from './l2-workbench-initialization-notice'
 import { useL2WorkbenchInitializationIssue } from './hooks/l2-workbench-initialization-issue'
 import { L2WorkbenchEmptyState } from './l2-workbench-empty-state'
@@ -70,7 +70,7 @@ interface L2WorkSessionColumnsProps
   onResendMessage: (source: L2ChatSource, entryId: string) => void
   fileRuntime: L2FileWorkspaceRuntime
   onOpenFileSidebar: (workId: string) => void
-  onPreviewFile: (source: L2ChatSource, path: string) => void
+  onPreviewFile: L2PreviewConversationFile
   onAcknowledgeCompleted: (workId: string) => void
   onFocusWorkSession: (workId: string) => void
   onReplaceWithEmptyWorkSession: (workId: string) => void
@@ -146,7 +146,7 @@ interface WorkSessionColumnProps extends L2WorkbenchComposerSlots, L2WorkbenchPl
   mobile: boolean
   fileRuntime: L2FileWorkspaceRuntime
   onOpenFileSidebar: (workId: string) => void
-  onPreviewFile: (source: L2ChatSource, path: string) => void
+  onPreviewFile: L2PreviewConversationFile
   onAcknowledgeCompleted: (workId: string) => void
   onFocusWorkSession: (workId: string) => void
   onReplaceWithEmptyWorkSession: (workId: string) => void
@@ -363,6 +363,7 @@ const WorkSessionColumn = memo(function WorkSessionColumn({
               workSession={workSession}
               chatRuntime={chatRuntime}
               inputRuntime={chatInputRuntime}
+              fileRuntime={fileRuntime}
               onPreviewFile={onPreviewFile}
               onResend={onResendMessage}
               resendDisabled={replacementDisabled || branchPending || branchPicker !== null}

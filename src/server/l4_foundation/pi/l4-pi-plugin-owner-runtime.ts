@@ -31,7 +31,7 @@ import {
   type CapabilityDeclarations
 } from '@jetcrab/pi-desk-sdk/capabilities'
 import { L4PiPluginEvents } from './l4-pi-plugin-events'
-import { clearL4PiPluginCodeCache, loadL4PiDeskPluginEntry } from './l4-pi-plugin-module-loader'
+import { loadL4PiDeskPluginEntry } from './l4-pi-plugin-module-loader'
 import {
   captureL4PiBrowserModules,
   type L4PiBrowserModuleSnapshot
@@ -454,7 +454,6 @@ export class L4PiPluginOwnerRuntime {
         if (installedPath === null) await released
       }
       if (this.disposed) throw new Error('Global plugin runtime has been disposed')
-      clearL4PiPluginCodeCache()
       this.packageDiagnostics.delete(source)
       if (installedPath !== null) {
         await this.loadPackage(source, installedPath)
@@ -998,6 +997,7 @@ export class L4PiPluginOwnerRuntime {
     }
 
     const factory = loaded.default as GlobalPluginFactory
+    this.ensureOwnerActive(owner)
     onSetup()
     try {
       const disposer = await factory(this.createLegacyApi(owner))

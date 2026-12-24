@@ -38,6 +38,14 @@
   }
 }
 
+.processItems > * + * {
+  margin-block-start: 0.5rem;
+}
+
+.processItems > :has(.usageToolbar) + :has(.toolCard) {
+  margin-block-start: 0;
+}
+
 .usageToolbar {
   container-type: inline-size;
 }

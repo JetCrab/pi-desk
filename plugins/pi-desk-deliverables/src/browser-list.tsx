@@ -37,7 +37,7 @@ export function DeliveryGroup({
           >
             <path d="m6 9 6 6 6-6" />
           </svg>
-          {latest ? '最新交付' : '更早交付'}
+          {latest ? '最近引用' : '更早引用'}
           <span>{count} 项</span>
         </PluginButton>
         {latest ? (
@@ -86,14 +86,14 @@ function FileIcon({ item }: { item: DeliverableItem }): React.JSX.Element {
       </svg>
     )
   }
-  const ext = /\.([a-z0-9]+)$/i.exec(item.path)?.[1]?.toUpperCase()
-  const code = /^(HTML?|CSS|JSX?|TSX?|JSON|PY|SH|MJS)$/.test(ext ?? '')
-  const table = ext === 'CSV' || ext === 'TSV'
-  const [ink, paper] = code
-    ? ['#c34921', '#ffe5d6']
-    : table
-      ? ['#13765a', '#d7f5e8']
-      : ['#275eb2', '#e1eeff']
+  const ext = /\.([a-z0-9]+)$/i.exec(item.path)?.[1]?.toUpperCase() ?? ''
+  const code = /^(HTML?|CSS|JSX?|TSX?|JSON|PY|SH|MJS)$/.test(ext)
+  const table = /^(CSV|TSV|XLSX?|XLSM|XLSB|ODS)$/.test(ext)
+  let [ink, paper] = ['#275eb2', '#e1eeff']
+  if (code || /^PPTX?$/.test(ext)) [ink, paper] = ['#c34921', '#ffe5d6']
+  else if (table) [ink, paper] = ['#13765a', '#d7f5e8']
+  else if (ext === 'PDF') [ink, paper] = ['#b93337', '#ffe5e5']
+  else if (/^(MP4|MOV|WEBM|MP3|WAV|OGG|M4A|FLAC)$/.test(ext)) [ink, paper] = ['#7145b5', '#f0eaff']
   return (
     <svg viewBox="0 0 44 44" aria-hidden="true">
       <path
@@ -167,7 +167,7 @@ export function DeliverableRow({
   const [open, setOpen] = useState(false)
   const suppressClick = useRef(false)
   const kind = deliverableFileKind(item)
-  const label = { directory: '文件夹', image: '图片', html: 'HTML', text: '文本' }[kind]
+  const label = { directory: '文件夹', image: '图片', html: 'HTML', text: '文件' }[kind]
   // 长文件名从中间省略，保留末尾的版本号与扩展名。
   const tail = name.match(/[a-z0-9._-]{8}$/i)?.[0] ?? Array.from(name).slice(-5).join('')
   return (
@@ -208,10 +208,12 @@ export function DeliverableRow({
           </span>
           <span className="deliverables-copy">
             <span className="deliverables-name">{item.title}</span>
-            <span className="deliverables-filename">
-              <span>{name.slice(0, -tail.length)}</span>
-              <span>{tail}</span>
-            </span>
+            {item.title !== name ? (
+              <span className="deliverables-filename">
+                <span>{name.slice(0, -tail.length)}</span>
+                <span>{tail}</span>
+              </span>
+            ) : null}
           </span>
         </PluginButton>
         <PluginButton

@@ -1,11 +1,11 @@
 import type { PluginPushMessage, PluginSource } from '@jetcrab/pi-desk-sdk/browser'
-import type { DeliverableBatch, DeliverableItem } from './contract.js'
+import { parseItems, type DeliverableBatch, type DeliverableItem } from './contract.js'
 
 export function deliverableFileKind(
   item: DeliverableItem
 ): 'directory' | 'image' | 'html' | 'text' {
   if (item.kind === 'directory') return 'directory'
-  if (/\.(?:png|jpe?g|gif|webp)$/i.test(item.path)) return 'image'
+  if (/\.(?:png|jpe?g|gif|webp|avif|bmp|ico|svg)$/i.test(item.path)) return 'image'
   return /\.html?$/i.test(item.path) ? 'html' : 'text'
 }
 
@@ -50,7 +50,7 @@ export interface DeliverableLoadError {
 
 export function deliverableLoadError(cause: unknown): DeliverableLoadError {
   if (cause instanceof Error && 'code' in cause && cause.code === 404) {
-    return { kind: 'session-unavailable', message: '当前会话尚未加载交付物功能' }
+    return { kind: 'session-unavailable', message: '当前会话尚未加载会话文件插件' }
   }
   return { kind: 'error', message: cause instanceof Error ? cause.message : String(cause) }
 }
@@ -65,19 +65,17 @@ function record(value: unknown): Record<string, unknown> | null {
     : null
 }
 
-function parseItems(value: unknown): DeliverableItem[] | null {
-  if (!Array.isArray(value) || value.length === 0 || value.length > 20) return null
-  const items: DeliverableItem[] = []
-  for (const raw of value) {
-    const item = record(raw)
-    if (!item || typeof item.path !== 'string' || typeof item.title !== 'string') return null
-    const path = item.path.trim()
-    const title = item.title.trim()
-    if (!path || !title || title.length > 40) return null
-    if (item.kind !== undefined && item.kind !== 'file' && item.kind !== 'directory') return null
-    items.push({ path, title, ...(item.kind ? { kind: item.kind } : {}) })
-  }
-  return items
+export function uniqueReferences(batches: readonly DeliverableBatch[]): DeliverableBatch[] {
+  const seen = new Set<string>()
+  return batches.flatMap((batch) => {
+    const items = batch.items.filter((item) => {
+      if (seen.has(item.path)) return false
+      seen.add(item.path)
+      return true
+    })
+    if (!items.length) return []
+    return items.length === batch.items.length ? [batch] : [{ ...batch, items }]
+  })
 }
 
 export function parseDeliverableBatch(value: unknown): DeliverableBatch | null {

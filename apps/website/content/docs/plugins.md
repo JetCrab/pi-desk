@@ -16,7 +16,7 @@
 | -------------------------------------------------------------- | ------------------------------------------------- |
 | **[后台任务](/docs/background-tasks/)** · `pi-desk-bg-run`     | 后台运行命令，在任务中心看日志、停止任务          |
 | **[子代理](/docs/subagents/)** · `pi-desk-subagent`            | 将独立任务交给不同代理，查看各自执行过程          |
-| **[交付物](/docs/deliverables/)** · `pi-desk-deliverables`     | 将完成的图片、页面、报告集中到会话侧栏预览        |
+| **[会话文件](/docs/deliverables/)** · `pi-desk-deliverables`   | 集中预览助手在当前会话中引用的文件和文件夹        |
 | **[模型用量](/docs/usage/)** · `pi-desk-usage`                 | 查看模型使用量、费用和单个会话的消耗              |
 | **[上下文管理](/docs/context/)** · `pi-desk-ctx`               | 减少旧工具过程占用，保留结论和历史回查            |
 | **[额度查看](/docs/quota/)** · `pi-desk-quota-viewer`          | 集中查看已配置模型服务的余额与剩余额度            |

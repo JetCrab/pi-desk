@@ -4,7 +4,11 @@ import {
   projectPreviewDirectoryKey,
   type L4ProjectPreviewState
 } from '@common/l4_foundation/file/l4-project-preview-contract'
-import type { L4CodePreviewState } from '@client/l4_foundation/ui/code/l4-code-preview'
+import type {
+  L4CodePreviewState,
+  L4CodeLineNavigation
+} from '@client/l4_foundation/ui/code/l4-code-preview'
+import type { L4ProjectFileList } from '@common/l4_foundation/file/l4-project-file-contract'
 import { readL3ImagePreviewMode } from '@client/l3_modules/preferences/l3-work-session-file-preferences'
 import {
   L3ProjectFileRuntime,
@@ -13,7 +17,7 @@ import {
   type L3FileTabCloseScope
 } from '@client/l3_modules/project-files/l3-project-file-runtime'
 import type { L2WorkSessionGitBiz } from '../git-workspace/l2-work-session-git-biz'
-import type { L2WorkSessionFilesBiz } from './l2-work-session-files-biz'
+import { readL2WorkSessionImage, type L2WorkSessionFilesBiz } from './l2-work-session-files-biz'
 import { l2WorkbenchText } from '../l2-workbench-text'
 import { L2StandaloneImageCache } from './l2-standalone-image-cache'
 
@@ -52,6 +56,7 @@ interface SessionLayout {
 export class L2FileWorkspaceRuntime {
   readonly standaloneImages = new L2StandaloneImageCache()
   private readonly listeners = new Set<() => void>()
+  private readonly chatDirectories = new Map<string, Promise<L4ProjectFileList>>()
   private readonly workspaces = new Map<string, SessionLayout>()
   private readonly sources = new Map<string, SourceRef>()
   private readonly previewDirectories = new Map<string, SessionDirectories>()
@@ -208,11 +213,51 @@ export class L2FileWorkspaceRuntime {
   search(id: string, query: string): Promise<void> {
     return this.getFileRuntime(id).search(query)
   }
-  openFile(id: string, path: string): void {
+  async readChatImage(
+    source: L2ChatSource,
+    path: string,
+    signal: AbortSignal
+  ): Promise<Blob | null> {
+    const current = this.sources.get(source.workId)
+    if (!current || current.sessionId !== source.sessionId || current.branchId !== source.branchId)
+      throw new Error(l2WorkbenchText('sourceChanged'))
+    return readL2WorkSessionImage(
+      this.biz,
+      {
+        workId: current.workId,
+        cwd: current.cwd,
+        path,
+        imagePreviewMode: readL3ImagePreviewMode()
+      },
+      signal
+    )
+  }
+  async chatPathKind(source: L2ChatSource, input: string): Promise<'file' | 'directory' | null> {
+    const current = this.sources.get(source.workId)
+    if (!current || current.sessionId !== source.sessionId || current.branchId !== source.branchId)
+      return null
+    const prefix = current.cwd.replaceAll('\\', '/').replace(/\/+$/, '') + '/'
+    const path = input.startsWith(prefix) ? input.slice(prefix.length) : input
+    // 目录枚举只允许会话根内路径；显式外部绝对路径交给预览时校验。
+    if (/^(?:\/|[a-z]:\/)/i.test(path)) return 'file'
+    const split = path.lastIndexOf('/')
+    const directory = split === -1 ? '' : path.slice(0, split)
+    const key = JSON.stringify([source.workId, current.cwd, directory])
+    let request = this.chatDirectories.get(key)
+    if (!request) {
+      request = this.biz
+        .list({ workId: source.workId, cwd: current.cwd, path: directory })
+        .finally(() => this.chatDirectories.delete(key))
+      this.chatDirectories.set(key, request)
+    }
+    const { entries } = await request
+    return entries.find((entry) => entry.name === path.slice(split + 1))?.type ?? null
+  }
+  openFile(id: string, path: string, navigation?: L4CodeLineNavigation): void {
     const layout = this.workspaceFor(id)
     layout.windowOpen = true
     layout.activePane = 'files'
-    layout.files.openFile(path)
+    layout.files.openFile(path, navigation)
   }
   async revealFile(id: string, path: string): Promise<void> {
     await this.getFileRuntime(id).revealFile(path)

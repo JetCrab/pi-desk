@@ -1283,6 +1283,47 @@ test('核心配置损坏仍拒绝执行，但历史快照与订阅不等待失�
   }
 })
 
+test('顶层 await 未完成时释放 Worker，迟到的模块不能再运行工厂', { timeout: 20_000 }, async () => {
+  const saved = savePiEnvironment()
+  const paths = await prepareFixture('dispose-during-import')
+  const state: { release?: () => void; factories: number } = { factories: 0 }
+  Reflect.set(globalThis, initMarker, state)
+  let worker: Worker | undefined
+  let succeeded = false
+  try {
+    setPiEnvironment(paths)
+    await writeExtension(
+      paths,
+      `
+      const state = globalThis.${initMarker}
+      await new Promise(resolve => { state.release = resolve })
+      export default function () { state.factories++ }
+    `
+    )
+    const [{ SessionManager }, { L4PiChatWorker }] = await loadModules()
+    worker = new L4PiChatWorker(paths.cwd, SessionManager.inMemory(paths.cwd))
+    const pending = worker.getRuntime()
+    await waitUntil(() => !!state.release, '进入模块顶层等待')
+    const execution = Reflect.get(
+      Reflect.get(worker, 'initialization'),
+      'execution'
+    ) as Promise<unknown>
+    const disposing = worker.dispose()
+    await assert.rejects(pending, /会话实例已失效/)
+    await disposing
+    state.release!()
+    await assert.rejects(execution, /会话实例已失效/)
+    assert.equal(state.factories, 0)
+    succeeded = true
+  } finally {
+    state.release?.()
+    await worker?.dispose()
+    Reflect.deleteProperty(globalThis, initMarker)
+    restorePiEnvironment(saved)
+    if (succeeded) await rm(paths.runRoot, { recursive: true, force: true })
+  }
+})
+
 test('dispose在插件初始化中途撤销实例且不创建基础替代实例', { timeout: 20_000 }, async (t) => {
   const savedEnvironment = savePiEnvironment()
   const paths = await prepareFixture('dispose-during-initialization')

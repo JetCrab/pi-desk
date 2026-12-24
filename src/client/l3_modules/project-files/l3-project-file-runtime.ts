@@ -464,7 +464,7 @@ export class L3ProjectFileRuntime {
     this.searchRequest = null
     this.publish()
   }
-  openFile(input: string, line?: number): void {
+  openFile(input: string, location?: number | L4CodeLineNavigation): void {
     if (this.disposed) return
     const normalized = normalizePath(this.cwd, input)
     const windows = /^[a-z]:[\\/]/i.test(this.cwd) || this.cwd.startsWith('\\\\')
@@ -481,10 +481,10 @@ export class L3ProjectFileRuntime {
     this.state.activeDiff = null
     if (!this.state.documents.has(path)) this.state.documents.set(path, { status: 'unloaded' })
     this.state.activePath = path
-    this.navigation = line === undefined ? null : { line }
+    this.navigation = typeof location === 'number' ? { line: location } : (location ?? null)
     const document = this.state.documents.get(path)
-    if (line !== undefined && document?.status === 'text') document.viewMode = 'source'
-    void this.ensureDocument(path, line !== undefined)
+    if (this.navigation && document?.status === 'text') document.viewMode = 'source'
+    void this.ensureDocument(path, this.navigation !== null)
     this.publish()
   }
   closeTabs(target: L3FileTabTarget | null, scope: L3FileTabCloseScope): void {

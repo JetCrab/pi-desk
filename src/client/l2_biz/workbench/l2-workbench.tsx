@@ -112,6 +112,8 @@ import {
   type L2WorkbenchLayoutState
 } from './l2-workbench-layout'
 import { L2WorkSessionColumns } from './l2-work-session-columns'
+import type { L2PreviewConversationFile } from './l2-workbench-chat-view'
+import type { L3ConversationFileTarget } from '@client/l3_modules/conversation/l3-conversation-markdown-files'
 import {
   pinL2CreatedWorkSession,
   toggleL2WorkSessionPinned,
@@ -1631,10 +1633,13 @@ export function L2Workbench({
   const openWorkSessionFilePreview = useCallback(
     (
       source: PluginSource,
-      path: string,
+      input: string | L3ConversationFileTarget,
       mode: BrowserFilePreviewMode = 'session',
       imagePaths?: readonly string[]
     ): void => {
+      const target: L3ConversationFileTarget =
+        typeof input === 'string' ? { path: input, directory: false } : input
+      const { path } = target
       const current = workSessionsRef.current.find(
         (item) =>
           item.workId === source.workId &&
@@ -1643,6 +1648,16 @@ export function L2Workbench({
       )
       if (!current) {
         toast.error(t('sourceChanged'))
+        return
+      }
+      if (target.directory) {
+        const directory =
+          path === '.'
+            ? current.cwd
+            : /^(?:[a-z]:\/|\/)/i.test(path)
+              ? path
+              : `${current.cwd.replace(/[\\/]+$/, '')}/${path}`
+        pluginHost.previewProject(directory)
         return
       }
       if (mode === 'standalone') {
@@ -1661,7 +1676,7 @@ export function L2Workbench({
         return
       }
       fileRuntime.selectDirectory(current.workId, current.cwd)
-      fileRuntime.openFile(current.workId, path)
+      fileRuntime.openFile(current.workId, path, target.navigation)
       focusWorkSession(current.workId)
       closeMobileDrawer()
       const visibleColumn = document.querySelector(
@@ -1680,6 +1695,7 @@ export function L2Workbench({
       closePluginApplication,
       fileRuntime,
       focusWorkSession,
+      pluginHost,
       toast,
       t
     ]
@@ -1713,9 +1729,13 @@ export function L2Workbench({
     },
     [openWorkSessionFilePreview, toast, t]
   )
-  const previewConversationFile = useCallback(
-    (source: PluginSource, pathInput: string): void => {
-      const path = L2WorkSessionFilePreviewPathSchema.safeParse(pathInput)
+  const previewConversationFile = useCallback<L2PreviewConversationFile>(
+    (source, input): void => {
+      if (typeof input !== 'string') {
+        openWorkSessionFilePreview(source, input)
+        return
+      }
+      const path = L2WorkSessionFilePreviewPathSchema.safeParse(input)
       if (!path.success) {
         toast.error(t('invalidToolFilePath'))
         return

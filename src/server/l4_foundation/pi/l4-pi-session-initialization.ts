@@ -27,7 +27,6 @@ import { L4PiSystemPromptRuntime } from './l4-pi-system-prompt-runtime'
 import { getL4CapabilityModesStore } from '@server/l4_foundation/capability-modes/l4-capability-modes-store'
 import { createL4PiBasicSessionServices } from './l4-pi-basic-session-services'
 import { L4PiSessionResources } from './l4-pi-session-resources'
-import { clearL4PiPluginCodeCache } from './l4-pi-plugin-module-loader'
 import { reportL4PiPluginNativeDiagnostic } from './l4-pi-plugin-native-diagnostic'
 import { L4PiSessionMessageGate } from './l4-pi-session-message-gate'
 import { L4PiSessionPluginRuntime } from './l4-pi-session-plugin-runtime'
@@ -169,7 +168,6 @@ export class L4PiSessionInitialization {
       this.assertActive()
       if (refreshResources) {
         this.setStage('刷新插件资源')
-        clearL4PiPluginCodeCache()
         this.options.resources.reset()
         this.assertActive()
       }
@@ -382,7 +380,8 @@ export class L4PiSessionInitialization {
                 return { ...loaded, extensions: [branch, ...loaded.extensions, host] }
               }
             },
-            (stage) => this.setStage(stage)
+            (stage) => this.setStage(stage),
+            () => this.assertActive()
           )
     this.assertActive()
     this.validateResources(services.resourceLoader, services.diagnostics)

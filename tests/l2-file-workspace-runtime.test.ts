@@ -79,6 +79,68 @@ function gitBiz(): L2WorkSessionGitBiz {
   }
 }
 
+test('聊天图片按消息所属会话取图，不跟随文件侧栏目录或已替换的来源', async () => {
+  const requests: string[] = []
+  const runtime = new L2FileWorkspaceRuntime(
+    fileBiz({
+      async get({ cwd, path }) {
+        requests.push(`${cwd}:${path}`)
+        const blob = new Blob(['image'], { type: 'image/png' })
+        return { kind: 'image', blob, mimeType: blob.type, size: blob.size }
+      }
+    }),
+    gitBiz()
+  )
+  const session = workSession('a')
+  runtime.reconcileWorkSessions([session])
+  runtime.applyPreviewDirectories(session, {
+    directories: ['C:/isolated'],
+    defaultDirectory: 'C:/isolated'
+  })
+  const signal = new AbortController().signal
+  const image = await runtime.readChatImage(session, 'shot.png', signal)
+  assert.equal(image?.type, 'image/png')
+  assert.equal(runtime.getDirectory('a'), 'C:/isolated')
+  runtime.reconcileWorkSessions([{ ...session, branchId: 'v2:other' }])
+  await assert.rejects(runtime.readChatImage(session, 'shot.png', signal))
+  assert.deepEqual(requests, ['C:/project:shot.png'])
+  runtime.dispose()
+})
+
+test('聊天行内代码合并同目录查询，预览按行列定位到真实文件', async () => {
+  const calls: string[] = []
+  const runtime = new L2FileWorkspaceRuntime(
+    fileBiz({
+      async list({ path }) {
+        calls.push(path)
+        return {
+          entries: [
+            { name: 'app.ts', type: 'file' },
+            { name: 'other', type: 'directory' }
+          ],
+          truncated: false
+        }
+      }
+    }),
+    gitBiz()
+  )
+  const source = workSession('a')
+  runtime.reconcileWorkSessions([source])
+  assert.deepEqual(
+    await Promise.all(
+      ['src/app.ts', 'src/other', 'src/not-a-file.ts'].map((path) =>
+        runtime.chatPathKind(source, path)
+      )
+    ),
+    ['file', 'directory', null]
+  )
+  assert.deepEqual(calls, ['src'])
+  runtime.openFile(source.workId, 'src/app.ts', { line: 8, column: 5 })
+  await waitImmediate()
+  assert.deepEqual(runtime.getFileRuntime(source.workId).pendingNavigation, { line: 8, column: 5 })
+  runtime.dispose()
+})
+
 test('多目录按根隔离文件状态，默认推送不覆盖手动选择', async () => {
   const requests: string[] = []
   const runtime = new L2FileWorkspaceRuntime(

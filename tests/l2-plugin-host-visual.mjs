@@ -970,11 +970,11 @@ async function assertFilePreviews(client) {
     )
   }
 
-  await clickAriaLabel(client, '显示交付物')
+  await clickAriaLabel(client, '显示会话文件')
   await waitFor(
     client,
     `document.body.innerText.includes('桌面端 HTML 最终验收')`,
-    '交付物列表恢复'
+    '会话文件列表恢复'
   )
   const beforeDesktopStandalone = await sessionFileState()
   const standaloneFrame = `document.querySelector(${JSON.stringify(`${standaloneSelector} iframe[title="artifact.html HTML 预览"]`)})`
@@ -1161,11 +1161,11 @@ async function assertFilePreviews(client) {
 
   await setViewport(client, 390, 844, true)
   await clickAriaLabel(client, '显示工作会话菜单')
-  await clickAriaLabel(client, '显示交付物')
+  await clickAriaLabel(client, '显示会话文件')
   await waitFor(
     client,
     `document.body.innerText.includes('桌面端 HTML 最终验收')`,
-    '手机交付物列表恢复'
+    '手机会话文件列表恢复'
   )
   const beforeMobileStandalone = await sessionFileState()
   await clickText(client, '桌面端 HTML 最终验收')
@@ -1345,7 +1345,7 @@ async function main() {
     assert.equal(await evaluate(client, `window.__uiFixtureFactoryCount`), 1)
     const desktopSidebar = await screenshot(client)
 
-    await clickAriaLabel(client, '显示交付物')
+    await clickAriaLabel(client, '显示会话文件')
     await waitFor(
       client,
       `document.body.innerText.includes('桌面端图片最终验收') && document.body.innerText.includes('artifact.png') && document.body.innerText.includes('桌面端 HTML 最终验收') && document.body.innerText.includes('artifact.html')`,

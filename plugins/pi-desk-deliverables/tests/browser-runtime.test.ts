@@ -65,7 +65,7 @@ test('旧会话缺少方法时按错误码显示重载引导，不依赖错误�
   for (const message of ['插件方法不存在', 'Plugin method not found']) {
     assert.deepEqual(deliverableLoadError(Object.assign(new Error(message), { code: 404 })), {
       kind: 'session-unavailable',
-      message: '当前会话尚未加载交付物功能'
+      message: '当前会话尚未加载会话文件插件'
     })
   }
 })

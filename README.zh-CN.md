@@ -17,7 +17,7 @@ Pi 负责代理运行，Pi Desk 提供围绕它的工作界面。核心保持轻
 - **多个会话，并排查看。** 固定会话，对照消息与结果，减少来回切换。
 - **文件与 Git 随手查看。** 在对话旁边预览项目文件、查看变更和提交历史。
 - **不同设备，接着工作。** 使用浏览器，或通过桌面和手机客户端连接同一个服务，查看进度、继续对话。
-- **任务与结果集中呈现。** 通过相应插件，在任务中心跟踪后台命令和子代理，并预览交付物。
+- **任务与结果集中呈现。** 通过相应插件，在任务中心跟踪后台命令和子代理，并预览助手回复中引用的文件。
 - **按自己的需要扩展。** 使用 Pi Desk 插件和公共 SDK 添加工具、面板、应用及自定义消息视图。
 
 ## 界面预览
@@ -107,7 +107,7 @@ Web 服务负责运行 Pi 会话，浏览器、桌面和手机客户端连接同
 | **[@jetcrab/pi-desk-sdk](./plugins/pi-desk-sdk)**                   | 宿主接口、插件声明和 Browser Host Runtime |
 | **[@jetcrab/pi-desk-bg-run](./plugins/pi-desk-bg-run)**             | 后台命令、日志与任务中心集成              |
 | **[@jetcrab/pi-desk-subagent](./plugins/pi-desk-subagent)**         | 子代理执行与任务中心集成                  |
-| **[@jetcrab/pi-desk-deliverables](./plugins/pi-desk-deliverables)** | 交付物预览                                |
+| **[@jetcrab/pi-desk-deliverables](./plugins/pi-desk-deliverables)** | 会话文件                                  |
 | **[@jetcrab/pi-desk-usage](./plugins/pi-desk-usage)**               | 模型用量与费用分析                        |
 | **[@jetcrab/pi-desk-ctx](./plugins/pi-desk-ctx)**                   | 上下文管理与历史工具结果回查              |
 | **[@jetcrab/pi-desk-quota-viewer](./plugins/pi-desk-quota-viewer)** | 模型服务额度查看                          |

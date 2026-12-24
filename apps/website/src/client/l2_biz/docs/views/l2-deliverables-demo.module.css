@@ -139,26 +139,10 @@ button.fileRow {
   border-radius: 8px;
   background: var(--muted);
 }
-.toolHeading {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 7px 10px;
-  color: var(--muted-foreground);
-}
-.toolHeading code {
-  color: var(--foreground);
-  font-size: 12px;
-  font-weight: 500;
-}
-.toolHeading > svg:last-child {
-  margin-left: auto;
-}
 .registerOutput {
   display: grid;
   gap: 4px;
   padding: 9px 10px;
-  border-top: 1px solid var(--border);
   font-size: 11px;
   overflow-wrap: anywhere;
 }
@@ -338,6 +322,19 @@ button.fileRow {
   to {
     opacity: 1;
     transform: translate(0, 0);
+  }
+}
+@container (max-width: 480px) {
+  .composerTools > span,
+  .composerTools > svg:nth-child(3) {
+    display: none;
+  }
+  .workspace .messages {
+    gap: 6px;
+    padding: 10px;
+  }
+  .registerOutput {
+    padding: 5px;
   }
 }
 @container (max-width: 600px) {

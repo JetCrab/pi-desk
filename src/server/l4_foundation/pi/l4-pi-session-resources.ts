@@ -15,7 +15,7 @@ import {
   type ResourceLoader,
   type SourceInfo
 } from '@earendil-works/pi-coding-agent'
-import { clearL4PiPluginCodeCache, loadL4PiDeskPluginEntry } from './l4-pi-plugin-module-loader'
+import { loadL4PiDeskPluginEntry } from './l4-pi-plugin-module-loader'
 import { reportL4PiPluginNativeDiagnostic } from './l4-pi-plugin-native-diagnostic'
 import { createL4PiPluginDisabledFilter } from './l4-pi-plugin-disabled'
 import { withL4PiMcpLogoutConfirmation } from './l4-pi-mcp-command'
@@ -160,7 +160,8 @@ export class L4PiSessionResources {
   async createServices(
     cwd: string,
     options: Omit<LoaderOptions, 'cwd' | 'agentDir' | 'settingsManager'>,
-    onProgress?: LoadProgress
+    onProgress?: LoadProgress,
+    assertActive?: () => void
   ): Promise<AgentSessionServices> {
     const agentDir = getAgentDir()
     const settingsManager = SettingsManager.create(cwd, agentDir)
@@ -177,7 +178,6 @@ export class L4PiSessionResources {
     let loader: DefaultResourceLoader
     const load = async (refresh: boolean): Promise<void> => {
       if (refresh) {
-        clearL4PiPluginCodeCache()
         this.reset()
         await runLoadStage('重新读取 Pi 配置', onProgress, () => settingsManager.reload())
       }
@@ -190,20 +190,13 @@ export class L4PiSessionResources {
         .map((resource) => ({
           name: resource.path,
           factory: async (pi: Parameters<ExtensionFactory>[0]): Promise<void> => {
+            assertActive?.()
             const label = resourceLabel(resource)
             const loaded = await runLoadStage(`${label}\n步骤：导入插件模块`, onProgress, () =>
-              loadL4PiDeskPluginEntry(resource.path).catch((cause: unknown) => {
-                if (cause instanceof Error && cause.message.includes('不支持模块顶层 await')) {
-                  throw new Error(
-                    '原生扩展不支持模块顶层 await，请将异步初始化放入 async 工厂函数',
-                    {
-                      cause
-                    }
-                  )
-                }
-                throw cause
-              })
+              loadL4PiDeskPluginEntry(resource.path)
             )
+            // 顶层 await 期间会话可能已被撤销。只保护新工厂，不阻断旧实例的关闭钩子。
+            assertActive?.()
             await runLoadStage(`${label}\n步骤：执行插件工厂`, onProgress, async () => {
               if (typeof loaded.default !== 'function')
                 throw new Error(`扩展必须导出工厂函数：${resource.path}`)

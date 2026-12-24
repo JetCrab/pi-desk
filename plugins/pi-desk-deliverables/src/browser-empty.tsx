@@ -48,12 +48,8 @@ export function DeliverablesEmpty(): React.JSX.Element {
           <path stroke="var(--muted-foreground)" strokeWidth="1.5" d="M73 86h14" />
         </svg>
       </div>
-      <strong>本次会话暂无交付物</strong>
-      <p>
-        助手登记的文件和文件夹
-        <br />
-        会集中显示在这里。
-      </p>
+      <strong>暂无会话文件</strong>
+      <p>助手回复中引用的文件和文件夹会显示在这里。</p>
     </PluginEmptyState>
   )
 }

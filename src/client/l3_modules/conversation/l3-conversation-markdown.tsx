@@ -1,10 +1,20 @@
 'use client'
 
+import { math } from '@streamdown/math'
 import { Maximize2Icon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { L3_STREAMDOWN_ZH_TRANSLATIONS } from '@common/l3_modules/conversation/l3-conversation-locale-messages'
 import { useL4Region } from '@client/l4_foundation/locale/l4-region-provider'
-import { useMemo, useRef, useState, type ComponentProps, type MouseEvent } from 'react'
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentProps,
+  type MouseEvent
+} from 'react'
 import { defaultTranslations, extractTableDataFromElement, tableDataToMarkdown } from 'streamdown'
 import type { MessageResponseProps } from '@client/l4_foundation/ui/ai-elements/message'
 import { MessageResponse } from '@client/l4_foundation/ui/ai-elements/message'
@@ -15,12 +25,21 @@ import {
   L4_MARKDOWN_ALLOWED_TAGS,
   L4_MARKDOWN_CLASS_NAME,
   L4_MARKDOWN_COMPONENTS,
+  L4_MARKDOWN_PLUGINS,
   L4_MARKDOWN_REMARK_PLUGINS
 } from '@client/l4_foundation/ui/markdown/l4-markdown'
 import { useL4AppToast } from '@client/l4_foundation/ui/l4-app-toast'
 import { MessageCopyAction } from './l3-conversation-copy-action'
+import { L3ConversationFileLink, type L3ConversationFileActions } from './l3-conversation-file-link'
+import {
+  getL3ConversationFilePath,
+  getL3ConversationFileTarget,
+  L3_CONVERSATION_FILE_TAGS,
+  remarkL3ConversationFiles
+} from './l3-conversation-markdown-files'
 import styles from './l3-conversation-markdown.module.css'
 
+const CHAT_PLUGINS = { ...L4_MARKDOWN_PLUGINS, math }
 const COMPACT_CODE_CONTROLS = {
   code: {
     copy: true,
@@ -28,9 +47,18 @@ const COMPACT_CODE_CONTROLS = {
   }
 } as const
 
-type L3ConversationMarkdownProps = Omit<MessageResponseProps, 'controls' | 'lineNumbers'>
-type L3ConversationMarkdownImageProps = ComponentProps<'img'> & { node?: unknown }
-type L3ConversationMarkdownLinkProps = ComponentProps<'a'> & { node?: unknown }
+const FILE_REMARK_PLUGINS = [...L4_MARKDOWN_REMARK_PLUGINS, remarkL3ConversationFiles]
+
+export const L3ConversationMarkdownFiles = createContext<L3ConversationFileActions | null>(null)
+
+type L3ConversationMarkdownProps = Omit<MessageResponseProps, 'controls' | 'lineNumbers'> & {
+  fileReferences?: boolean
+  detail?: boolean
+}
+type MarkdownFileProps = { node?: unknown; 'data-pi-file'?: string }
+type L3ConversationMarkdownImageProps = ComponentProps<'img'> & MarkdownFileProps
+type L3ConversationMarkdownLinkProps = ComponentProps<'a'> &
+  MarkdownFileProps & { 'data-pi-code'?: string }
 
 function getCodeCopyText(target: EventTarget | null): string | null {
   if (!(target instanceof Element)) return null
@@ -59,16 +87,16 @@ function L3ConversationMarkdownTable({
   }
 
   return (
-    <div data-streamdown="table-wrapper">
-      <div className={styles.tableCopy}>
-        <MessageCopyAction text={getMarkdown} copyLabel={translations.copyTable} />
-      </div>
-      <div className="overflow-auto rounded-md border border-border bg-background">
+    <div className={styles.tableWrapper} data-streamdown="table-wrapper">
+      <div className="relative w-fit min-w-full">
+        <div className={styles.tableCopy}>
+          <MessageCopyAction text={getMarkdown} copyLabel={translations.copyTable} />
+        </div>
         <table
           {...props}
           ref={tableRef}
           data-streamdown="table"
-          className={cn('w-full divide-y divide-border', className)}
+          className={cn('w-full tabular-nums', className)}
         />
       </div>
     </div>
@@ -78,9 +106,28 @@ function L3ConversationMarkdownTable({
 function L3ConversationMarkdownLink({
   href,
   children,
+  'data-pi-file': file,
+  'data-pi-code': code,
   ...linkProps
 }: L3ConversationMarkdownLinkProps): React.JSX.Element {
+  const files = useContext(L3ConversationMarkdownFiles)
   delete linkProps.node
+  if (file !== undefined) {
+    const inline = code === 'true'
+    const target = getL3ConversationFileTarget(file, inline)
+    if (!target || !files) return inline ? <code>{children}</code> : <span>{children}</span>
+    return (
+      <L3ConversationFileLink
+        key={file}
+        target={target}
+        inline={inline}
+        files={files}
+        title={linkProps.title}
+      >
+        {children}
+      </L3ConversationFileLink>
+    )
+  }
 
   return (
     <a {...linkProps} href={href} target="_blank" rel="noopener noreferrer">
@@ -89,29 +136,96 @@ function L3ConversationMarkdownLink({
   )
 }
 
-function L3ConversationMarkdownImage({
+function L3ConversationMarkdownImage(props: L3ConversationMarkdownImageProps): React.JSX.Element {
+  const [retry, setRetry] = useState(0)
+  return (
+    <MarkdownImageContent
+      key={`${props['data-pi-file'] ?? props.src}:${retry}`}
+      {...props}
+      onRetry={() => setRetry((value) => value + 1)}
+    />
+  )
+}
+
+function MarkdownImageContent({
   src,
   alt,
   className,
   onError,
+  onRetry,
+  'data-pi-file': file,
   ...imageProps
-}: L3ConversationMarkdownImageProps): React.JSX.Element | null {
+}: L3ConversationMarkdownImageProps & { onRetry: () => void }): React.JSX.Element | null {
   const { t } = useTranslation('conversation')
+  const readImage = useContext(L3ConversationMarkdownFiles)?.readImage
   const [open, setOpen] = useState(false)
   const [failed, setFailed] = useState(false)
+  const [localUrl, setLocalUrl] = useState<string>()
+  const path = file === undefined ? null : getL3ConversationFilePath(file)
+  const canRead =
+    path !== null &&
+    readImage !== undefined &&
+    /\.(?:png|jpe?g|webp|gif|avif|bmp|ico|svg)$/i.test(path)
   const imageAlt = alt || t('image')
+  const imageSrc = file === undefined ? src : localUrl
   const slides = useMemo(
-    () => (typeof src === 'string' && src ? [{ src, alt: imageAlt }] : []),
-    [imageAlt, src]
+    () => (typeof imageSrc === 'string' && imageSrc ? [{ src: imageSrc, alt: imageAlt }] : []),
+    [imageAlt, imageSrc]
   )
   delete imageProps.node
 
-  if (slides.length === 0) return null
-  if (failed) {
-    return <span className={styles.imageFallback}>{t('imageUnavailable')}</span>
-  }
+  useEffect(() => {
+    if (!canRead) return
+    const controller = new AbortController()
+    let url: string | undefined
+    void readImage(path, controller.signal)
+      .then((blob) => {
+        if (controller.signal.aborted) return
+        if (!blob) {
+          setFailed(true)
+          return
+        }
+        url = URL.createObjectURL(blob)
+        setLocalUrl(url)
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return
+        console.warn('[Pi Desk][Conversation] 读取正文图片失败', { path, error })
+        setFailed(true)
+      })
+    return () => {
+      controller.abort()
+      if (url) URL.revokeObjectURL(url)
+    }
+  }, [canRead, path, readImage])
 
-  const imageSrc = slides[0]!.src
+  if (file !== undefined && !canRead) {
+    return (
+      <span className={styles.imageFallback}>
+        {imageAlt} · {t('imageUnavailable')}
+      </span>
+    )
+  }
+  if (failed) {
+    return (
+      <button
+        type="button"
+        className={cn(styles.imageFallback, 'cursor-pointer gap-2')}
+        onClick={onRetry}
+      >
+        {imageAlt} · {t('imageUnavailable')}
+        <span className="text-foreground underline">{t('retry', { ns: 'common' })}</span>
+      </button>
+    )
+  }
+  if (file !== undefined && !localUrl) {
+    return (
+      <span className={styles.imageFallback} role="status">
+        {t('imageLoading')}
+      </span>
+    )
+  }
+  if (slides.length === 0) return null
 
   return (
     <>
@@ -121,11 +235,10 @@ function L3ConversationMarkdownImage({
         aria-label={t('previewImage', { name: imageAlt })}
         onClick={() => setOpen(true)}
       >
-        {/* Markdown 图片可能来自远端或 Blob URL，加载和释放仍由原始来源负责。 */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           {...imageProps}
-          src={imageSrc}
+          src={slides[0]!.src}
           alt={imageAlt}
           data-streamdown="image"
           className={cn(styles.image, className)}
@@ -155,8 +268,12 @@ export function L3ConversationMarkdown({
   className,
   isAnimating,
   components,
+  fileReferences,
+  detail,
   ...props
 }: L3ConversationMarkdownProps): React.JSX.Element {
+  const files = useContext(L3ConversationMarkdownFiles)
+  const enableFiles = fileReferences && files !== null
   const toast = useL4AppToast()
   const { t } = useTranslation('conversation')
   const { locale } = useL4Region()
@@ -178,12 +295,19 @@ export function L3ConversationMarkdown({
   return (
     <div className="contents" onClickCapture={handleCodeCopyFallback}>
       <MessageResponse
-        className={cn('space-y-0', styles.markdown, L4_MARKDOWN_CLASS_NAME, className)}
+        className={cn(
+          'space-y-0',
+          styles.markdown,
+          !detail && styles.reply,
+          L4_MARKDOWN_CLASS_NAME,
+          className
+        )}
+        plugins={CHAT_PLUGINS}
         controls={COMPACT_CODE_CONTROLS}
         isAnimating={isAnimating}
         lineNumbers={false}
-        allowedTags={L4_MARKDOWN_ALLOWED_TAGS}
-        remarkPlugins={L4_MARKDOWN_REMARK_PLUGINS}
+        allowedTags={enableFiles ? L3_CONVERSATION_FILE_TAGS : L4_MARKDOWN_ALLOWED_TAGS}
+        remarkPlugins={enableFiles ? FILE_REMARK_PLUGINS : L4_MARKDOWN_REMARK_PLUGINS}
         components={{
           ...L4_MARKDOWN_COMPONENTS,
           ...components,

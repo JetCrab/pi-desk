@@ -596,7 +596,11 @@ function AssistantText({
       className={cn(styles.copyableMessage, 'max-w-full gap-0')}
     >
       <MessageContent className="w-full" data-chat-find-body={message.identity}>
-        <L3ConversationMarkdown isAnimating={streaming} mode={streaming ? 'streaming' : 'static'}>
+        <L3ConversationMarkdown
+          fileReferences
+          isAnimating={streaming}
+          mode={streaming ? 'streaming' : 'static'}
+        >
           {text}
         </L3ConversationMarkdown>
       </MessageContent>
@@ -656,6 +660,7 @@ function AssistantReasoningContent({
             // Streamdown 按节点位置缓存元素；窗口移动时重建，避免等长内容沿用旧文本。
             <L3ConversationMarkdown
               key={truncated ? content.length : undefined}
+              detail
               isAnimating={streaming}
               mode={streaming ? 'streaming' : 'static'}
             >
@@ -1096,6 +1101,7 @@ function ToolCardShell({
       open={expandable && open}
       onOpenChange={handleOpenChange}
       className={cn(
+        styles.toolCard,
         styles.detailText,
         'w-full overflow-hidden rounded-lg border bg-muted/45 dark:bg-card',
         failed ? 'border-destructive' : 'border-border'
@@ -1608,7 +1614,7 @@ function CompactionMessage({
               ) : error ? (
                 <p className="text-sm text-destructive">{error}</p>
               ) : detail?.text ? (
-                <L3ConversationMarkdown isAnimating={false} mode="static">
+                <L3ConversationMarkdown detail isAnimating={false} mode="static">
                   {detail.text}
                 </L3ConversationMarkdown>
               ) : (
@@ -1781,7 +1787,7 @@ function ProcessItemWindow({
   }, [hasEarlier, loadEarlier, scrollRef])
 
   return (
-    <div ref={containerRef} className="space-y-2">
+    <div ref={containerRef} className={styles.processItems}>
       {hasEarlier ? (
         <div ref={sentinelRef} className="h-px" data-chat-process-history aria-hidden="true" />
       ) : null}

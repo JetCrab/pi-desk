@@ -49,7 +49,7 @@ test('多个会话复用代码且运行态独立，显式重载只切换目标�
     process.env.PI_CODING_AGENT_SESSION_DIR = sessionDir
     delete process.env.PI_DESK_SAFE_MODE
 
-    const extensionSource = (version: 'v1' | 'v2', toolName: string): string => `
+    const extensionSource = (version: 'v1' | 'v2' | 'v3', toolName: string): string => `
 import { bindSessionPlugin } from '@jetcrab/pi-desk-sdk'
 export default function (pi) {
   const marker = globalThis.${markerName} ??= { factories: 0 }
@@ -127,13 +127,13 @@ export default function (pi) {
     const managerV2 = piModule.SessionManager.inMemory(cwd)
     workerV2 = new L4PiChatWorker(cwd, managerV2)
     const v2Tools = await workerV2.listNativeTools()
-    assert.ok(v2Tools.some((tool) => tool.name === 'native_cache_v1'))
+    assert.ok(v2Tools.some((tool) => tool.name === 'native_cache_v2'))
     assert.equal(
-      v2Tools.some((tool) => tool.name === 'native_cache_v2'),
+      v2Tools.some((tool) => tool.name === 'native_cache_v1'),
       false
     )
     assert.deepEqual((await workerV2.getRuntime()).plugins['native-cache-fixture'], {
-      version: 'v1'
+      version: 'v2'
     })
     assert.deepEqual(
       await workerV2.invokePluginMethod(
@@ -146,23 +146,24 @@ export default function (pi) {
           branchId: 'v1:main'
         }
       ),
-      { version: 'v1' }
+      { version: 'v2' }
     )
     assert.equal((globalState[markerName] as { factories: number }).factories, 2)
     assert.deepEqual((await workerV1.getRuntime()).plugins['native-cache-fixture'], {
       version: 'v1'
     })
     assert.ok((await workerV1.listNativeTools()).some((tool) => tool.name === 'native_cache_v1'))
+    await writeFile(extensionPath, extensionSource('v3', 'native_cache_v3'), 'utf8')
     await workerV1.reload()
     assert.deepEqual((await workerV1.getRuntime()).plugins['native-cache-fixture'], {
-      version: 'v2'
+      version: 'v3'
     })
     assert.equal((globalState[markerName] as { factories: number }).factories, 3)
     assert.deepEqual((await workerV2.getRuntime()).plugins['native-cache-fixture'], {
-      version: 'v1'
+      version: 'v2'
     })
-    assert.ok((await workerV1.listNativeTools()).some((tool) => tool.name === 'native_cache_v2'))
-    assert.ok((await workerV2.listNativeTools()).some((tool) => tool.name === 'native_cache_v1'))
+    assert.ok((await workerV1.listNativeTools()).some((tool) => tool.name === 'native_cache_v3'))
+    assert.ok((await workerV2.listNativeTools()).some((tool) => tool.name === 'native_cache_v2'))
   } finally {
     await workerV2?.dispose()
     await workerV1?.dispose()

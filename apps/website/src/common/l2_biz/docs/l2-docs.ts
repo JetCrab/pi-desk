@@ -47,8 +47,8 @@ export const documents = {
     group: '插件介绍'
   },
   '/docs/deliverables/': {
-    title: '交付物',
-    description: '让助手登记完成的项目文件，从会话侧栏集中查看与预览。',
+    title: '会话文件',
+    description: '从会话侧栏集中查看助手回复中引用的本地文件和文件夹。',
     group: '插件介绍'
   },
   '/docs/usage/': {

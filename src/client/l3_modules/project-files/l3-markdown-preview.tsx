@@ -1,18 +1,15 @@
 'use client'
 
-import { cjk } from '@streamdown/cjk'
-import { code } from '@streamdown/code'
 import { memo, useLayoutEffect, useRef } from 'react'
 import { Streamdown } from 'streamdown'
 import {
   L4_MARKDOWN_ALLOWED_TAGS,
   L4_MARKDOWN_CLASS_NAME,
   L4_MARKDOWN_COMPONENTS,
+  L4_MARKDOWN_PLUGINS,
   L4_MARKDOWN_REMARK_PLUGINS
 } from '@client/l4_foundation/ui/markdown/l4-markdown'
 import styles from './l3-markdown-preview.module.css'
-
-const plugins = { cjk, code }
 
 export const L3MarkdownPreview = memo(function L3MarkdownPreview({
   content,
@@ -52,7 +49,7 @@ export const L3MarkdownPreview = memo(function L3MarkdownPreview({
         isAnimating={false}
         controls={false}
         lineNumbers={false}
-        plugins={plugins}
+        plugins={L4_MARKDOWN_PLUGINS}
       >
         {content}
       </Streamdown>

@@ -70,7 +70,11 @@ test('会话直接加载原目录资源、保持实例状态独立并支持重�
       'module.exports = { value: 42, path: __filename }'
     )
     const update = async (version: number): Promise<void> => {
-      await write(join(pkg, 'late.mjs'), `export default ${version}`)
+      await write(join(pkg, 'late.mjs'), `export default await Promise.resolve(${version})`)
+      await write(
+        join(pkg, 'initial.mjs'),
+        `export const version = await Promise.resolve(${version})`
+      )
       await write(
         join(pkg, 'skills/example/SKILL.md'),
         `---\nname: example\ndescription: Fixture\n---\nversion ${version}\n`
@@ -84,12 +88,13 @@ test('会话直接加载原目录资源、保持实例状态独立并支持重�
         `
         import dependency from 'private-helper'
         import { readFileSync } from 'node:fs'
+        const { version } = await import('./initial.mjs')
         export default (pi) => {
           let reads = 0
           pi.events.on('fixture:read', async () => {
             const late = await import('./late.mjs')
             pi.events.emit('fixture:result', {
-              entry: ${version}, dependency, late: late.default, reads: ++reads,
+              entry: version, dependency, late: late.default, reads: ++reads,
               entryUrl: import.meta.url,
               text: readFileSync(new URL('./skills/example/SKILL.md', import.meta.url), 'utf8')
             })

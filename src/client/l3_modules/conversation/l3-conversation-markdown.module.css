@@ -1,20 +1,83 @@
 .markdown {
   font-size: var(--chat-body-font-size, 0.875rem);
-  line-height: 1.7;
+  line-height: 1.8;
   overflow-wrap: anywhere;
 }
 
-.markdown > * {
+.reply {
+  line-height: 1.64;
+  color: color-mix(in srgb, var(--foreground) 92%, var(--background));
+}
+
+/* 只限制连续阅读的行宽，表格、代码和图表仍可使用整列。 */
+.reply > :where(p, ul, ol, blockquote) {
+  max-inline-size: 36em;
+}
+
+.markdown > *,
+.markdown :where(p, ul, ol) {
   margin-block: 0;
 }
 
 .markdown > * + * {
-  margin-block-start: 0.5rem;
+  margin-block-start: 0.75rem;
 }
 
-.markdown p {
-  margin-block: 0;
-  line-height: 1.7;
+.fileLink {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  gap: 0.25em;
+  color: inherit;
+  vertical-align: baseline;
+  cursor: pointer;
+  text-align: inherit;
+  border-radius: 0.25rem;
+}
+
+.fileLink:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.fileIcon {
+  display: inline-flex;
+  flex: none;
+  width: 1.08em;
+  height: 1.08em;
+  color: var(--muted-foreground);
+}
+
+.fileIcon > * {
+  width: 100%;
+  height: 100%;
+}
+
+.fileLabel {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 38%, transparent);
+  text-underline-offset: 3px;
+}
+
+.fileLink:hover .fileLabel {
+  text-decoration-color: currentColor;
+}
+
+.fileExtension {
+  flex: none;
+  font-size: 0.75em;
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+
+.codePath {
+  background: var(--muted);
+  padding: 0.125rem 0.375rem;
+  font-family: var(--font-mono);
+  font-size: var(--chat-code-font-size, 0.875rem);
+  line-height: 1.4;
 }
 
 .markdown a {
@@ -23,12 +86,7 @@
   text-underline-offset: 3px;
 }
 
-.markdown > h1,
-.markdown > h2,
-.markdown > h3,
-.markdown > h4,
-.markdown > h5,
-.markdown > h6 {
+.markdown > :is(h1, h2, h3, h4, h5, h6) {
   margin-block: 0;
   font-weight: 600;
   letter-spacing: -0.015em;
@@ -64,41 +122,65 @@
   line-height: 1.5;
 }
 
-.markdown > h1:not(:first-child) {
+.markdown > :is(h1, h2, h3, h4, h5, h6) + * {
+  margin-block-start: 0.5rem;
+}
+
+.markdown > * + :is(h1, h2, h3, h4, h5, h6) {
+  margin-block-start: 1.375rem;
+}
+
+.reply > :is(h1, h2, h3, h4, h5, h6),
+.reply :global([data-streamdown='strong']) {
+  color: var(--foreground);
+  font-weight: 700;
+}
+
+.reply > * + :is(h1, h2, h3, h4, h5, h6) {
   margin-block-start: 1rem;
 }
 
-.markdown > h2:not(:first-child) {
-  margin-block-start: 0.875rem;
+.reply > :is(h1, h2, h3, h4, h5, h6) + * {
+  margin-block-start: 0.3125rem;
 }
 
-.markdown > h3:not(:first-child) {
-  margin-block-start: 0.75rem;
+.reply > :is(h1, h2, h3, h4, h5, h6) + :is(h1, h2, h3, h4, h5, h6) {
+  margin-block-start: 0.72em;
 }
 
-.markdown > h4:not(:first-child),
-.markdown > h5:not(:first-child),
-.markdown > h6:not(:first-child) {
-  margin-block-start: 0.625rem;
+.markdown li {
+  padding-block: 0;
 }
 
-.markdown > h1 + *,
-.markdown > h2 + *,
-.markdown > h3 + *,
-.markdown > h4 + *,
-.markdown > h5 + *,
-.markdown > h6 + * {
+.markdown li + li {
   margin-block-start: 0.375rem;
 }
 
-.markdown :global([data-streamdown='ordered-list']),
-.markdown :global([data-streamdown='unordered-list']) {
-  margin-block: 0;
+.reply > p + :is(ul, ol) {
+  margin-block-start: 0.375rem;
 }
 
-.markdown :global([data-streamdown='list-item']) {
-  padding-block: 0.125rem;
-  line-height: 1.625;
+.reply :is(ul, ol) {
+  list-style-position: outside;
+  padding-inline-start: 1.45em;
+}
+
+.reply li {
+  padding-inline-start: 0.1em;
+}
+
+.reply li + li,
+.reply li > :is(ul, ol),
+.reply li > p + p {
+  margin-block-start: 0.25em;
+}
+
+.reply li > p {
+  display: block;
+}
+
+.reply :global(.task-list-item) [role='img'][data-state]:first-child {
+  margin-inline-start: -1.45em;
 }
 
 .markdown :global([data-streamdown='blockquote']) {
@@ -112,23 +194,68 @@
   margin-block: 0.875rem;
 }
 
-.markdown :global([data-streamdown='table-wrapper']) {
-  position: relative;
-  margin-block: 0.375rem;
+.tableWrapper {
+  overflow-x: auto;
+  container: chat-table / inline-size;
 }
 
-.markdown :global([data-streamdown='table-header-cell']:last-child) {
-  padding-right: 2.5rem;
+.markdown .tableWrapper:not(:first-child) {
+  margin-block-start: 1rem;
 }
 
-.markdown > :global([data-streamdown='table-wrapper']) + * {
-  margin-block-start: 0.375rem;
+.markdown .tableWrapper:not(:last-child) {
+  margin-block-end: 1rem;
 }
 
-.markdown
-  > :global([data-streamdown='table-wrapper'])
-  + :global([data-streamdown='horizontal-rule']) {
-  margin-block-start: 0.875rem;
+.tableWrapper thead {
+  background: transparent;
+  border-bottom: 1px solid color-mix(in srgb, var(--foreground) 19%, transparent);
+}
+
+.tableWrapper tbody tr:not(:last-child) {
+  border-bottom: 1px solid color-mix(in srgb, var(--foreground) 10%, transparent);
+}
+
+.tableWrapper :is(th, td) {
+  min-width: 6.25em;
+  padding: 0.5625rem 0.625rem;
+  vertical-align: top;
+  line-height: 1.6;
+}
+
+.tableWrapper :is(th, td):first-child {
+  min-width: 5.25em;
+  padding-inline-start: 0;
+}
+
+.tableWrapper th {
+  padding-block: 0.375rem 0.5rem;
+}
+
+/* 表头与数据为复制按钮留出相同宽度，保持末列的右对齐。 */
+.tableWrapper :is(th, td):last-child {
+  padding-inline-end: 2.5rem;
+}
+
+.tableWrapper tbody tr:last-child td {
+  padding-bottom: 0.25rem;
+}
+
+@container chat-table (max-width: 28rem) {
+  .tableWrapper :is(th, td) {
+    min-width: 5em;
+    padding-inline: 0.375rem;
+  }
+
+  .tableWrapper :is(th, td):first-child {
+    min-width: 4.75em;
+  }
+}
+
+@media (hover: hover) {
+  .tableWrapper tbody tr:hover {
+    background: color-mix(in srgb, var(--foreground) 4%, transparent);
+  }
 }
 
 .tableCopy {
@@ -143,7 +270,7 @@
   transition: opacity 120ms ease;
 }
 
-.markdown :global([data-streamdown='table-wrapper']:hover) > .tableCopy,
+.tableWrapper:hover .tableCopy,
 .tableCopy:focus-within {
   opacity: 1;
 }
@@ -251,6 +378,21 @@
 .markdown
   :global([data-streamdown='code-block']:focus-within [data-streamdown='code-block-actions']) {
   opacity: 1;
+}
+
+.reply :global([data-streamdown='blockquote']) {
+  border-color: var(--muted-foreground);
+  color: inherit;
+  font-style: normal;
+}
+
+.reply blockquote > * + * {
+  margin-block-start: 0.6em;
+}
+
+.reply > :is(blockquote, [data-streamdown='code-block']):not(:first-child),
+.reply > :is(blockquote, [data-streamdown='code-block']) + * {
+  margin-block-start: 1rem;
 }
 
 .imageTrigger {

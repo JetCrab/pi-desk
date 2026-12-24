@@ -6,13 +6,13 @@
     "url": "git+https://github.com/JetCrab/pi-desk.git",
     "directory": "plugins/pi-desk-deliverables"
   },
-  "version": "1.1.24",
+  "version": "1.1.25",
   "license": "Apache-2.0",
   "publishConfig": {
     "registry": "https://registry.npmjs.org",
     "access": "public"
   },
-  "description": "Session-bound deliverables tool and Pi Desk sidebar",
+  "description": "Browse files referenced in assistant replies on the current Pi Desk session branch",
   "type": "module",
   "exports": {
     ".": {
@@ -39,7 +39,7 @@
     "entry": "./dist/pi-desk.js",
     "i18n": {
       "zh-CN": {
-        "description": "整理当前会话的交付文件，并在 Pi Desk 侧栏中查看和打开交付物。"
+        "description": "自动收集助手回复中引用的文件和文件夹，在会话侧栏中集中预览。"
       }
     }
   },
@@ -49,11 +49,11 @@
     "test": "node --import tsx --test tests/*.test.ts"
   },
   "dependencies": {
-    "@jetcrab/pi-desk-sdk": "workspace:^"
+    "@jetcrab/pi-desk-sdk": "workspace:^",
+    "marked": "18.0.11"
   },
   "peerDependencies": {
-    "@earendil-works/pi-coding-agent": "*",
-    "typebox": "*"
+    "@earendil-works/pi-coding-agent": "*"
   },
   "devDependencies": {
     "@base-ui/react": "^1.7.0",

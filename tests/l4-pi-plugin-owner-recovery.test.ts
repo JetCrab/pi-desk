@@ -27,7 +27,8 @@ async function waitFor(check: () => boolean): Promise<void> {
 async function fixture(
   context: test.TestContext,
   body: string,
-  otherBody = ''
+  otherBody = '',
+  entryBody = ''
 ): Promise<{
   runtime: L4PiPluginOwnerRuntime
   root: string
@@ -52,8 +53,9 @@ async function fixture(
     await writeFile(join(directory, 'browser/entry.js'), 'export default () => undefined')
     await writeFile(
       join(directory, 'entry.mjs'),
-      `export default { name: '${name}', async setup(plugin) {
-        const state = globalThis.${key}
+      `const state = globalThis.${key}
+      ${name === 'recover-fixture' ? entryBody : ''}
+      export default { name: '${name}', async setup(plugin) {
         ${name === 'recover-fixture' ? `state.attempts++; ${body}` : `state.otherAttempts++; ${otherBody}`}
         plugin.registerMethod('get', async () => ({ attempt: state.attempts }))
         plugin.registerBrowserEntry('./browser/entry.js')
@@ -76,7 +78,7 @@ async function fixture(
     await rm(resolve(root, '..'), { recursive: true, force: true })
   })
   const initializing = runtime.initialize()
-  await waitFor(() => state.attempts === 1)
+  await waitFor(() => (entryBody ? !!state.finishSetup : state.attempts === 1))
   return { runtime, root, state, events, initializing }
 }
 
@@ -122,6 +124,29 @@ test('启动超时后继续加载其他插件，旧加载结束后延迟十秒�
   context.mock.timers.tick(60_000)
   await flush()
   assert.equal(state.attempts, 2)
+})
+
+test('入口顶层等待超时后不执行旧 setup，重试使用全新模块', async (context) => {
+  const { runtime, state, events, initializing } = await fixture(
+    context,
+    '',
+    '',
+    `if (!state.finishSetup) await new Promise(resolve => { state.finishSetup = resolve })`
+  )
+  context.mock.timers.tick(15_000)
+  await initializing
+  assert.equal(
+    runtime.readDiagnostics().packages.find((item) => item.source === 'fixture')?.error?.phase,
+    'entry'
+  )
+  assert.equal(state.otherAttempts, 1)
+  state.finishSetup!()
+  await waitFor(() => events.includes(recoveryScheduled))
+  assert.equal(state.attempts, 0)
+  context.mock.timers.tick(10_000)
+  await waitFor(() => events.includes(recovered))
+  assert.equal(state.attempts, 1)
+  assert.deepEqual(await runtime.invoke('recover-fixture', 'get', {}), { attempt: 1 })
 })
 
 test('setup 明确报错不触发自动恢复', async (context) => {

@@ -44,7 +44,7 @@ GitHub 源码与在线开发文档：**待上线**。
 | 项目                            | 值得参考的能力                     |
 | ------------------------------- | ---------------------------------- |
 | `plugins/pi-desk-quota-viewer/` | 独立应用与设置页，接入外部数据服务 |
-| `plugins/pi-desk-deliverables/` | 会话侧栏、文件预览与结果通知       |
+| `plugins/pi-desk-deliverables/` | 会话引用自动收集与文件预览         |
 | `plugins/pi-desk-usage/`        | 统计看板与聊天输入区的辅助面板     |
 | `plugins/pi-desk-subagent/`     | 后台代理任务与聊天消息展示         |
 | `plugins/pi-desk-tibo-monitor/` | 定时获取动态、翻译与全局通知       |

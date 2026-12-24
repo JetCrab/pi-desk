@@ -26,6 +26,7 @@ import {
   deliverableNames,
   parseDeliverableBatch,
   subscribeDeliverablePush,
+  uniqueReferences,
   type DeliverableLoadError
 } from './browser-runtime.js'
 import { styles } from './browser-styles.js'
@@ -81,7 +82,8 @@ function DeliverablesView({
   host: BrowserPluginHost
   signal: AbortSignal
 }): React.JSX.Element {
-  const [deliveries, setDeliveries] = useState<DeliverableBatch[]>([])
+  const [batches, setDeliveries] = useState<DeliverableBatch[]>([])
+  const deliveries = useMemo(() => uniqueReferences(batches), [batches])
   const [hasMore, setHasMore] = useState(false)
   const [loading, setLoading] = useState(true)
   const [loadingMore, setLoadingMore] = useState(false)
@@ -196,7 +198,7 @@ function DeliverablesView({
       try {
         host.projects.preview(absoluteFileAddress(target.cwd, item.path))
       } catch (cause) {
-        console.error('[交付物] 打开文件夹预览失败', { path: item.path, cause })
+        console.error('[会话文件] 打开文件夹预览失败', { path: item.path, cause })
         host.notify({
           level: 'error',
           title: '打开文件夹预览失败',
@@ -230,7 +232,7 @@ function DeliverablesView({
   }
 
   const loadMore = (): void => {
-    const cursor = deliveries.at(-1)?.entryId
+    const cursor = batches.at(-1)?.entryId
     if (!cursor || loadingMore || loadingSnapshot.current || !hasMore) return
     const epoch = requestEpoch.current
     setLoadingMore(true)
@@ -270,7 +272,7 @@ function DeliverablesView({
             item={item}
             id={`${entryId}-${index}`}
             address={address}
-            name={names.get(item.path)!}
+            name={item.title === names.get(item.path) ? item.path : names.get(item.path)!}
             readThumbnail={readThumbnail}
             onOpen={() => openItem(item)}
             onCopy={() => copyAddress(address)}
@@ -287,7 +289,7 @@ function DeliverablesView({
       <PluginScroll
         className="deliverables-body"
         viewportClassName="deliverables-body-viewport"
-        aria-label="交付物列表"
+        aria-label="会话文件列表"
       >
         {error ? (
           <PluginAlert
@@ -295,7 +297,7 @@ function DeliverablesView({
             className="deliverables-notice"
           >
             <strong className="deliverables-notice-title">
-              {error.kind === 'session-unavailable' ? error.message : '读取交付物失败'}
+              {error.kind === 'session-unavailable' ? error.message : '读取会话文件失败'}
             </strong>
             {error.kind === 'session-unavailable' ? (
               <>
@@ -349,14 +351,14 @@ function DeliverablesView({
                     onClick={loadMore}
                   >
                     {loadingMore ? <PluginSpinner /> : null}
-                    {loadingMore ? '加载中…' : '加载更早交付物'}
+                    {loadingMore ? '加载中…' : '加载更早引用'}
                   </PluginButton>
                 ) : null}
               </DeliveryGroup>
             ) : null}
           </>
         ) : loading ? (
-          <PluginLoadingState className="pi-desk-wait" loading loadingLabel="正在读取交付物…">
+          <PluginLoadingState className="pi-desk-wait" loading loadingLabel="正在读取会话文件…">
             {null}
           </PluginLoadingState>
         ) : error ? null : (

@@ -31,6 +31,8 @@ export type L4CodePreviewState = editor.ICodeEditorViewState
 
 export interface L4CodeLineNavigation {
   readonly line: number
+  readonly column?: number
+  readonly endLine?: number
 }
 
 export interface L4CodePreviewHandle {
@@ -87,15 +89,16 @@ function L4CodePreviewComponent(
   const openDiffRef = useRef(onOpenDiff)
   const navigationCompleteRef = useRef(onNavigation)
   const navigationMarkersRef = useRef<editor.IEditorDecorationsCollection | null>(null)
-  const highlightedLineRef = useRef<number | null>(null)
+  const highlightRef = useRef<L4CodeLineNavigation | null>(null)
   const paintNavigation = useCallback((codeEditor: editor.IStandaloneCodeEditor): void => {
-    const line = highlightedLineRef.current
+    const target = highlightRef.current
     navigationMarkersRef.current?.clear()
-    if (line === null || line > (codeEditor.getModel()?.getLineCount() ?? 0)) return
+    if (!target || target.line > (codeEditor.getModel()?.getLineCount() ?? 0)) return
+    const { line, endLine = line } = target
     navigationMarkersRef.current ??= codeEditor.createDecorationsCollection()
     navigationMarkersRef.current.set([
       {
-        range: { startLineNumber: line, startColumn: 1, endLineNumber: line, endColumn: 1 },
+        range: { startLineNumber: line, startColumn: 1, endLineNumber: endLine, endColumn: 1 },
         options: { isWholeLine: true, className: 'bg-accent' }
       }
     ])
@@ -265,11 +268,12 @@ function L4CodePreviewComponent(
     if (!navigation || loadState !== 'ready' || !codeEditor) return
     const model = codeEditor.getModel()
     const exists = Boolean(model && navigation.line >= 1 && navigation.line <= model.getLineCount())
-    highlightedLineRef.current = exists ? navigation.line : null
+    highlightRef.current = exists ? navigation : null
     paintNavigation(codeEditor)
     if (exists) {
-      codeEditor.setPosition({ lineNumber: navigation.line, column: 1 })
-      codeEditor.revealLineInCenter(navigation.line)
+      const position = { lineNumber: navigation.line, column: navigation.column ?? 1 }
+      codeEditor.setPosition(position)
+      codeEditor.revealPositionInCenter(position)
       savedStateRef.current = codeEditor.saveViewState()
       onSaveStateRef.current(path, savedStateRef.current)
     }

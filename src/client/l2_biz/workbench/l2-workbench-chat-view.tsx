@@ -25,6 +25,9 @@ import {
   type L3ConversationAcquireImage,
   type L3ConversationLoadDetail
 } from '@client/l3_modules/conversation/l3-conversation-messages'
+import { L3ConversationMarkdownFiles } from '@client/l3_modules/conversation/l3-conversation-markdown'
+import type { L3ConversationFileTarget } from '@client/l3_modules/conversation/l3-conversation-markdown-files'
+import type { L2FileWorkspaceRuntime } from './file-workspace/l2-file-workspace-runtime'
 import type { L2WorkbenchChatRuntime, L2WorkbenchChatViewportSnapshot } from './l2-workbench-chat'
 import { L2WorkbenchEmptyState } from './l2-workbench-empty-state'
 import type { L2WorkbenchChatInputRuntime } from './l2-workbench-chat-input-runtime'
@@ -32,6 +35,11 @@ import { L2WorkbenchChatNavigation } from './hooks/l2-workbench-chat-navigation'
 import { L2WorkbenchChatFind } from './l2-workbench-chat-find-panel'
 import findStyles from './l2-workbench-chat-find.module.css'
 import { L2WorkbenchChatViewportManager } from './hooks/l2-workbench-chat-viewport'
+
+export type L2PreviewConversationFile = (
+  source: L2ChatSource,
+  target: string | L3ConversationFileTarget
+) => void
 
 interface L2WorkbenchChatViewProps {
   findHost: HTMLElement | null
@@ -43,7 +51,8 @@ interface L2WorkbenchChatViewProps {
   workSession: L2WorkSessionListItem
   chatRuntime: L2WorkbenchChatRuntime
   inputRuntime: L2WorkbenchChatInputRuntime
-  onPreviewFile: (source: L2ChatSource, path: string) => void
+  fileRuntime: L2FileWorkspaceRuntime
+  onPreviewFile: L2PreviewConversationFile
   onResend: (source: L2ChatSource, entryId: string) => void
   resendDisabled: boolean
 }
@@ -58,6 +67,7 @@ function L2WorkbenchChatViewComponent({
   workSession,
   chatRuntime,
   inputRuntime,
+  fileRuntime,
   onPreviewFile,
   onResend,
   resendDisabled
@@ -136,8 +146,21 @@ function L2WorkbenchChatViewComponent({
     [inputRuntime, source]
   )
   const previewFile = useCallback(
-    (path: string): void => onPreviewFile(source, path),
+    (target: string | L3ConversationFileTarget): void => onPreviewFile(source, target),
     [onPreviewFile, source]
+  )
+  const readImage = useCallback(
+    (path: string, signal: AbortSignal): Promise<Blob | null> =>
+      fileRuntime.readChatImage(source, path, signal),
+    [fileRuntime, source]
+  )
+  const markdownFiles = useMemo(
+    () => ({
+      preview: previewFile,
+      readImage,
+      inspect: (path: string) => fileRuntime.chatPathKind(source, path)
+    }),
+    [fileRuntime, source, previewFile, readImage]
   )
   const resend = useCallback(
     (entryId: string): void => onResend(source, entryId),
@@ -178,7 +201,7 @@ function L2WorkbenchChatViewComponent({
           initialAnchor={viewportRunning ? (entrySnapshot?.messageId ?? null) : null}
         >
           {(turnWindow) => (
-            <>
+            <L3ConversationMarkdownFiles value={markdownFiles}>
               <L2WorkbenchChatFind
                 host={findHost}
                 openRef={openFindRef}
@@ -239,7 +262,7 @@ function L2WorkbenchChatViewComponent({
                 turns={turns}
                 window={turnWindow}
               />
-            </>
+            </L3ConversationMarkdownFiles>
           )}
         </L3ConversationProgressiveWindow>
         {visible && !hasMessages && (

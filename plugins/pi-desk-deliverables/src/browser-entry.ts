@@ -3,23 +3,11 @@ import { publishDeliverablePush, resetDeliverableBrowserRuntime } from './browse
 
 export default defineBrowserEntry((plugin) => {
   const unregisterPush = plugin.onPush((message) => {
-    const delivery = publishDeliverablePush(message)
-    if (!delivery) return
-    plugin.notify({
-      level: 'success',
-      title:
-        delivery.items.length === 1
-          ? delivery.items[0]!.title
-          : `新增 ${delivery.items.length} 个交付物`,
-      description:
-        delivery.items.length === 1
-          ? delivery.items[0]!.path
-          : delivery.items.map((item) => item.title).join('、')
-    })
+    publishDeliverablePush(message)
   })
 
   plugin.registerContribution('session-sidebar-tab', 'deliverables', {
-    label: '交付物',
+    label: '会话文件',
     icon: { type: 'builtin', name: 'file' },
     load: () => import('./browser.js').then((module) => module.default)
   })

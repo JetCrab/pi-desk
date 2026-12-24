@@ -17,7 +17,7 @@ Pi powers the agent. Pi Desk provides the interface, with a lightweight core and
 - **Sessions side by side.** Pin sessions to compare messages and results without constantly switching views.
 - **Files and Git at hand.** Preview project files, inspect changes, and browse commit history alongside your conversations.
 - **Work across devices.** Use a browser or connect a desktop or mobile client to the same service to check progress and continue a conversation.
-- **Tasks and results in view.** Follow background commands and subagents in the task center, and preview deliverables with the corresponding plugins.
+- **Tasks and results in view.** Follow background commands and subagents in the task center, and preview files referenced in assistant replies with the corresponding plugins.
 - **Extend it your way.** Add tools, panels, applications, and custom message views through Pi Desk plugins and the public SDK.
 
 ## Interface preview
@@ -107,7 +107,7 @@ The repository contains a public SDK and nine plugin projects. Plugins are separ
 | **[@jetcrab/pi-desk-sdk](./plugins/pi-desk-sdk)**                   | Host interfaces, plugin declarations, and Browser Host Runtime |
 | **[@jetcrab/pi-desk-bg-run](./plugins/pi-desk-bg-run)**             | Background commands, logs, and task-center integration         |
 | **[@jetcrab/pi-desk-subagent](./plugins/pi-desk-subagent)**         | Subagent execution and task-center integration                 |
-| **[@jetcrab/pi-desk-deliverables](./plugins/pi-desk-deliverables)** | Deliverable previews                                           |
+| **[@jetcrab/pi-desk-deliverables](./plugins/pi-desk-deliverables)** | Session file previews                                          |
 | **[@jetcrab/pi-desk-usage](./plugins/pi-desk-usage)**               | Model usage and cost analysis                                  |
 | **[@jetcrab/pi-desk-ctx](./plugins/pi-desk-ctx)**                   | Context management and historical tool-result lookup           |
 | **[@jetcrab/pi-desk-quota-viewer](./plugins/pi-desk-quota-viewer)** | Model-provider quota viewer                                    |

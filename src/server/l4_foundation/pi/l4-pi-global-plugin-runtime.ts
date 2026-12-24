@@ -15,7 +15,6 @@ import {
   type L4PiPluginSourceSnapshot
 } from './l4-pi-plugin-sources'
 import { L4PiPluginSourceChanges, type L4PiPluginSourceChange } from './l4-pi-plugin-source-changes'
-import { clearL4PiPluginCodeCache } from './l4-pi-plugin-module-loader'
 
 export * from './l4-pi-plugin-owner-runtime'
 
@@ -71,8 +70,6 @@ export class L4PiGlobalPluginRuntime extends L4PiPluginOwnerRuntime {
         change.source,
         change.current?.enabled ? change.current.piDeskRoot : null
       )
-    } else {
-      clearL4PiPluginCodeCache()
     }
     this.sourceChanges.commit(change)
   }

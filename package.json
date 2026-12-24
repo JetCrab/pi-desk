@@ -1,6 +1,6 @@
 {
   "name": "@jetcrab/pi-desk",
-  "version": "1.1.63",
+  "version": "1.1.64",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
@@ -63,6 +63,7 @@
     "@fontsource-variable/inter": "^5.3.0",
     "@jetcrab/pi-desk-sdk": "workspace:^",
     "@napi-rs/keyring": "2.1.2",
+    "@panzoom/panzoom": "4.6.0",
     "@radix-ui/react-use-controllable-state": "^1.2.6",
     "@streamdown/cjk": "^1.0.3",
     "@streamdown/code": "^1.1.1",
@@ -79,6 +80,7 @@
     "cmdk": "^1.1.1",
     "embla-carousel-react": "^8.6.0",
     "enhanced-resolve": "5.24.5",
+    "es-module-lexer": "2.3.2",
     "i18next": "^26.4.2",
     "jiti": "2.7.0",
     "jsonc-parser": "^3.3.1",
@@ -109,6 +111,9 @@
     "ws": "^8.21.3",
     "yaml": "^2.9.0",
     "zod": "^4.4.3"
+  },
+  "optionalDependencies": {
+    "@swc/core": "1.16.32"
   },
   "devDependencies": {
     "@earendil-works/pi-agent-core": "1.2.0",

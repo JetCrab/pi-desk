@@ -61,7 +61,7 @@ export function DeliverableThumbnail({
           image.src = url
         })
         .catch((error: unknown) => {
-          if (!controller.signal.aborted) console.warn('[交付物] 缩略图读取失败', { path, error })
+          if (!controller.signal.aborted) console.warn('[会话文件] 缩略图读取失败', { path, error })
         })
     })
     observer.observe(image.parentElement!)
