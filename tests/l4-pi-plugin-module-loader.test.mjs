@@ -113,7 +113,10 @@ test('热加载仅重新转译变化的文件，编译异常退回 Jiti，其他
     return transform(source, options)
   })
   await mkdir(root, { recursive: true })
-  await writeFile(entry, `import {value} from './value.js'; export default () => value`)
+  await writeFile(
+    entry,
+    `import {value} from './value.js'; export default await Promise.resolve(() => value)`
+  )
   await writeFile(helper, `export const value = 'first'`)
   const a = await loadL4PiDeskPluginEntry(entry)
   assert.deepEqual(compiled, [entry, helper])

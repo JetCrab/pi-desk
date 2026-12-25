@@ -31,8 +31,19 @@ import {
   DropdownMenuTrigger
 } from '@client/l4_foundation/ui/shadcn/dropdown-menu'
 import { L4LoadingSpinner } from '@client/l4_foundation/ui/loading/l4-loading-spinner'
-import { downloadL4Mermaid, renderL4Mermaid } from './l4-mermaid'
-import { L4MermaidStream, useL4MermaidPreview, type L4MermaidResult } from './l4-mermaid-preview'
+import {
+  downloadL4Mermaid,
+  getL4MermaidLimitReason,
+  readL4MermaidCache,
+  renderL4Mermaid,
+  writeL4MermaidCache
+} from './l4-mermaid'
+import {
+  L4MermaidStream,
+  L4MermaidViewport,
+  useL4MermaidPreview,
+  type L4MermaidResult
+} from './l4-mermaid-preview'
 import { L4MermaidSvg, L4MermaidViewer } from './l4-mermaid-viewer'
 import styles from './l4-mermaid.module.css'
 
@@ -58,9 +69,14 @@ export default function L4MermaidBlock({ code }: { code: string }): React.JSX.El
   const chartId = useId()
   const dark = useSyncExternalStore(observeTheme, isDark, () => false)
   const stream = useContext(L4MermaidStream)
+  const viewport = useContext(L4MermaidViewport)
   const { isAnimating } = useContext(StreamdownContext)
-  const [rendered, setRendered] = useState<L4MermaidResult | undefined>(() => stream?.get(code))
-  const diagram = rendered?.diagram
+  const limitReason = viewport ? getL4MermaidLimitReason(code) : null
+  const [rendered, setRendered] = useState<L4MermaidResult | undefined>(() => {
+    const cached = readL4MermaidCache(code, dark)
+    return stream?.get(code) ?? (cached ? { dark, diagram: cached } : undefined)
+  })
+  const diagram = limitReason ? null : rendered?.diagram
   const [source, setSource] = useState(false)
   const [fullscreen, setFullscreen] = useState(false)
   const [copied, setCopied] = useState(false)
@@ -75,14 +91,25 @@ export default function L4MermaidBlock({ code }: { code: string }): React.JSX.El
   useEffect(() => {
     if (rendered?.dark === dark) return
     let cancelled = false
+    if (limitReason) return
     const observer = new IntersectionObserver(
       ([entry]) => {
         if (!entry?.isIntersecting || cancelled) return
         observer.disconnect()
         renderQueue = renderQueue.then(async () => {
           if (cancelled) return
+          const cached = readL4MermaidCache(code, dark)
+          if (cached) {
+            if (cancelled) return
+            const result = { dark, diagram: cached }
+            if (isAnimating) stream?.set(code, result)
+            setRendered(result)
+            return
+          }
           try {
-            const result = { dark, diagram: await renderL4Mermaid(code, dark) }
+            const diagram = await renderL4Mermaid(code, dark)
+            writeL4MermaidCache(code, dark, diagram)
+            const result = { dark, diagram }
             if (cancelled) return
             if (isAnimating) stream?.set(code, result)
             setRendered(result)
@@ -100,7 +127,7 @@ export default function L4MermaidBlock({ code }: { code: string }): React.JSX.El
       cancelled = true
       observer.disconnect()
     }
-  }, [code, dark, stream, isAnimating, rendered?.dark])
+  }, [code, dark, isAnimating, limitReason, rendered?.dark, stream])
 
   useEffect(() => {
     if (!copied) return
@@ -185,7 +212,7 @@ export default function L4MermaidBlock({ code }: { code: string }): React.JSX.El
       </div>
       {diagram === null && (
         <p role="alert" className="px-2 text-sm text-muted-foreground">
-          {t('diagramError')}
+          {t(limitReason ? 'diagramLimit' : 'diagramError')}
         </p>
       )}
       {showSource ? (

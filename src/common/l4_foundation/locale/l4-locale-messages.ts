@@ -62,6 +62,8 @@ export const L4_LOCALE_MESSAGES = {
       diagramZoomOut: 'Zoom out',
       diagramShowAll: 'Show full diagram',
       diagramCollapse: 'Collapse diagram',
+      diagramLimit:
+        'This Mermaid diagram exceeds the chat rendering limit. The source is shown instead.',
       diagramError: 'Could not render this Mermaid diagram.',
       codeReadOnly: 'Read-only code file',
       codeLoading: 'Loading code viewer…',
@@ -163,6 +165,7 @@ export const L4_LOCALE_MESSAGES = {
       diagramZoomOut: '缩小',
       diagramShowAll: '展开完整图表',
       diagramCollapse: '收起图表',
+      diagramLimit: '此 Mermaid 图表超过聊天渲染限制，已显示源码。',
       diagramError: '无法渲染此 Mermaid 图表。',
       codeReadOnly: '只读代码文件',
       codeLoading: '正在加载代码查看器…',

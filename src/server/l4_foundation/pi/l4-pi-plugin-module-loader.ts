@@ -7,10 +7,14 @@ import {
   type TransformOptions,
   type TransformResult
 } from 'jiti'
-import { lstatSync, readFileSync } from 'node:fs'
+import { lstatSync, readFileSync, statSync } from 'node:fs'
 import { dirname, extname, isAbsolute, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { transformL4PiPluginJs } from './l4-pi-plugin-js-transform'
+import {
+  inspectL4PiPluginModule,
+  transformL4PiPluginJs,
+  type L4PiPluginModuleInspection
+} from './l4-pi-plugin-js-transform'
 import {
   createL4PiPluginModuleResolver,
   L4_PI_PLUGIN_RESOLVER
@@ -35,6 +39,7 @@ const importNativePiModule = (specifier: string): Promise<L4PiNativeModule> =>
   nativeImports.import<L4PiNativeModule>(specifier)
 
 let hostModulesPromise: ReturnType<typeof loadHostModules> | undefined
+let syncPluginModuleLoader: ReturnType<typeof createSyncModuleLoader> | undefined
 
 interface CachedPluginCode {
   source: string
@@ -46,6 +51,14 @@ const MAX_CODE_CACHE_BYTES = 32 * 1024 * 1024
 const MAX_CODE_CACHE_FILES = 512
 const codeCache = new Map<string, CachedPluginCode>()
 let codeCacheBytes = 0
+const moduleInspectionCache = new Map<
+  string,
+  { mtimeMs: number; size: number; inspection: L4PiPluginModuleInspection | null }
+>()
+const modulePreflightCache = new Map<
+  string,
+  { useAsyncGraph: boolean; files: Map<string, { mtimeMs: number; size: number }> }
+>()
 
 function cachedCode(filename: string): CachedPluginCode | undefined {
   const cached = codeCache.get(filename)
@@ -92,9 +105,16 @@ function transformPluginCode(
   if (!transformed.error && !transformed.code.includes('__JITI_ERROR__')) {
     // Jiti 的公开 transform 入口只缓存转译代码；依赖解析留到每次执行，避免固化旧 exports。
     const resolverId = JSON.stringify(L4_PI_PLUGIN_RESOLVER)
-    const prelude = `
+    const prelude = async
+      ? `
 jitiImport = require(${resolverId}).bindImport(require, __filename);
 require = require(${resolverId}).wrapRequire(require, __filename);
+jitiESMResolve = ((original) => (request, options) =>
+  original(require(${resolverId}).resolve(request, __filename, 'import'), options))(jitiESMResolve);
+`
+      : `
+require = ((original) => require(${resolverId}).wrapRequire(original, __filename, (request) => original(request)))(require);
+jitiImport = require(${resolverId}).bindSyncImport(jitiImport, __filename);
 jitiESMResolve = ((original) => (request, options) =>
   original(require(${resolverId}).resolve(request, __filename, 'import'), options))(jitiESMResolve);
 `
@@ -120,12 +140,15 @@ export function clearL4PiPluginCodeCache(): void {
   }
   codeCache.clear()
   codeCacheBytes = 0
+  moduleInspectionCache.clear()
+  modulePreflightCache.clear()
 }
 
 async function loadHostModules(): Promise<{
   virtualModules: Record<string, unknown>
   resolver: PluginModuleResolver
   sharedEntries: Map<string, string>
+  sharedModules: Map<string, unknown>
 }> {
   const [
     piCodingAgent,
@@ -173,14 +196,23 @@ async function loadHostModules(): Promise<{
   }
   const resolver = createL4PiPluginModuleResolver(virtualModules)
   const sharedEntries = new Map<string, string>()
+  const sharedModules = new Map<string, unknown>()
   for (const name of ['zod', 'yaml']) {
     try {
-      sharedEntries.set(name, resolver.resolve(name, moduleBase, 'import'))
+      const importEntry = resolver.resolve(name, moduleBase, 'import')
+      const loadedModule = await nativeImports.import(importEntry)
+      sharedEntries.set(name, importEntry)
+      sharedModules.set(importEntry, loadedModule)
+      try {
+        sharedModules.set(resolver.resolve(name, moduleBase, 'require'), loadedModule)
+      } catch {
+        // 仅提供 import 条件的包没有 require 入口。
+      }
     } catch {
       // 嵌入环境可能不提供这个库，插件仍按自身安装目录解析。
     }
   }
-  return { virtualModules, resolver, sharedEntries }
+  return { virtualModules, resolver, sharedEntries, sharedModules }
 }
 
 function isPluginFile(root: string, filename: string): boolean {
@@ -190,11 +222,233 @@ function isPluginFile(root: string, filename: string): boolean {
   )
 }
 
+function resolvePluginFile(
+  local: Jiti,
+  id: string,
+  importer: string,
+  values?: ReadonlyMap<string, unknown>,
+  loads?: ReadonlyMap<string, unknown>,
+  includeJson = false
+): string | undefined {
+  if (!id.startsWith('.') && !isAbsolute(id) && !id.startsWith('file:')) return
+  const extensionPattern = includeJson ? /\.(?:[cm]?[jt]s|json)$/ : /\.[cm]?[jt]s$/
+  if (id.startsWith('.') && extensionPattern.test(id)) {
+    const path = resolve(dirname(importer), id)
+    // 缺失、目录和链接仍走 Jiti，保留 .js 指向 .ts 等解析行为。
+    if (
+      values?.has(path) ||
+      loads?.has(path) ||
+      lstatSync(path, { throwIfNoEntry: false })?.isFile()
+    )
+      return path
+  }
+  const filename = resolve(local.resolve(id.startsWith('file:') ? fileURLToPath(id) : id))
+  if (/^\.[cm]?[jt]sx?$/.test(extname(filename))) return filename
+  if (includeJson && extname(filename) === '.json') return filename
+}
+
+function inspectPluginModule(filename: string): L4PiPluginModuleInspection | undefined {
+  const stats = statSync(filename)
+  const cached = moduleInspectionCache.get(filename)
+  if (cached?.mtimeMs === stats.mtimeMs && cached.size === stats.size) {
+    return cached.inspection ?? undefined
+  }
+  const inspection = inspectL4PiPluginModule(filename, readFileSync(filename, 'utf8'))
+  moduleInspectionCache.set(filename, {
+    mtimeMs: stats.mtimeMs,
+    size: stats.size,
+    inspection: inspection ?? null
+  })
+  return inspection
+}
+
+function addPackageManifest(filename: string, files: Set<string>): void {
+  let directory = dirname(filename)
+  for (;;) {
+    const manifest = join(directory, 'package.json')
+    try {
+      if (statSync(manifest).isFile()) {
+        files.add(manifest)
+        return
+      }
+    } catch {
+      // 继续向上查找包根。
+    }
+    const parent = dirname(directory)
+    if (parent === directory) return
+    directory = parent
+  }
+}
+
+function isPreflightCacheValid(cached: {
+  useAsyncGraph: boolean
+  files: Map<string, { mtimeMs: number; size: number }>
+}): boolean {
+  for (const [filename, signature] of cached.files) {
+    try {
+      const stats = statSync(filename)
+      if (stats.mtimeMs !== signature.mtimeMs || stats.size !== signature.size) return false
+    } catch {
+      return false
+    }
+  }
+  return true
+}
+
+function shouldUseAsyncModuleGraph(
+  entryPath: string,
+  host: Awaited<ReturnType<typeof loadHostModules>>
+): boolean {
+  const cached = modulePreflightCache.get(entryPath)
+  if (cached && isPreflightCacheValid(cached)) return cached.useAsyncGraph
+
+  const files = new Set<string>()
+  const remember = (filename: string): void => {
+    files.add(filename)
+    addPackageManifest(filename, files)
+  }
+  const local = createJiti(moduleBase, {
+    moduleCache: false,
+    fsCache: false,
+    tryNative: false,
+    virtualModules: host.virtualModules
+  })
+  const visited = new Set<string>()
+
+  const visit = (filename: string): boolean => {
+    const path = resolve(filename)
+    if (visited.has(path)) return false
+    visited.add(path)
+    remember(path)
+    if (extname(path).toLowerCase() === '.json') return false
+    try {
+      const inspection = inspectPluginModule(path)
+      if (!inspection) return true
+      if (
+        inspection.hasTopLevelAwait ||
+        inspection.hasDynamicImport ||
+        inspection.hasUnknownDynamicImport
+      )
+        return true
+      for (const request of new Set([...inspection.staticImports, ...inspection.dynamicImports])) {
+        const id = host.resolver.resolve(request, path, 'import')
+        if (
+          id === request &&
+          !request.startsWith('.') &&
+          !isAbsolute(request) &&
+          !request.startsWith('file:')
+        )
+          continue
+        const dependency = resolvePluginFile(local, id, path, undefined, undefined, true)
+        if (!dependency) return true
+        if (visit(dependency)) return true
+      }
+      return false
+    } catch {
+      return true
+    }
+  }
+
+  const useAsyncGraph = visit(entryPath)
+  const signatures = new Map<string, { mtimeMs: number; size: number }>()
+  for (const filename of files) {
+    try {
+      const stats = statSync(filename)
+      signatures.set(filename, { mtimeMs: stats.mtimeMs, size: stats.size })
+    } catch {
+      // 下次预检会重新遍历缺失的文件或包清单。
+    }
+  }
+  modulePreflightCache.set(entryPath, { useAsyncGraph, files: signatures })
+  return useAsyncGraph
+}
+
+function bindSyncImport(
+  original: Jiti['import'],
+  filename: string,
+  {
+    virtualModules,
+    resolver,
+    sharedEntries,
+    sharedModules
+  }: Awaited<ReturnType<typeof loadHostModules>>
+): PluginImport {
+  return async (request, options) => {
+    const id = resolver.resolve(String(request), filename, 'import')
+    if (id in virtualModules) return virtualModules[id]
+    if (sharedEntries.get(String(request)) === id)
+      return sharedModules.get(id) ?? nativeImports.import(id)
+    return original(id, options)
+  }
+}
+
+function createSyncModuleLoader({
+  virtualModules,
+  resolver,
+  sharedEntries,
+  sharedModules
+}: Awaited<ReturnType<typeof loadHostModules>>): (filename: string) => unknown {
+  const bindImport = (local: Jiti, importer: string): PluginImport & { dynamic: PluginImport } => {
+    const load: PluginImport = async (request, options) => {
+      const id = resolver.resolve(String(request), importer, 'import')
+      if (id in virtualModules) return virtualModules[id]
+      if (sharedEntries.get(String(request)) === id)
+        return sharedModules.get(id) ?? nativeImports.import(id)
+      return local.import(id, options)
+    }
+    const dynamic: PluginImport = async (request, options) => {
+      const value = await load(request, options)
+      return value !== null && (typeof value === 'object' || typeof value === 'function')
+        ? value
+        : { default: value }
+    }
+    return Object.assign(load, { dynamic })
+  }
+  const loader = createJiti(moduleBase, {
+    moduleCache: false,
+    fsCache: false,
+    tryNative: false,
+    virtualModules: {
+      ...virtualModules,
+      [L4_PI_PLUGIN_RESOLVER]: {
+        resolve: resolver.resolve,
+        wrapRequire: (original: Jiti, filename: string) =>
+          resolver.wrapRequire(
+            original,
+            filename,
+            (request) => sharedModules.get(request) ?? original(request)
+          ),
+        bindImport,
+        bindSyncImport: (original: Jiti['import'], filename: string) =>
+          bindSyncImport(original, filename, {
+            virtualModules,
+            resolver,
+            sharedEntries,
+            sharedModules
+          })
+      }
+    }
+  })
+  const transform = loader.options.transform!
+  loader.options.transform = (options) => transformPluginCode(options, transform)
+  return (filename) =>
+    loader.evalModule(readFileSync(filename, 'utf8'), {
+      filename,
+      async: false,
+      forceTranspile: true
+    })
+}
+
 // Jiti 的 forceTranspile 只作用于本次 evalModule。异步依赖也要受控执行，
 // 否则 .mjs 和 type:module 的 .js 会落入 Node 进程级 ESM 缓存。
 function createModuleGraph(
   root: string,
-  { virtualModules, resolver, sharedEntries }: Awaited<ReturnType<typeof loadHostModules>>
+  {
+    virtualModules,
+    resolver,
+    sharedEntries,
+    sharedModules
+  }: Awaited<ReturnType<typeof loadHostModules>>
 ): (filename: string) => Promise<unknown> {
   const cache: ModuleCache = Object.create(null)
   const values = new Map<string, unknown>()
@@ -202,19 +456,7 @@ function createModuleGraph(
   const waiting = new Map<string, Set<string>>()
 
   function file(local: Jiti, id: string, importer: string): string | undefined {
-    if (!id.startsWith('.') && !isAbsolute(id) && !id.startsWith('file:')) return
-    if (id.startsWith('.') && /\.[cm]?[jt]s$/.test(id)) {
-      const path = resolve(dirname(importer), id)
-      // 缺失、目录和链接仍走 Jiti，保留 .js 指向 .ts 等解析行为。
-      if (
-        values.has(path) ||
-        loads.has(path) ||
-        lstatSync(path, { throwIfNoEntry: false })?.isFile()
-      )
-        return path
-    }
-    const filename = resolve(local.resolve(id.startsWith('file:') ? fileURLToPath(id) : id))
-    if (/^\.[cm]?[jt]sx?$/.test(extname(filename))) return filename
+    return resolvePluginFile(local, id, importer, values, loads)
   }
 
   function loadSync(local: Jiti, filename: string): unknown {
@@ -284,7 +526,9 @@ function createModuleGraph(
     const load: PluginImport = async (request, options) => {
       const id = resolver.resolve(String(request), importer, 'import')
       // 每次先按调用方解析；同名的项目或嵌套依赖不能借用宿主实例。
-      if (sharedEntries.get(request) === id) return nativeImports.import(id)
+      if (id in virtualModules) return virtualModules[id]
+      if (sharedEntries.get(request) === id)
+        return sharedModules.get(id) ?? nativeImports.import(id)
       const filename = file(local, id, importer)
       if (!filename) return local.import(id, options)
       if (values.has(filename)) return values.get(filename)
@@ -316,7 +560,18 @@ function createModuleGraph(
     tryNative: false,
     virtualModules: {
       ...virtualModules,
-      [L4_PI_PLUGIN_RESOLVER]: { resolve: resolver.resolve, wrapRequire, bindImport }
+      [L4_PI_PLUGIN_RESOLVER]: {
+        resolve: resolver.resolve,
+        wrapRequire,
+        bindImport,
+        bindSyncImport: (original: Jiti['import'], filename: string) =>
+          bindSyncImport(original, filename, {
+            virtualModules,
+            resolver,
+            sharedEntries,
+            sharedModules
+          })
+      }
     }
   })
   const transform = loader.options.transform!
@@ -329,13 +584,18 @@ export async function loadL4PiDeskPluginEntry(
   packageRoot = dirname(entryPath)
 ): Promise<L4PiDeskPluginModule> {
   hostModulesPromise ??= loadHostModules()
+  const host = await hostModulesPromise
   const root = resolve(packageRoot)
-  const load = createModuleGraph(root, await hostModulesPromise)
+  const filename = resolve(entryPath)
+  const useAsyncGraph = shouldUseAsyncModuleGraph(filename, host)
+  const load = useAsyncGraph
+    ? createModuleGraph(root, host)
+    : (syncPluginModuleLoader ??= createSyncModuleLoader(host))
   // 只失效插件自有的原生 require 缓存，不冲刷共享依赖。
   const cache = createRequire(moduleBase).cache
   for (const path of Object.keys(cache)) {
     if (isPluginFile(root, path)) delete cache[path]
   }
-  const loaded = (await load(resolve(entryPath))) as L4PiDeskPluginModule | undefined
+  const loaded = (await load(filename)) as L4PiDeskPluginModule | undefined
   return { default: loaded?.default ?? loaded }
 }

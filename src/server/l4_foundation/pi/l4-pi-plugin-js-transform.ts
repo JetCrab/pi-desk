@@ -7,7 +7,30 @@ import { pathToFileURL } from 'node:url'
 
 type Compiler = {
   transformSync(source: string, options: object): { code: string }
+  parseSync(source: string, options: object, filename?: string): unknown
 }
+
+type AstNode = { type?: string; [key: string]: unknown }
+
+export type L4PiPluginModuleInspection = {
+  hasTopLevelAwait: boolean
+  hasDynamicImport: boolean
+  hasUnknownDynamicImport: boolean
+  staticImports: string[]
+  dynamicImports: string[]
+}
+
+const FUNCTION_NODE_TYPES = new Set([
+  'ArrowFunctionExpression',
+  'ClassMethod',
+  'Constructor',
+  'FunctionDeclaration',
+  'FunctionExpression',
+  'GetterProperty',
+  'MethodProperty',
+  'PrivateMethod',
+  'SetterProperty'
+])
 
 const hostRequire = process
   .getBuiltinModule('module')
@@ -28,6 +51,108 @@ function getCompiler(): Compiler | null {
     })
   }
   return compiler
+}
+
+function isAstNode(value: unknown): value is AstNode {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
+
+function inspectAst(
+  value: unknown,
+  state: {
+    hasTopLevelAwait: boolean
+    hasDynamicImport: boolean
+    hasUnknownDynamicImport: boolean
+    staticImports: Set<string>
+    dynamicImports: Set<string>
+  },
+  inFunction = false
+): void {
+  if (state.hasTopLevelAwait && state.hasDynamicImport) return
+  if (Array.isArray(value)) {
+    for (const item of value) inspectAst(item, state, inFunction)
+    return
+  }
+  if (!isAstNode(value)) return
+
+  const type = value.type
+  if (type === 'AwaitExpression' && !inFunction) state.hasTopLevelAwait = true
+  if (type === 'CallExpression') {
+    const callee = value.callee
+    if (isAstNode(callee) && callee.type === 'Import') {
+      const argument = Array.isArray(value.arguments) ? value.arguments[0] : undefined
+      const expression = isAstNode(argument) ? argument.expression : undefined
+      if (isAstNode(expression) && expression.type === 'StringLiteral') {
+        if (typeof expression.value === 'string') state.dynamicImports.add(expression.value)
+      } else {
+        state.hasUnknownDynamicImport = true
+      }
+      if (!inFunction) state.hasDynamicImport = true
+    }
+  }
+  if (
+    type === 'ImportDeclaration' ||
+    type === 'ExportNamedDeclaration' ||
+    type === 'ExportAllDeclaration'
+  ) {
+    const source = value.source
+    if (isAstNode(source) && typeof source.value === 'string') {
+      state.staticImports.add(source.value)
+    }
+  }
+
+  if (type && FUNCTION_NODE_TYPES.has(type)) {
+    for (const [key, child] of Object.entries(value)) {
+      if (key === 'type' || key === 'span') continue
+      inspectAst(child, state, key === 'key' ? inFunction : true)
+    }
+    return
+  }
+
+  for (const [key, child] of Object.entries(value)) {
+    if (key === 'type' || key === 'span') continue
+    inspectAst(child, state, inFunction)
+  }
+}
+
+export function inspectL4PiPluginModule(
+  filename: string,
+  source: string
+): L4PiPluginModuleInspection | undefined {
+  const swc = getCompiler()
+  if (!swc) return
+  try {
+    const extension = filename.toLowerCase().split('.').pop()
+    const isTypeScript = extension === 'ts' || extension === 'tsx' || extension === 'mts'
+    const ast = swc.parseSync(
+      source,
+      {
+        syntax: isTypeScript ? 'typescript' : 'ecmascript',
+        isModule: 'unknown',
+        tsx: extension === 'tsx',
+        decorators: true
+      },
+      filename
+    )
+    const state = {
+      hasTopLevelAwait: false,
+      hasDynamicImport: false,
+      hasUnknownDynamicImport: false,
+      staticImports: new Set<string>(),
+      dynamicImports: new Set<string>()
+    }
+    inspectAst(ast, state)
+    return {
+      hasTopLevelAwait: state.hasTopLevelAwait,
+      hasDynamicImport: state.hasDynamicImport,
+      hasUnknownDynamicImport: state.hasUnknownDynamicImport,
+      staticImports: [...state.staticImports],
+      dynamicImports: [...state.dynamicImports]
+    }
+  } catch {
+    // 预检失败时由调用方保守使用异步模块图，不能误判为同步模块。
+    return
+  }
 }
 
 // 只标记词法分析识别出的静态依赖。SWC 生成的 require 需要异步求值，

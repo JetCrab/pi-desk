@@ -12,6 +12,7 @@ export const L4MermaidViewport = createContext<RefObject<HTMLElement | null> | n
 export const L4_MERMAID_MIN_SCALE = 0.85
 
 export type L4MermaidResult = { dark: boolean; diagram: L4MermaidDiagram | null }
+
 export const L4MermaidStream = createContext<Map<string, L4MermaidResult> | null>(null)
 
 // Streamdown 切回 static 时会重新挂载代码块。仅在同一条流式消息内交接已完成的图。

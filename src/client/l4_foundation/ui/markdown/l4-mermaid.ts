@@ -7,6 +7,40 @@ export interface L4MermaidDiagram {
   height: number
 }
 
+export type L4MermaidLimitReason = 'source' | 'complexity'
+
+const L4_MERMAID_MAX_SOURCE_CHARS = 16 * 1024
+const L4_MERMAID_MAX_LINES = 256
+const L4_MERMAID_MAX_RELATIONSHIPS = 64
+const L4_MERMAID_CACHE_LIMIT = 32
+const mermaidCache = new Map<string, L4MermaidDiagram>()
+
+function mermaidCacheKey(code: string, dark: boolean): string {
+  return `${dark ? 'dark' : 'light'}:${code}`
+}
+
+export function readL4MermaidCache(code: string, dark: boolean): L4MermaidDiagram | undefined {
+  return mermaidCache.get(mermaidCacheKey(code, dark))
+}
+
+export function writeL4MermaidCache(code: string, dark: boolean, diagram: L4MermaidDiagram): void {
+  const key = mermaidCacheKey(code, dark)
+  mermaidCache.delete(key)
+  mermaidCache.set(key, diagram)
+  while (mermaidCache.size > L4_MERMAID_CACHE_LIMIT) {
+    const oldest = mermaidCache.keys().next().value
+    if (oldest === undefined) return
+    mermaidCache.delete(oldest)
+  }
+}
+
+export function getL4MermaidLimitReason(code: string): L4MermaidLimitReason | null {
+  if (code.length > L4_MERMAID_MAX_SOURCE_CHARS) return 'source'
+  if (code.split(/\r?\n/u).length > L4_MERMAID_MAX_LINES) return 'complexity'
+  const relationships = code.match(/(?:<\|--|--[>|o]|-\.-?>|={2,}>|-->|->>|->)/gu)?.length ?? 0
+  return relationships > L4_MERMAID_MAX_RELATIONSHIPS ? 'complexity' : null
+}
+
 function diagramConfig(dark: boolean, code: string): MermaidConfig {
   const bg = dark ? '#181818' : '#ffffff'
   const fg = dark ? '#f2f3f6' : '#242933'
